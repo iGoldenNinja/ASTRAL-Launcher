@@ -9,7 +9,7 @@ use std::{fs,path::{Path,PathBuf},sync::Mutex};
 use tauri::{AppHandle,State,Emitter,async_runtime};
 
 pub(crate) fn defaults(id:&str)->Result<&'static str>{
-    match id { "fork"=>Ok("1.1.4"),"vodka"=>Ok("0.7.0"),"larp"=>Ok("1.3.1"),_=>bail!("Unrecognized build") }
+    match id { "fork"=>Ok("1.1.5"),"vodka"=>Ok("0.7.0"),"larp"=>Ok("1.3.1"),_=>bail!("Unrecognized build") }
 }
 
 fn root(base:&Path)->Result<&Path>{base.parent().context("Missing launcher parent folder")}

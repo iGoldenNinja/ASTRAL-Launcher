@@ -66,7 +66,7 @@ fn bootstrap(state: State<'_, Launcher>) -> Bootstrap {
         Err(error) => (Config::initial(&state.base), Some(format!("{error:#}"))),
     };
     Bootstrap {
-        app_version: "1.1.4".to_owned(),
+        app_version: "1.1.5".to_owned(),
         system_language: config::system_language(),
         config,
         config_path: state.base.join("launcher-config.json"),

@@ -1,4 +1,4 @@
-# Building ASTRAL 1.1.4 from source
+# Building ASTRAL 1.1.5 from source
 
 The ASTRAL engine is under engine. The ASTRAL launcher is under launcher/source.
 Keep launcher/crates and launcher/shaders beside it. The Rust backend, localization
@@ -82,7 +82,7 @@ runtime, no personal installation registry and no saved progress.
 
 The engine is the ASTRAL fork of VODKA 0.7.0. Its compatibility CLI prints
 the upstream crate version. The embedded stamp must read
-`VODKA-BUILD-ID:ASTRAL-1.1.4;`. Check the launcher product version in the PE
+`VODKA-BUILD-ID:ASTRAL-1.1.5;`. Check the launcher product version in the PE
 resource. Do not run a previous launcher to stage this build.
 
 The publisher used a Windows MSVC x64 shell with Rust and Cargo 1.98.1, MSVC
@@ -93,11 +93,11 @@ The launcher production steps were `tsc --noEmit` and `vite build`. The engine
 used the default workspace release profile (fat LTO). The launcher used its
 own release profile. No title files were involved.
 
-Both executables are unchanged from the final 1.1.4 test build. The only
+Both executables are unchanged from the final 1.1.5 test build. The only
 subsequent source changes were to README.md, BUILD.md, SETUP.txt and
-VERIFICATION.txt. The engine build root was `G:\ASTRAL-RC114\main`,
+VERIFICATION.txt. The engine build root was `G:\ASTRAL-RC115\build`,
 with the engine tree at `engine` and the output directory `target-engine`.
-The launcher used `G:\ASTRAL-RC114\second`, with source under `launcher\source`
+The launcher used `G:\ASTRAL-RC115\build`, with source under `launcher\source`
 and output under `target-launcher`. These paths are for independent reproduction
 on a separate machine only. Keep the build directories separate from the
 offline Git kit. The compiler can embed path strings even with path remapping.
@@ -122,7 +122,7 @@ and supply paths to both independent build outputs. Keep the complete
 output and toolchain details. For public ZIPs see the steps below.
 
 ~~~powershell
-python -B .\review\tools\verify_candidate.py . --git .\review --rebuilt-launcher G:\ASTRAL-RC114\second\target-launcher\release\larp-launcher.exe --rebuilt-engine G:\ASTRAL-RC114\main\target-engine\release\vodka.exe
+python -B .\review\tools\verify_candidate.py . --git .\review --rebuilt-launcher G:\ASTRAL-RC115\build\target-launcher\release\larp-launcher.exe --rebuilt-engine G:\ASTRAL-RC115\build\target-engine\release\vodka.exe
 ~~~
 
 ## Offline packaging and verification
@@ -147,8 +147,8 @@ packager expects. Use an empty output directory. The packaging command
 below creates the unsigned distribution layout locally without uploading.
 
 ~~~powershell
-git clone -c core.autocrlf=false --branch v1.1.4 https://github.com/iGoldenNinja/ASTRAL-Launcher.git .\review
-git -C .\review switch -c security/1.1.4-rc
+git clone -c core.autocrlf=false --branch v1.1.5 https://github.com/iGoldenNinja/ASTRAL-Launcher.git .\review
+git -C .\review switch -c security/1.1.5-rc
 git -C .\review diff --stat c89af4a5c30030294c2886107168cb9bf589dc81 HEAD
 python -B .\review\tools\package_candidate.py .\1.1.2.zip .\work\target-engine\release\vodka.exe .\work\target-launcher\release\larp-launcher.exe .\rebuilt --public-ready
 python -B .\review\tools\verify_candidate.py .\rebuilt --git .\review

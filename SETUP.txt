@@ -1,4 +1,4 @@
-ASTRAL Launcher 1.1.4 for Windows x64
+ASTRAL Launcher 1.1.5 for Windows x64
 One launcher for ASTRAL, VODKA and LARP
 
 Switch builds with shared graphics settings and a shared copy of your story
@@ -30,7 +30,7 @@ Both executable files are unsigned. Check the release source and compare
 the ZIP's SHA-256 with SHA256SUMS.txt before opening it. For example, in
 PowerShell in your downloads folder, run
 
-  Get-FileHash .\ASTRAL-1.1.4-Windows.zip -Algorithm SHA256
+  Get-FileHash .\ASTRAL-1.1.5-Windows.zip -Algorithm SHA256
 
 For GitHub downloads use astral-portable-v2-win64.zip in the command
 and compare the result with the matching line in GitHub's SHA256SUMS.txt.

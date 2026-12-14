@@ -1,4 +1,4 @@
-ASTRAL Launcher 1.1.4 for Windows x64
+ASTRAL Launcher 1.1.5 for Windows x64
 
 Both ASTRAL.exe and vodka.exe are unsigned. Use the Windows ZIP and
 checksums from the same release. The GitHub and website ZIP names differ.

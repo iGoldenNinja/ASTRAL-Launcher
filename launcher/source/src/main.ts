@@ -109,7 +109,7 @@ let switching=false
 const buildDetails = {
   larp: ['LARP','1.3.1','Legacy controls', '<path d="M12 3 2 9l10 6 10-6-10-6ZM2 14l10 6 10-6"/>'],
   vodka: ['VODKA','0.7.0','Original build','<path d="M12 2.5 21 8v9l-9 5-9-5V8l9-5.5ZM3 8l9 5 9-5M12 13v9"/>'],
-  fork: ['ASTRAL','1.1.4','VODKA fork · ASTRAL F10','<path d="M6 8v8m12-8c0 6-12 2-12 8"/><circle cx="6" cy="5.5" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="18.5" r="2.5"/>']
+  fork: ['ASTRAL','1.1.5','VODKA fork · ASTRAL F10','<path d="M6 8v8m12-8c0 6-12 2-12 8"/><circle cx="6" cy="5.5" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="18.5" r="2.5"/>']
 } as const
 function edition():Edition {return builds.find(b=>b.active)?.id ?? 'fork'}
 function releaseLabel(id:Edition):string {
@@ -5196,7 +5196,7 @@ function mountShell(): void {
             ${shaderLimitControl('preset')}
             <button type="button" data-process="shaders" disabled>${icons.shaders}<span>${tx('Prepare Shaders')}</span></button>
             <div id="play-facts"></div>
-            <p><b>ASTRAL Launcher 1.1.4</b><br>${tx('ASTRAL is an independent fork of VODKA 0.7.0.')}</p>
+            <p><b>ASTRAL Launcher 1.1.5</b><br>${tx('ASTRAL is an independent fork of VODKA 0.7.0.')}</p>
           </section>
         </div>
         <div class="win-controls" role="group" aria-label="${tx('Window controls')}">

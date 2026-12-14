@@ -1,4 +1,4 @@
-# ASTRAL Launcher 1.1.4
+# ASTRAL Launcher 1.1.5
 
 **One Windows launcher for ASTRAL, VODKA and LARP.** Use a shared copy of your story saves, switch between builds, and limit how many CPU cores work on shaders while you use your PC.
 
@@ -38,9 +38,9 @@ The ASTRAL launcher lives in [launcher/source](launcher/source). The older launc
 
 ## Verify the download
 
-Download `SHA256SUMS.txt` from the same release page as your ZIP. The website names the Windows file `ASTRAL-1.1.4-Windows.zip`. GitHub names it `astral-portable-v2-win64.zip`. The two files have the same SHA-256.
+Download `SHA256SUMS.txt` from the same release page as your ZIP. The website names the Windows file `ASTRAL-1.1.5-Windows.zip`. GitHub names it `astral-portable-v2-win64.zip`. The two files have the same SHA-256.
 
-Run `Get-FileHash .\ASTRAL-1.1.4-Windows.zip -Algorithm SHA256` in PowerShell, using the filename you downloaded. Compare the full hash to the corresponding entry. Stop if it differs. Each ZIP lists its files in `CONTENTS.sha256`. The Windows ZIP includes `BUILD-INFO.json` with the source revision, source manifest digest and executable hashes.
+Run `Get-FileHash .\ASTRAL-1.1.5-Windows.zip -Algorithm SHA256` in PowerShell, using the filename you downloaded. Compare the full hash to the corresponding entry. Stop if it differs. Each ZIP lists its files in `CONTENTS.sha256`. The Windows ZIP includes `BUILD-INFO.json` with the source revision, source manifest digest and executable hashes.
 
 These checks detect file differences. They cannot authenticate the publisher. The engine and native mods run with your account’s permissions. Use a disposable Windows environment and synthetic saves for testing.
 
