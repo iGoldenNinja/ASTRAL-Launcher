@@ -472,6 +472,26 @@ fn read_optional(path: &Path, limit: u64) -> Result<Option<Vec<u8>>> {
     Ok(Some(bytes))
 }
 
+// Deserialize only fields used by the VISE adapter check. Unknown metadata
+// is skipped instead of building a recursive JSON value tree.
+#[derive(serde::Deserialize)]
+struct InstallerManifest {
+    schema: String,
+    installed_files: Vec<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct ProxyManifest {
+    schema: String,
+    files: Vec<ProxyFile>,
+}
+
+#[derive(serde::Deserialize)]
+struct ProxyFile {
+    path: String,
+    sha256: Option<String>,
+}
+
 fn verify_proxy(dir: &Path, path: &Path) -> Result<()> {
     // The Windows installer only tracks names, which outlive a replacement DLL.
     // Identify the actual adapter via its bootstrap export lookup and environment
@@ -497,35 +517,22 @@ fn verify_proxy(dir: &Path, path: &Path) -> Result<()> {
         let Some(json) = read_optional(&dir.join(file), 4 * 1024 * 1024)? else {
             continue;
         };
-        let manifest: serde_json::Value =
-            serde_json::from_slice(&json).with_context(|| format!("Reading {file}"))?;
-        ensure!(
-            manifest["schema"] == schema,
-            "Unexpected VISE manifest format in {file}"
-        );
         if schema == "vise.installer_manifest.v1" {
-            let tracked = manifest["installed_files"]
-                .as_array()
-                .context("Missing VISE installer file list")?;
+            let manifest: InstallerManifest =
+                serde_json::from_slice(&json).with_context(|| format!("Reading {file}"))?;
+            ensure!(manifest.schema == schema, "Unexpected VISE manifest format in {file}");
             ensure!(
-                tracked
-                    .iter()
-                    .any(|p| p.as_str().is_some_and(|p| p.eq_ignore_ascii_case(PROXY))),
+                manifest.installed_files.iter().any(|p| p.eq_ignore_ascii_case(PROXY)),
                 "The VISE installer does not claim this proxy"
             );
             continue;
         }
-        let files = manifest["files"]
-            .as_array()
-            .context("Missing VISE file list")?;
-        let expected = files
-            .iter()
-            .find(|entry| {
-                entry["path"]
-                    .as_str()
-                    .is_some_and(|p| p.eq_ignore_ascii_case(PROXY))
-            })
-            .and_then(|entry| entry["sha256"].as_str())
+        let manifest: ProxyManifest =
+            serde_json::from_slice(&json).with_context(|| format!("Reading {file}"))?;
+        ensure!(manifest.schema == schema, "Unexpected VISE manifest format in {file}");
+        let expected = manifest.files.iter()
+            .find(|entry| entry.path.eq_ignore_ascii_case(PROXY))
+            .and_then(|entry| entry.sha256.as_deref())
             .context("Missing VISE proxy hash")?;
         ensure!(
             expected.eq_ignore_ascii_case(&format!("{:x}", Sha256::digest(&bytes))),
@@ -1160,6 +1167,63 @@ mod tests {
         assert!(state.watch && state.can_toggle && !state.enabled);
         set_vise_enabled(c, true)?;
         assert!(f.root.join(PROXY).is_file());
+        Ok(())
+    }
+
+    #[test]
+    fn malformed_vise_manifests_leave_proxy_in_place() -> Result<()> {
+        let f = Fixture::new();
+        f.install_vise();
+        let live = f.root.join(PROXY);
+        let original = fs::read(&live)?;
+        for filename in [
+            ".vise-install-manifest.json",
+            ".vise-manage-manifest.json",
+            ".vise-stage-manifest.json",
+        ] {
+            let manifest = f.root.join(filename);
+            for input in [
+                r#"{"schema":"truncated""#,
+                r#"{"schema":true,"files":[]}"#,
+                r#"{"schema":"vise.installer_manifest.v1","installed_files":[{}]}"#,
+                r#"{"schema":"vise.manage-manifest.v1","files":[{"path":"xinput1_4.dll"}]}"#,
+                r#"{"schema":"vise.stage-manifest.v1","files":"unexpected"}"#,
+            ] {
+                fs::write(&manifest, input)?;
+                assert!(verify_proxy(&f.root, &live).is_err());
+                assert!(set_vise_enabled(&f.config, false).is_err());
+                assert_eq!(fs::read(&live)?, original);
+                assert!(!f.root.join(PROXY_OFF).exists());
+            }
+            fs::remove_file(manifest)?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn vise_schema_ignores_unrelated_metadata_and_checks_the_proxy() -> Result<()> {
+        let f = Fixture::new();
+        f.install_vise();
+        let live = f.root.join(PROXY);
+        let hash = format!("{:x}", Sha256::digest(fs::read(&live)?));
+        for (name, schema) in [
+            (".vise-manage-manifest.json", "vise.manage-manifest.v1"),
+            (".vise-stage-manifest.json", "vise.stage-manifest.v1"),
+        ] {
+            let mut data = serde_json::json!({
+                "schema": schema, "files": [
+                    {"path":"readme.txt"},
+                    {"path":"XINPUT1_4.DLL","sha256":hash}
+                ],
+                "metadata":{"$serde_json::private::RawValue":"ordinary label"}
+            });
+            fs::write(f.root.join(name), serde_json::to_vec(&data)?)?;
+            verify_proxy(&f.root, &live)?;
+            data["files"][1]["sha256"] = "wrong".into();
+            fs::write(f.root.join(name), serde_json::to_vec(&data)?)?;
+            assert!(verify_proxy(&f.root, &live).is_err());
+            fs::remove_file(f.root.join(name))?;
+        }
         Ok(())
     }
 

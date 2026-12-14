@@ -62,29 +62,87 @@ struct Asset {
     digest: Option<String>,
 }
 
-pub(crate) fn validate_repo(repo: &str) -> Result<()> {
-    let (owner, project) = repo.split_once('/').context("Use a public GitHub owner/repository")?;
-    ensure!(
-        (1..=39).contains(&owner.len())
-            && !owner.starts_with('-') && !owner.ends_with('-') && !owner.contains("--")
-            && owner.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-            && (1..=100).contains(&project.len()) && !matches!(project, "." | "..")
-            && project.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)),
-        "Use a public GitHub owner/repository without a URL, query or branch"
-    );
-    Ok(())
+pub(crate) const ASTRAL: &str = "iGoldenNinja/ASTRAL-Launcher";
+const STABLE_FEED: &str = "https://astral-launcher-win.pages.dev/updates/stable.json";
+const MAX_FEED: u64 = 1024;
+
+fn repository(id: &str) -> Result<&'static str> {
+    match id {
+        "larp" => Ok(LARP),
+        "vodka" => Ok(VODKA),
+        "fork" => Ok(ASTRAL),
+        _ => bail!("Unknown build"),
+    }
 }
 
-fn repository<'a>(id: &str, repo: &'a str) -> Result<&'a str> {
-    match id {
-        "larp" if repo.is_empty() => Ok(LARP),
-        "vodka" if repo.is_empty() => Ok(VODKA),
-        "fork" => {
-            validate_repo(repo)?;
-            Ok(repo)
-        }
-        _ => bail!("Unknown build or invalid repository override"),
+// The site only announces a stable release. It cannot specify a download URL,
+// credentials, a different repository or an executable path.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Announcement {
+    schema: u8,
+    version: String,
+    sha256: String,
+    size: u64,
+}
+
+fn read_announcement(reader: impl Read) -> Result<Announcement> {
+    let mut bytes = Vec::new();
+    reader.take(MAX_FEED + 1).read_to_end(&mut bytes)?;
+    ensure!(bytes.len() as u64 <= MAX_FEED, "ASTRAL update metadata is too large");
+    let item: Announcement = serde_json::from_slice(&bytes).context("Invalid ASTRAL update metadata")?;
+    ensure!(item.schema == 1 && (1..=MAX_ASTRAL_ARCHIVE).contains(&item.size),
+            "Unsupported ASTRAL announcement");
+    let (number, _) = version(&item.version)?;
+    ensure!(number == item.version && number.split('.').count() == 3, "Invalid ASTRAL version");
+    ensure!(digest(&item.sha256)? == item.sha256, "Invalid ASTRAL checksum");
+    Ok(item)
+}
+
+fn announcement(client: &Client) -> Result<Announcement> {
+    // No user identity, local version, system info or token in this GET.
+    // The client also rejects redirects originating from any non-GitHub URL.
+    let response = client.get(STABLE_FEED)
+        .header(reqwest::header::ACCEPT, "application/json")
+        .header(reqwest::header::CACHE_CONTROL, "no-cache")
+        .send().map_err(reqwest::Error::without_url)?;
+    ensure!(response.status().as_u16() == 200, "ASTRAL update service is currently unavailable");
+    let json = response.headers().get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').next())
+        .is_some_and(|s| s.trim().eq_ignore_ascii_case("application/json"));
+    ensure!(json, "ASTRAL update information is unavailable");
+    read_announcement(response)
+}
+
+fn official_release(
+    item: Announcement,
+    installed: &str,
+    http: &Client,
+    latest: impl FnOnce() -> Result<Metadata>,
+) -> Result<Release> {
+    // Never downgrade a running launcher if a profile is stale or the engine
+    // was removed. No GitHub request is needed when there is no offer.
+    let local = version(installed)?.1.max(version(env!("CARGO_PKG_VERSION"))?.1);
+    if version(&item.version)?.1 <= local {
+        return Ok(Release {
+            id: "fork".into(), version: item.version, newer: false,
+            url: String::new(), filename: String::new(), download_url: String::new(),
+            size: 0, sha256: String::new(),
+        });
     }
+    let data = latest()?;
+    // 1.1.2 can consume only the legacy name. It must never see an
+    // installable package on the new channel, including through an alias.
+    ensure!(!data.assets.iter().any(|a| a.name.eq_ignore_ascii_case("astral-win64.zip")),
+            "Incompatible legacy ASTRAL asset. This release was blocked.");
+    ensure!(data.tag_name == format!("v{}", item.version),
+            "ASTRAL is still publishing this release. Check again later.");
+    let archive = asset(&data, ASTRAL, "astral-portable-v2-win64.zip", MAX_ASTRAL_ARCHIVE)?;
+    ensure!(archive.size == item.size && github_hash(archive)?.as_deref() == Some(item.sha256.as_str()),
+            "The website and GitHub disagree. This update was blocked.");
+    // The digest above is mandatory for ASTRAL. Never fall back to a user
+    // repository, an unverified mirror or an unsigned checksum asset alone.
+    inspect("fork", ASTRAL, installed, data, http)
 }
 
 // ASTRAL historically used a two-component display version.
@@ -211,7 +269,7 @@ fn inspect(id: &str, repo: &str, installed: &str, data: Metadata, client: &Clien
     let name = match id {
         "larp" => format!("larp-v{number}-windows-FULL.zip"),
         "vodka" => "vodka-win64.zip".to_owned(),
-        "fork" => "astral-win64.zip".to_owned(),
+        "fork" => "astral-portable-v2-win64.zip".to_owned(),
         _ => bail!("Unknown release channel"),
     };
     let mut result = Release {
@@ -246,13 +304,18 @@ fn inspect(id: &str, repo: &str, installed: &str, data: Metadata, client: &Clien
     Ok(result)
 }
 
-pub(crate) fn check(id: &str, repo: &str, installed: &str) -> Result<Release> {
-    let repo = repository(id, repo)?;
-    let client = client(15)?;
-    let api = format!("https://api.github.com/repos/{repo}/releases/latest");
-    let bytes = small(&client, &api, MAX_METADATA)?;
-    let data = serde_json::from_slice(&bytes).context("Invalid GitHub release metadata")?;
-    inspect(id, repo, installed, data, &client)
+pub(crate) fn check(id: &str, installed: &str) -> Result<Release> {
+    let repo = repository(id)?;
+    let http = client(if id == "fork" { 8 } else { 15 })?;
+    let latest = || -> Result<Metadata> {
+        let api = format!("https://api.github.com/repos/{repo}/releases/latest");
+        let bytes = small(&http, &api, MAX_METADATA)?;
+        serde_json::from_slice(&bytes).context("Invalid GitHub release metadata")
+    };
+    if id == "fork" {
+        return official_release(announcement(&http)?, installed, &http, latest);
+    }
+    inspect(id, repo, installed, latest()?, &http)
 }
 
 fn safe_path(name: &str) -> Result<PathBuf> {
@@ -368,6 +431,37 @@ fn extract(reader: impl Read + Seek, id: &str, root: &Path) -> Result<()> {
     Ok(())
 }
 
+
+// A stable ASTRAL update must be the full public package. This record is
+// checked inside the ZIP already bound to the matching site and GitHub
+// digests. It is a consistency check, not a publisher signature.
+fn check_public_kit(root: &Path, expected: &str) -> Result<()> {
+    #[derive(Deserialize)]
+    struct Record {
+        version: String,
+        status: String,
+        executable_sha256: std::collections::BTreeMap<String, String>,
+    }
+    let mut bytes = Vec::new();
+    File::open(root.join("BUILD-INFO.json")).context("Missing ASTRAL build record")?
+        .take(16385).read_to_end(&mut bytes)?;
+    ensure!(bytes.len() <= 16384, "Oversized ASTRAL build record");
+    let record: Record = serde_json::from_slice(&bytes)?;
+    ensure!(fs::read(root.join("app/portable-start")).is_ok_and(|m| m == crate::channels::PORTABLE_V2),
+            "This update predates the clean-install requirement.");
+    ensure!(record.version == expected && matches!(record.status.as_str(),
+        "public release, unsigned" | "public release, signed"),
+        "This package is not the public ASTRAL version you approved.");
+    for name in ["app/ASTRAL.exe", "runtime/vodka.exe"] {
+        let hash = record.executable_sha256.get(name).context("Incomplete ASTRAL build record")?;
+        let mut actual = Sha256::new();
+        let mut file = File::open(root.join(name)).context("Incomplete ASTRAL launcher and engine package")?;
+        io::copy(&mut file, &mut actual)?;
+        ensure!(format!("{:x}", actual.finalize()) == *hash, "Invalid {name} checksum");
+    }
+    Ok(())
+}
+
 fn stage(
     release: &Release,
     mut stream: impl Read,
@@ -398,7 +492,9 @@ fn stage(
     ensure!(format!("{:x}", hash.finalize()) == release.sha256, "Release SHA-256 mismatch");
     progress(received, release.size);
     temp.rewind()?;
-    extract(temp, &release.id, empty_dir)
+    extract(temp, &release.id, empty_dir)?;
+    if release.id == "fork" { check_public_kit(empty_dir, &release.version)?; }
+    Ok(())
 }
 
 /// Call only after checking the freshly fetched Release against the one
@@ -444,14 +540,10 @@ mod tests {
 
     #[test]
     fn channels_are_pinned_and_only_github_asset_redirects_are_accepted() {
-        assert_eq!(repository("vodka", "").unwrap(), VODKA);
-        assert_eq!(repository("larp", "").unwrap(), LARP);
-        assert!(repository("vodka", "other/repo").is_err());
-        assert!(repository("fork", "our-team/ASTRAL_win-1.0").is_ok());
-        for bad in ["", "name", "https://github.com/user/repo", "user/repo?branch=main",
-                    "user/..", "user/a%2fb", "user/x/y", "user\\repo", "user/repo#asset"] {
-            assert!(repository("fork", bad).is_err(), "{bad}");
-        }
+        assert_eq!(repository("vodka").unwrap(), VODKA);
+        assert_eq!(repository("larp").unwrap(), LARP);
+        assert_eq!(repository("fork").unwrap(), ASTRAL);
+        assert!(repository("other/repo").is_err());
         assert!(cdn(&Url::parse("https://release-assets.githubusercontent.com/foo?token=test").unwrap()));
         for bad in ["http://objects.githubusercontent.com/file",
                     "https://objects.githubusercontent.com.attacker.invalid/download",
@@ -462,6 +554,58 @@ mod tests {
         }
     }
 
+
+    #[test]
+    fn stable_feed_accepts_only_a_small_fixed_schema() {
+        let json = format!(r#"{{"schema":1,"version":"1.10.1","size":100,"sha256":"{}"}}"#, "a".repeat(64));
+        assert_eq!(read_announcement(json.as_bytes()).unwrap().size, 100);
+        for bad in [
+            json.replace("1.10.1", "1.10"), json.replace("1.10.1", "v1.10.1"),
+            json.replace("1.10.1", "1.10.1-beta"), json.replace("1.10.1", "01.10.1"),
+            json.replace("100", "0"), json.replace("100", "402653185"),
+            json.replace("100", "100,\"size\":10"), json.replace("100", "100,\"url\":\"other\""),
+            json.replace("aaa", "zzz"), json.replace("schema\":1", "schema\":2"),
+            format!("{json}{}", " ".repeat(1024)), "<html>Maintenance</html>".to_string(),
+        ] {
+            assert!(read_announcement(bad.as_bytes()).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn official_update_requires_both_hosts_and_never_rolls_back() {
+        let http = client(1).unwrap();
+        let item = || Announcement { schema: 1, version: "1.10.1".into(), size: 100, sha256: "a".repeat(64) };
+        let latest = || fixture(ASTRAL, "astral-portable-v2-win64.zip");
+        for local in ["1.10.1", "2.0.0"] {
+            let r = official_release(item(), local, &http, || panic!("unneeded request")).unwrap();
+            assert!(!r.newer && r.download_url.is_empty());
+        }
+        let mut old = item();
+        old.version = "1.1.2".into();
+        assert!(!official_release(old, "0.0.0", &http, || panic!("downgrade")).unwrap().newer);
+        let offer = |meta| official_release(item(), "1.1.2", &http, || Ok(meta));
+        let verified = offer(latest()).unwrap();
+        assert!(verified.newer && verified.sha256 == item().sha256);
+        assert_eq!(verified.download_url, format!("https://github.com/{ASTRAL}/releases/download/v1.10.1/astral-portable-v2-win64.zip"));
+        for i in 0..10 {
+            let mut data = latest();
+            match i {
+                0 => data.tag_name = "v1.10.2".into(),
+                1 => data.assets[0].digest = None,
+                2 => data.assets[0].size += 1,
+                3 => data.assets[0].digest = Some(format!("sha256:{}", "b".repeat(64))),
+                4 => data.draft = true,
+                5 => data.prerelease = true,
+                6 => data = fixture("other/source", "astral-portable-v2-win64.zip"),
+                7 => data.assets[0].browser_download_url = "https://example.org/astral-portable-v2-win64.zip".into(),
+                8 => data.assets.push(fixture(ASTRAL, "ASTRAL-WIN64.zip").assets.pop().unwrap()),
+                _ => data.assets.push(latest().assets.pop().unwrap()),
+            }
+            assert!(offer(data).is_err(), "case {i}");
+        }
+        assert!(official_release(item(), "1.1.2", &http, || bail!("offline")).is_err());
+    }
+
     #[test]
     fn only_newer_stable_versions_are_installable() {
         let http = client(1).unwrap();
@@ -470,7 +614,7 @@ mod tests {
             assert!(version(bad).is_err(), "{bad}");
         }
         let repo = "owner/astral";
-        let latest = || fixture(repo, "astral-win64.zip");
+        let latest = || fixture(repo, "astral-portable-v2-win64.zip");
         let update = inspect("fork", repo, "1.9.9", latest(), &http).unwrap();
         assert!(update.newer);
         assert_eq!(update.version, "1.10.1");
@@ -556,7 +700,7 @@ mod tests {
     fn astral_accepts_combined_kit_or_runtime_alone() {
         let http = client(1).unwrap();
         let repo = "owner/ASTRAL";
-        let mut offer = fixture(repo, "astral-win64.zip");
+        let mut offer = fixture(repo, "astral-portable-v2-win64.zip");
         offer.assets[0].size = 300 * 1024 * 1024;
         let release = inspect("fork", repo, "1.1.1", offer, &http).unwrap();
         assert!(release.newer);
@@ -579,6 +723,36 @@ mod tests {
         let wrong = zip_fixture(&[("runtime/vodka.exe", &header()), ("app/ASTRAL.exe", b"invalid")]);
         let tmp = tempfile::tempdir().unwrap();
         assert!(extract(Cursor::new(wrong), "fork", tmp.path()).is_err());
+    }
+
+    #[test]
+    fn public_updates_require_the_complete_approved_kit() {
+        let http = client(1).unwrap();
+        let mut offered = inspect("fork", ASTRAL, "1.1.0", fixture(ASTRAL, "astral-portable-v2-win64.zip"), &http).unwrap();
+        let exe = header();
+        let hash = format!("{:x}", Sha256::digest(&exe));
+        let record = serde_json::json!({
+            "version":"1.10.1", "status":"public release, unsigned",
+            "executable_sha256":{"app/ASTRAL.exe":hash,"runtime/vodka.exe":hash}
+        });
+        for i in 0..6 {
+            let mut manifest = record.clone();
+            match i {
+                1 => manifest["status"] = "private review candidate, unsigned".into(),
+                2 => manifest["version"] = "1.10.2".into(),
+                3 => manifest["executable_sha256"]["runtime/vodka.exe"] = "f".repeat(64).into(),
+                _ => (),
+            }
+            let text = manifest.to_string();
+            let mut files = vec![("runtime/vodka.exe", exe.as_slice()), ("BUILD-INFO.json", text.as_bytes())];
+            if i != 4 { files.push(("app/ASTRAL.exe", exe.as_slice())); }
+            if i != 5 { files.push(("app/portable-start", crate::channels::PORTABLE_V2)); }
+            let zip = zip_fixture(&files);
+            offered.size = zip.len() as u64;
+            offered.sha256 = format!("{:x}", Sha256::digest(&zip));
+            let dir = tempfile::tempdir().unwrap();
+            assert_eq!(stage(&offered, zip.as_slice(), dir.path(), |_,_|{}).is_ok(), i == 0, "case {i}");
+        }
     }
 
     #[test]
@@ -638,5 +812,35 @@ mod tests {
         for item in ["app/ASTRAL.exe", "runtime/vodka.exe", "runtime/shader-replace"] {
             assert!(dir.path().join(item).exists(), "{item}");
         }
+        // Exercise real portable first run and reopen, without executing either
+        // application or reading settings from an existing installation.
+        let base = dir.path().join("app");
+        assert_eq!(fs::read(base.join("portable-start")).unwrap(),crate::channels::PORTABLE_V2);
+        for item in ["runtime/SDL3.dll", "runtime/D3D12", "app/launcher-config.json", "app/install-generation.txt"] {
+            assert!(!dir.path().join(item).exists(), "Fresh kit unexpectedly supplied {item}");
+        }
+        assert!(!base.join("builds.json").exists());
+        // Deliberately overlay an inert old library in the extracted test
+        // copy. It must not be moved, executed or migrated into any profile.
+        let stale = dir.path().join("runtime/SDL3.dll");
+        fs::write(&stale, b"stale library fixture").unwrap();
+        assert!(crate::channels::open_library(&base).unwrap_err().to_string().contains("clean installation"));
+        assert!(!base.join("builds.json").exists());
+        assert_eq!(fs::read(&stale).unwrap(), b"stale library fixture");
+        fs::remove_file(&stale).unwrap();
+        crate::channels::open_library(&base).unwrap();
+        assert!(!stale.exists());
+        assert!(base.join("install-generation.txt").is_file());
+        crate::shared_saves::enable_all(&base).unwrap();
+        let first = fs::read(base.join("builds.json")).unwrap();
+        let config = crate::config::Config::load(&base).unwrap();
+        assert_eq!(crate::astral::identify(&base, &config).unwrap(), "fork");
+        assert_eq!(config.paths.larp_exe, dir.path().join("runtime/vodka.exe"));
+        assert!(config.paths.game_dir.as_os_str().is_empty());
+        assert!(config.paths.data_dir.starts_with(&base));
+        assert_eq!(crate::astral::builds(&base).unwrap().len(), 3);
+        assert!(!base.join("portable-start").exists());
+        crate::channels::open_library(&base).unwrap();
+        assert_eq!(fs::read(base.join("builds.json")).unwrap(), first);
     }
 }

@@ -109,7 +109,7 @@ let switching=false
 const buildDetails = {
   larp: ['LARP','1.3.1','Legacy controls', '<path d="M12 3 2 9l10 6 10-6-10-6ZM2 14l10 6 10-6"/>'],
   vodka: ['VODKA','0.7.0','Original build','<path d="M12 2.5 21 8v9l-9 5-9-5V8l9-5.5ZM3 8l9 5 9-5M12 13v9"/>'],
-  fork: ['ASTRAL','1.1.2','VODKA fork · ASTRAL F10','<path d="M6 8v8m12-8c0 6-12 2-12 8"/><circle cx="6" cy="5.5" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="18.5" r="2.5"/>']
+  fork: ['ASTRAL','1.1.4','VODKA fork · ASTRAL F10','<path d="M6 8v8m12-8c0 6-12 2-12 8"/><circle cx="6" cy="5.5" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="18.5" r="2.5"/>']
 } as const
 function edition():Edition {return builds.find(b=>b.active)?.id ?? 'fork'}
 function releaseLabel(id:Edition):string {
@@ -546,6 +546,12 @@ function refineFailureNotice({ message: raw, startupError }: ProcessStatus): { t
       actions: [{ label: 'Open Runtimes', action: 'notice-open-runtimes', primary: true }, logs],
     }
   }
+  if (startupError === 'gameFiles') {
+    return {
+      text: 'The game could not read appdata0.rpf. Keep game_scarlett_master.exe and the .rpf files in the same folder. If they are already together, verify the game files.',
+      actions: [{ label: 'Choose Folder', action: 'notice-pick-game', primary: true }, logs],
+    }
+  }
   if (startupError === 'gameBuild') {
     return {
       text: 'Unsupported game build. Choose a folder with an unmodified game_scarlett_master.exe from a supported build.',
@@ -952,7 +958,7 @@ function updateChrome(): void {
       statusText.textContent='Game open outside ASTRAL'
     } else if (process?.failed) {
       statusDot.classList.add('danger')
-      statusText.textContent = t('Last run failed')
+      statusText.textContent = process.startupError === 'gameFiles' ? t('Check game folder') : t('Last run failed')
     } else if (ready) {
       statusDot.classList.add('ok')
       statusText.textContent = t('Ready to play')
@@ -1262,7 +1268,7 @@ function renderFirstRunSetup(): string {
           <div class="step-copy">
             <strong>${tx('Choose your game folder')}</strong>
             <small class="${pathStates.gameDir.state === 'error' ? 'bad' : ''}">${esc(
-              step1Done ? config.paths.gameDir : pathStates.gameDir.state === 'error' ? backendText(pathStates.gameDir.detail) : t('Folder containing game_scarlett_master.exe'),
+              step1Done ? config.paths.gameDir : pathStates.gameDir.state === 'error' ? backendText(pathStates.gameDir.detail) : t('Choose the folder containing game_scarlett_master.exe and all .rpf files, including appdata0.rpf.'),
             )}</small>
           </div>
           <button type="button" id="choose-game" class="btn ${step1Done ? 'sm' : 'primary sm'}" data-pick="gameDir">
@@ -3430,6 +3436,11 @@ function changePath(key: keyof Paths | 'mfgUnlocker', value: string): Promise<bo
   return edit.saved
 }
 
+function clearGameFileWarning(): void {
+  if (process?.failed && process.startupError === 'gameFiles') process = undefined
+  if (notice?.actions?.[0]?.action === 'notice-pick-game') setNotice()
+}
+
 async function savePath(key: keyof Paths | 'mfgUnlocker', value: string, edit?: CacheEdit): Promise<boolean> {
   const revision = updateRevision
   const previous = key === 'mfgUnlocker' ? config.launch.mfgUnlocker : config.paths[key]
@@ -3452,6 +3463,14 @@ async function savePath(key: keyof Paths | 'mfgUnlocker', value: string, edit?: 
     if (edit !== cacheEdit || revision !== updateRevision) return false
   }
   if (value === (edit ? config.paths.cacheDir : previous)) {
+    if (key === 'gameDir' && value) {
+      // The player may have put the archives alongside the EXE in Explorer.
+      await refreshReady()
+      if (revision !== updateRevision || config.paths.gameDir !== value || pathStates.gameDir.state !== 'ok') return false
+      clearGameFileWarning()
+      updateChrome()
+      return true
+    }
     if (edit) {
       syncInput(value)
       await refreshReady()
@@ -3510,6 +3529,7 @@ async function savePath(key: keyof Paths | 'mfgUnlocker', value: string, edit?: 
         setNotice(t('Data folder changed. Existing saves in "{0}" were not moved — use PC Setup → Import Saves if you want to copy them here.', previous))
       }
     }
+    if (key === 'gameDir') clearGameFileWarning()
     if (key === 'bindings' || key === 'gameDir') await refreshBindings()
     if (key === 'larpExe') {
       packages = []
@@ -3524,7 +3544,8 @@ async function savePath(key: keyof Paths | 'mfgUnlocker', value: string, edit?: 
     if (edit && (edit !== cacheEdit || revision !== updateRevision)) return false
     if (edit && !saved) syncInput(edit.value = config.paths.cacheDir)
     else if (!edit && (key === 'mfgUnlocker' ? config.launch.mfgUnlocker : config.paths[key]) === previous) syncInput(previous)
-    setNotice(error, true)
+    setNotice(error, true, key === 'gameDir' && !saved
+      ? [{ label: 'Choose Folder', action: 'notice-pick-game', primary: true }] : undefined)
     return false
   }
 }
@@ -3572,7 +3593,11 @@ async function launchProcess(kind: ProcessKind): Promise<void> {
     await invoke<void>('start_process', { config, kind, changes: {} })
   } catch (error) {
     telemetry.startedAt = null
-    setNotice(error, true)
+    // The files can disappear between setup and Play. Recheck the actual
+    // folder before offering to pick another one for a preflight failure.
+    if (kind === 'play') await refreshReady()
+    setNotice(error, true, kind === 'play' && pathStates.gameDir.state === 'error'
+      ? [{ label: 'Choose Folder', action: 'notice-pick-game', primary: true }] : undefined)
   } finally {
     starting = false
     updateChrome()
@@ -4236,7 +4261,10 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
       await stopProcess()
       break
     case 'rail-status':
-      if (process?.active || process?.failed) selectTab('Console')
+      if (process?.failed && process.startupError === 'gameFiles') {
+        const recovery = refineFailureNotice(process)
+        setNotice(recovery.text, true, recovery.actions)
+      } else if (process?.active || process?.failed) selectTab('Console')
       else if (tab==='Play' && ready) openPanel(el('h-tools-button'))
       else selectTab('Play')
       break
@@ -5168,7 +5196,7 @@ function mountShell(): void {
             ${shaderLimitControl('preset')}
             <button type="button" data-process="shaders" disabled>${icons.shaders}<span>${tx('Prepare Shaders')}</span></button>
             <div id="play-facts"></div>
-            <p><b>ASTRAL Launcher 1.1.2</b><br>${tx('ASTRAL is an independent fork of VODKA 0.7.0.')}</p>
+            <p><b>ASTRAL Launcher 1.1.4</b><br>${tx('ASTRAL is an independent fork of VODKA 0.7.0.')}</p>
           </section>
         </div>
         <div class="win-controls" role="group" aria-label="${tx('Window controls')}">

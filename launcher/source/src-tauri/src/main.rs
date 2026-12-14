@@ -66,7 +66,7 @@ fn bootstrap(state: State<'_, Launcher>) -> Bootstrap {
         Err(error) => (Config::initial(&state.base), Some(format!("{error:#}"))),
     };
     Bootstrap {
-        app_version: "1.1.2".to_owned(),
+        app_version: "1.1.4".to_owned(),
         system_language: config::system_language(),
         config,
         config_path: state.base.join("launcher-config.json"),
@@ -509,8 +509,19 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let base=std::env::current_exe()?.parent().context("Cannot locate ASTRAL installation")?.to_owned();
+            if let Err(error) = channels::open_library(&base) {
+                #[cfg(windows)]
+                {
+                    use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
+                    use windows::core::{HSTRING, w};
+                    // No webview is available yet. Never continue with an old installation.
+                    let message = HSTRING::from(error.to_string());
+                    unsafe { let _ = MessageBoxW(None, &message, w!("ASTRAL Launcher"), MB_OK | MB_ICONERROR); }
+                }
+                app.handle().exit(1);
+                return Ok(());
+            }
             fs::create_dir_all(base.join("temp"))?;
-            channels::open_library(&base)?;
             let webview_data = base.join("webview");
             fs::create_dir_all(&webview_data)?;
             app.manage(Launcher {
@@ -542,9 +553,10 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             bootstrap,
             channels::library_info,
+            shared_saves::session_backups,
             channels::scan_channel,
             channels::install_channel,
-            channels::set_repository,
+            channels::set_startup_checks,
             channels::manage_saves,
             astral::astral_builds,
             astral::astral_select,

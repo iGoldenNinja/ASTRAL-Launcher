@@ -1,10 +1,19 @@
-ASTRAL Launcher 1.1.2 for Windows
+ASTRAL Launcher 1.1.4 for Windows x64
 One launcher for ASTRAL, VODKA and LARP
 
 Switch builds with shared graphics settings and a shared copy of your story
 saves. Check your PC locally and choose how many physical cores to use when
 preparing shaders. ASTRAL is an independent fork of VODKA 0.7.0. This release
 includes the ASTRAL runtime and the F10 menu. It contains no game or save data.
+
+Clean installation required
+
+If you used 1.1.2 or an earlier test build, skip its updater. It may
+report a missing ZIP because that package name has been retired. Keep the
+old installation and back up your saves separately. Use a new, empty NTFS
+directory. Never extract over an existing installation. Do not transfer DLLs,
+runtime folders, the old app directory or its configuration. Run Install
+essentials to obtain fresh verified files, then import only saves.
 
 Before opening
 
@@ -13,15 +22,18 @@ driver and Microsoft Edge WebView2 Runtime. If WebView2 is missing, obtain
 the Evergreen Runtime from Microsoft at https://developer.microsoft.com/microsoft-edge/webview2/
 The runtime needs Direct3D 12 with enhanced barriers, Shader Model 6.6,
 Resource Binding Tier 3 and 32-lane waves. NVIDIA RTX is the main test target.
-Other GPUs and virtual GPUs may lack required features. Local ratings are
+Radeon support is experimental. A local RX 9070 XT estimate does not verify
+your driver or the game. Other GPUs and virtual GPUs may lack required features. Local ratings are
 estimates based on CPU capabilities, model names and memory, not FPS guarantees.
 
 Both executable files are unsigned. Check the release source and compare
 the ZIP's SHA-256 with SHA256SUMS.txt before opening it. For example, in
 PowerShell in your downloads folder, run
 
-  Get-FileHash .\ASTRAL-1.1.2-Windows.zip -Algorithm SHA256
+  Get-FileHash .\ASTRAL-1.1.4-Windows.zip -Algorithm SHA256
 
+For GitHub downloads use astral-portable-v2-win64.zip in the command
+and compare the result with the matching line in GitHub's SHA256SUMS.txt.
 If the value differs, stop. Read VERIFICATION.txt for the scope of the checks.
 
 First launch
@@ -32,8 +44,17 @@ First launch
    save backups. Choose the final location before starting the launcher.
 2. Run app\ASTRAL.exe as a regular user. The first run creates local profiles
    and caches. Select Choose Folder and pick the directory containing your
-   own compatible game_scarlett_master.exe and its accompanying files.
-   Your game files can be on a different drive.
+   own compatible game_scarlett_master.exe and .rpf archives together.
+   Your game files can be on any drive. Select the folder itself, for example
+
+     D:\Games\MyGame\game_scarlett_master.exe
+     D:\Games\MyGame\appdata0.rpf
+
+   Select D:\Games\MyGame in this example. Keep the original game directory
+   structure and remaining archives intact. An EXE in a separate folder
+   cannot find those archives. If Home reports appdata0.rpf, choose the
+   corrected folder again. If the file is empty, damaged or still cannot be
+   read, verify or restore it from your own original game files.
 3. Select Install essentials. This downloads D3D12 Agility from Microsoft's
    NuGet service and SDL3 from the SDL project. ASTRAL compares each file
    with its built-in SHA-256 value. Internet access is needed for initial
@@ -62,14 +83,51 @@ Keep your independent backup. Save formats can differ by build, so confirm
 that your progress loads before saving over a slot. To keep separate saves,
 disable sharing before importing into the active build's own profile.
 
+In Saved games, expand Automatic backups to see dates, sizes and paths.
+Before playing with nonempty shared saves, ASTRAL saves a full copy. It
+keeps up to ten automatic copies across all three builds, within 2 GiB of
+logical file sizes. It rotates only after verifying a replacement. When
+two recovery points are available, it stops Play if the newest pair will
+not fit. Older folders may need to be moved to independent storage. Keep
+enough free space for a complete new copy before rotation. Shader and driver
+jobs do not count. Saved games also estimates total backup usage. This can
+exceed 2 GiB. Unreadable folders and links can cause a partial count.
+The initial copies, imports, manual folders and legacy backups remain outside
+this limit. Back up those files separately and check their disk usage.
+
+To restore, close the game, copy your current progress somewhere safe,
+then import a listed folder containing a story slot. Verify the selected
+source and destination before replacing progress. If space runs out the
+launch stops. Free space outside the save tree and retry. If an expired
+backup was modified, keep it outside the automatic folder. For a cleanup
+error, close any file handles and review the reported .astral-retired-
+folder before removing the remainder manually.
+
 Open Updates & saves > Build updates to review VODKA and LARP. Each is
 downloaded from its own GitHub release only after approval. The current
 LARP channel targets the full Windows NVIDIA package. Use the build selector
 beside ASTRAL on Home once the download finishes. If a newly selected
 runtime asks for essentials, complete that step for the selected build.
-The launcher checks release metadata when it starts. The ASTRAL GitHub
-field is intentionally blank until an official repository is configured.
-Leave it blank unless you trust the publisher to replace the launcher.
+
+Launcher updates
+
+No GitHub login or repository entry is needed. New installations check once
+at startup. You can switch off Check for updates at startup in Build updates
+and still use Check now. A clean install starts with default preferences.
+Users of 1.1.2 must complete the clean installation described above.
+
+A small Home notice and toolbar badge announce updates. Select Review to
+check the version, source, size and checksum. Cancel leaves the installation
+unchanged. Download & install verifies the package and installs it. Close
+and reopen ASTRAL to run the updated launcher. Close the game first. A
+failed check never prevents local play. ASTRAL keeps the previous version
+and update history on disk.
+
+ASTRAL reads a small announcement from astral-launcher-win.pages.dev. For
+each newer release it requires the same version, ZIP size and SHA-256 from
+iGoldenNinja/ASTRAL-Launcher on GitHub. An unavailable or mismatched source
+blocks the update. The check sends no hardware inventory, saves, game path
+or account tokens.
 
 Keep other apps responsive
 
@@ -79,6 +137,16 @@ slider directly above Preparing Shaders while it runs. This saves a physical
 core limit for the standalone shader task. Lower values can take longer.
 Other processes can still use those cores. It does not limit gameplay or
 LARP's built-in shader work. The slider is disabled on unsupported layouts.
+
+Permissions and network use
+
+PC ratings are computed locally. Checks contact the ASTRAL site and GitHub. Optional
+downloads can contact vendor services and their content hosts. Services
+receive connection and request information, including your IP address.
+Do not share logs without removing private paths. The engine, game files
+and native mods run with your account's access to files and the network.
+The app provides no sandbox or network isolation. Use only trusted files.
+Optional Windows repairs can request UAC. Skip them during normal setup.
 
 Testing in a disposable Windows environment
 

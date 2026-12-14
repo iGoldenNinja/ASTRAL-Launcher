@@ -8,6 +8,9 @@
 #h-available {position:absolute;z-index:8;top:calc(var(--head-h) + 12px);right:18px;padding:12px 18px;border-radius:13px;
  background:var(--page);color:var(--fg);border:1px solid var(--accent);font-size:14px;box-shadow:var(--h-halo);font-weight:650}
 #h-available:hover {background:var(--surface-hover)}
+/* Error recovery and setup take priority. The update badge remains available. */
+#app-frame:not(.is-home) #h-available,
+#app-frame:has(#notice:not([hidden])) #h-available {display:none}
 #lib-window {margin:auto;width:min(675px,94vw);max-width:94vw;max-height:94vh;overflow:auto;padding:0;border:1px solid var(--line);
  border-radius:18px;background:var(--page);color:var(--fg);box-shadow:0 14px 80px #0d072a52;font:500 14px/1.45 var(--font-sans)}
 #lib-window::backdrop {background:#100e264f;backdrop-filter:blur(5px)}
@@ -36,9 +39,9 @@
 #lib-window .err {color:var(--danger)}
 #lib-window strong {font-size:15px;font-weight:715}
 #lib-feed {margin-top:17px}
-#lib-feed label {font-weight:670}
 #lib-feed>div {margin:6px 0}
-#lib-repo {min-width:0;flex:1;border:1px solid var(--line);color:var(--fg);padding:7px 10px;border-radius:9px;background:var(--bg);font-family:var(--font-mono);font-size:13px;user-select:text}
+#lib-feed .lib-toggle {flex-shrink:0}
+#lib-feed small {max-width:68ch}
 #lib-window footer {flex:none;background:var(--bg);border-top:1px solid var(--line);padding:13px 24px;color:var(--fg-muted);font-size:12.5px}
 #lib-window footer span {flex:1;overflow-wrap:anywhere}
 #lib-window .btn {min-height:34px;padding:6px 14px;line-height:1.2}
@@ -69,3 +72,12 @@
 .save-confirm p{margin:16px 0 6px}
 .save-confirm code{display:block;padding:10px;border-radius:8px;background:var(--surface-hover);overflow-wrap:anywhere}
 .save-confirm form>div{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
+
+#lib-backups details {margin-top:8px}
+#lib-backups>.lib-line {font-variant-numeric:tabular-nums}
+#lib-backups summary {cursor:pointer;font-variant-numeric:tabular-nums}
+#lib-backups summary::marker {color:var(--accent)}
+#lib-backups ol {list-style:none;padding:0;margin:0}
+#lib-backups li+li {margin-top:12px}
+#lib-backups .lib-line {font-size:13px;flex-wrap:wrap;gap:4px}
+#lib-backups .lib-line span {color:var(--fg-muted)}

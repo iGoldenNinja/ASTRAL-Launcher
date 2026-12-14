@@ -1,53 +1,52 @@
-ASTRAL Launcher 1.1.2 for Windows x64
-Release checks · 13 December 2026
+ASTRAL Launcher 1.1.4 for Windows x64
 
-Scope
-
-This is a publisher test record for the ASTRAL Windows release. The
-executables are unsigned. No Daybreak SOL assessment or independent
-security certification is available. No test or malware scan can establish
-that software is free of defects. Use software only from sources you trust.
+Both ASTRAL.exe and vodka.exe are unsigned. Use the Windows ZIP and
+checksums from the same release. The GitHub and website ZIP names differ.
+The contents match when their SHA-256 digests agree.
 
 Integrity
 
-SHA-256 for app\ASTRAL.exe
-d4a19204a4c16da3805abbfa9bc7fb8f823a2679408205343b1e701beb23bb86
+Compare each archive with the separately provided SHA256SUMS.txt before
+extracting it. Verify every entry except the manifest against the enclosed
+CONTENTS.sha256. In the Windows ZIP, BUILD-INFO.json lists executable
+hashes, dependency lock hashes, the Git revision and the SHA-256 of
+the source manifest. Both executables and this record are unsigned. These
+checks detect different bytes. They do not authenticate the publisher or
+establish that a supplied binary was built from the stated source.
 
-SHA-256 for runtime\vodka.exe
-2dddfe659ba83efa9577acb5e6c60eefc182ca60cfd8fb58879c7245e908ca5c
+Checks you can repeat in a disposable environment
 
-The release page provides SHA256SUMS.txt for the public ZIP downloads.
-CONTENTS.sha256 lists the original files in this archive. Check it before
-first launch, which consumes the portable-start marker and creates profiles.
-A checksum detects differences from its reference. It cannot identify who
-published the reference.
-
-Release checks performed
-
-* Built the launcher and engine from a clean source staging area with locked
-  dependencies. The 164 replacement shader files matched the corresponding
-  VODKA 0.7.0 release files byte for byte.
-* Selected package contents explicitly. No game data, saves, launch profiles,
-  caches, session logs, debug symbols or optional runtime DLLs are shipped.
-* Microsoft Defender reported no threats when scanning the two executable
-  files and the accompanying source ZIP with definitions 1.465.80.0.
-* 71 frontend tests and 182 launcher backend tests passed. Two more network
-  tests passed independently. Three legacy updater tests were not run.
-* Downloaded the D3D12 Agility and SDL3 packages and verified their files
-  against the pinned hashes. Downloaded, checked and staged VODKA 0.7.1 and
-  LARP 1.3.1 in a temporary installation. Switching the three profiles
-  retained the selected game path and a test marker in the shared save area.
-  No upstream game executable was run by those download tests.
-* Checked the first-run UI and live CPU changes on a Windows test installation.
-  Observed the standalone shader process change from six physical cores to
-  four and back to six. Shader preparation was deliberately cancelled early.
+1. Optional pagefile repair rejects invalid drive syntax before UAC. A
+   fixed command resolves the Windows directory. Test without elevation
+   using the supplied mock tests first.
+2. Updates by this launcher only reuse allowlisted runtime packages
+   verified against SHA-256 pins. Releases can supply their own files.
+   A previous launcher still uses its original update code. Use a clean
+   extraction. The old asset name is retired. The launcher checks for an older
+   profile and unexpected files before creating a new installation marker.
+   Check that the old updater cannot offer this package. Confirm the
+   launcher rejects an old profile and downloads fresh libraries for
+   a clean installation. The marker is local
+   compatibility state. It cannot protect against a hostile local process.
+3. VISE manifests use a typed parser with serde_json 1.0.157. Review
+   invalid input handling, normal adapters and dependency locks.
+4. Automatic backups retain up to ten snapshots within 2 GiB in total.
+   Initial copies and manual, imported and legacy backups remain separate.
+   Check recovery from a listed story save, interrupted rotation and low
+   free space before using any real progress.
+5. Repeat startup with the game EXE and appdata0.rpf in different
+   directories, together, and after reselecting the same corrected folder.
+   Unrelated errors must still show their own advice. Check the advisory
+   RX 9070 XT rating independently on supported hardware.
+6. Check the fixed website feed and exact GitHub digest and size match.
+   Inspect startup consent, offline handling, mismatches, stale offers,
+   public build records, cancellation and the launcher's replacement path.
 
 Limits
 
-The tests do not cover every GPU, driver or save version, a full shader pass,
-long gameplay stability or an actual Windows Sandbox virtual machine.
-Release checks do not cover future updates, user mods or downloaded software
-from third parties. Verify those separately. Hardware grades are estimates.
-
-Read SETUP.txt before running. Source and license details are available on
-the same release page at https://astral-launcher-win.pages.dev/
+Use a standard account in a disposable Windows environment. The engine
+is not a sandbox. It does not enforce file or network isolation. Native
+mods, third-party downloads and user-provided game files require separate
+trust decisions. Inspect network traffic independently. Exercise clean
+setup, recovery and update cancellation with test data. See BUILD.md in
+the source ZIP for the build record and verification commands.

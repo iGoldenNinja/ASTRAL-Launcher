@@ -1,0 +1,12 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Content-Security-Policy: default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+/ASTRAL-1.1.2-Windows.zip
+  Content-Type: application/zip
+  Content-Disposition: attachment; filename="ASTRAL-1.1.2-Windows.zip"
+/ASTRAL-1.1.2-source.zip
+  Content-Type: application/zip
+  Content-Disposition: attachment; filename="ASTRAL-1.1.2-source.zip"

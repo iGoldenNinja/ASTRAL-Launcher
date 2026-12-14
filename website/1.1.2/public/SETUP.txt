@@ -1,0 +1,96 @@
+ASTRAL Launcher 1.1.2 for Windows
+One launcher for ASTRAL, VODKA and LARP
+
+Switch builds with shared graphics settings and a shared copy of your story
+saves. Check your PC locally and choose how many physical cores to use when
+preparing shaders. ASTRAL is an independent fork of VODKA 0.7.0. This release
+includes the ASTRAL runtime and the F10 menu. It contains no game or save data.
+
+Before opening
+
+Use Windows 10 or 11 x64, an x86-64-v3 CPU with AVX2, a current graphics
+driver and Microsoft Edge WebView2 Runtime. If WebView2 is missing, obtain
+the Evergreen Runtime from Microsoft at https://developer.microsoft.com/microsoft-edge/webview2/
+The runtime needs Direct3D 12 with enhanced barriers, Shader Model 6.6,
+Resource Binding Tier 3 and 32-lane waves. NVIDIA RTX is the main test target.
+Other GPUs and virtual GPUs may lack required features. Local ratings are
+estimates based on CPU capabilities, model names and memory, not FPS guarantees.
+
+Both executable files are unsigned. Check the release source and compare
+the ZIP's SHA-256 with SHA256SUMS.txt before opening it. For example, in
+PowerShell in your downloads folder, run
+
+  Get-FileHash .\ASTRAL-1.1.2-Windows.zip -Algorithm SHA256
+
+If the value differs, stop. Read VERIFICATION.txt for the scope of the checks.
+
+First launch
+
+1. Extract the whole ZIP to a new writable folder on a local NTFS drive.
+   Keep app and runtime together. Do not extract over an older installation.
+   Use a folder outside your game files, with room for shader caches and
+   save backups. Choose the final location before starting the launcher.
+2. Run app\ASTRAL.exe as a regular user. The first run creates local profiles
+   and caches. Select Choose Folder and pick the directory containing your
+   own compatible game_scarlett_master.exe and its accompanying files.
+   Your game files can be on a different drive.
+3. Select Install essentials. This downloads D3D12 Agility from Microsoft's
+   NuGet service and SDL3 from the SDL project. ASTRAL compares each file
+   with its built-in SHA-256 value. Internet access is needed for initial
+   downloads. For upscaling or frame generation, open More tools (...) >
+   Runtimes and select the optional components for your GPU before enabling
+   the matching graphics features. Native mods and MFG-Unlocker default off.
+4. To bring progress across, follow the save steps below before playing.
+   Select Play when ready. Press F10 in ASTRAL to open its in-game settings.
+
+Save import and switching builds
+
+Close the game and make an independent backup of your existing saves.
+Select Import saves during setup or open Updates & saves (download icon) >
+Saved games > Import saves from a folder. Choose Pick folder. Select your
+data folder, its 7952987A folder or the saves folder inside it. Keep the
+original directory structure. Loose files are not a complete profile.
+
+Check the source and destination shown before confirming. ASTRAL validates
+a copy and replaces the entire destination save folder, including autosaves.
+It does not merge slots. The source stays in place. Any previous destination
+is backed up beside the saves folder as saves-backup-<timestamp>.
+
+Shared story saves starts enabled. All three builds then use the copy under
+app\shared-play\data. Session backups are under app\shared-play\backups.
+Keep your independent backup. Save formats can differ by build, so confirm
+that your progress loads before saving over a slot. To keep separate saves,
+disable sharing before importing into the active build's own profile.
+
+Open Updates & saves > Build updates to review VODKA and LARP. Each is
+downloaded from its own GitHub release only after approval. The current
+LARP channel targets the full Windows NVIDIA package. Use the build selector
+beside ASTRAL on Home once the download finishes. If a newly selected
+runtime asks for essentials, complete that step for the selected build.
+The launcher checks release metadata when it starts. The ASTRAL GitHub
+field is intentionally blank until an official repository is configured.
+Leave it blank unless you trust the publisher to replace the launcher.
+
+Keep other apps responsive
+
+Choose More tools (...) > Shader CPU cores, then Prepare Shaders. On an
+eight-core CPU try six, or four for more headroom. You can also drag the
+slider directly above Preparing Shaders while it runs. This saves a physical
+core limit for the standalone shader task. Lower values can take longer.
+Other processes can still use those cores. It does not limit gameplay or
+LARP's built-in shader work. The slider is disabled on unsupported layouts.
+
+Testing in a disposable Windows environment
+
+Copy the ZIP inside the environment and extract to local NTFS there. Use the
+standard steps above. A clean setup needs no other launcher or existing user
+profile. Use a test copy of any save data. WebView2, the CPU instruction set,
+network access for downloads and suitable GPU features must be available
+inside the environment. Many virtual GPUs cannot run the game. Changes made
+inside a disposable sandbox may disappear when it closes.
+
+If setup fails, check Console > Open Logs Folder and More tools > PC Setup.
+Remove personal paths from logs before sharing them. Keep your earlier
+installation and save backup until you have confirmed the new setup works.
+Source and attribution are available with the release. See LICENSE, CREDITS.md
+and THIRD-PARTY-NOTICES.txt for details.

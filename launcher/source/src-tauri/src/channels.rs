@@ -9,7 +9,7 @@ use std::{fs,path::{Path,PathBuf},sync::Mutex};
 use tauri::{AppHandle,State,Emitter,async_runtime};
 
 pub(crate) fn defaults(id:&str)->Result<&'static str>{
-    match id { "fork"=>Ok("1.1.2"),"vodka"=>Ok("0.7.0"),"larp"=>Ok("1.3.1"),_=>bail!("Unrecognized build") }
+    match id { "fork"=>Ok("1.1.4"),"vodka"=>Ok("0.7.0"),"larp"=>Ok("1.3.1"),_=>bail!("Unrecognized build") }
 }
 
 fn root(base:&Path)->Result<&Path>{base.parent().context("Missing launcher parent folder")}
@@ -43,12 +43,55 @@ fn new_paths(base:&Path,id:&str)->Result<Paths>{
         larp_exe:exe,..Paths::default()})
 }
 
+// Only a clean extraction can initialize the v2 installation marker. A normal
+// channel update replaces ASTRAL.exe and keeps that marker beside it. Never
+// bootstrap from a legacy config, replay its journal or reuse its native files.
+pub(crate) const CLEAN_INSTALL: &str = "ASTRAL needs a clean installation. Extract the entire ZIP into a new, empty NTFS folder. Keep your old folder and back up your saves separately. Run Install essentials, then import only saves. Do not copy DLLs, settings or build folders.";
+const GENERATION: &str = "install-generation.txt";
+pub(crate) const PORTABLE_V2: &[u8] = b"astral-portable-v2";
+
+fn new_install(base: &Path) -> Result<bool> {
+    let portable = base.join("portable-start");
+    let generation = base.join(GENERATION);
+    if !portable.try_exists()? {
+        ensure!(fs::read(generation).is_ok_and(|g| g == PORTABLE_V2), "{CLEAN_INSTALL}");
+        return Ok(false);
+    }
+    ensure!(fs::read(&portable)? == PORTABLE_V2 && !generation.try_exists()?, "{CLEAN_INSTALL}");
+    let parent = root(base)?;
+    for name in ["builds", "caches"] {
+        ensure!(!parent.join(name).try_exists()?, "{CLEAN_INSTALL}");
+    }
+    // The starting kit contains no DLLs or existing user state. Check before
+    // creating any profile or reading the previous installation's settings.
+    for folder in [base.to_owned(), parent.join("runtime")] {
+        ensure!(crate::save_import::plain_dir(&folder), "{CLEAN_INSTALL}");
+        for item in fs::read_dir(&folder)? {
+            let path = item?.path();
+            let name = path.file_name().and_then(|v| v.to_str()).context(CLEAN_INSTALL)?;
+            let is_dir = folder != base && matches!(name, "shader-replace" | "licenses");
+            if is_dir {
+                ensure!(crate::save_import::plain_dir(&path), "{CLEAN_INSTALL}");
+                continue;
+            }
+            let allowed = if folder == base {
+                matches!(name, "portable-start" | "ASTRAL.exe" | "ASTRAL-Horizon.ico" |
+                               "Inter-OFL.txt" | "Archivo-OFL.txt" | "LICENSE.txt")
+            } else {
+                matches!(name, "vodka.exe" | "LICENSE.txt")
+            };
+            ensure!(allowed && path.symlink_metadata()?.is_file(), "{CLEAN_INSTALL}");
+        }
+    }
+    ensure!(parent.join("runtime/vodka.exe").is_file(), "{CLEAN_INSTALL}");
+    Ok(true)
+}
+
 // An untouched portable kit may start on any drive. Never import paths from
 // another person's installation, or reconstruct missing live configuration.
 pub(crate) fn open_library(base:&Path)->Result<()>{
     let marker=base.join("portable-start");
-    recover(base)?;
-    if !marker.is_file(){return Ok(())}
+    if !new_install(base).context(CLEAN_INSTALL)? {return recover(base)}
     let registry=base.join("builds.json");
     let file=base.join("launcher-config.json");
     if !registry.exists() && !file.exists(){
@@ -68,46 +111,60 @@ pub(crate) fn open_library(base:&Path)->Result<()>{
     }
     let c=Config::load(base)?;
     astral::identify(base,&c)?;
+    settings::atomic_write(&base.join(GENERATION),PORTABLE_V2)?;
     fs::remove_file(marker)?;
     Ok(())
 }
 
-fn repository(base:&Path)->Result<String>{
-    match fs::read_to_string(base.join("astral-repository.txt")){
-        Ok(text)=>{
-            let repo=text.trim();
-            if !repo.is_empty(){releases::validate_repo(repo)?;}
-            Ok(repo.into())
+const STARTUP_PREF: &str = "check-updates-on-start.txt";
+
+// Old builds let users disconnect by saving a blank source. Respect that
+// choice, and never contact a custom repository on an existing installation.
+fn startup_checks(base: &Path) -> bool {
+    match fs::read_to_string(base.join(STARTUP_PREF)) {
+        Ok(pref) => pref.trim() == "on",
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            match fs::read_to_string(base.join("astral-repository.txt")) {
+                Ok(old) => old.trim().eq_ignore_ascii_case(releases::ASTRAL),
+                Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+            }
         }
-        Err(e) if e.kind()==std::io::ErrorKind::NotFound => Ok(String::new()),
-        Err(e)=>Err(e.into())
+        Err(_) => false,
     }
 }
 
 #[derive(Serialize)]
 #[serde(rename_all="camelCase")]
 pub(crate) struct Library{
-    repo:String,source_error:bool,shared:bool,save_path:PathBuf,initialized:bool,
+    startup_checks:bool, startup_due:bool, pending:Vec<Release>, shared:bool,save_path:PathBuf,initialized:bool,
 }
 
 fn info(base:&Path)->Result<Library>{
     let shared=shared_saves::enabled(base)?;
     let pool=shared_saves::data_dir(base);
     let initialized=pool.join("7952987A/saves").is_dir();
-    let repo=repository(base);
-    Ok(Library{source_error:repo.is_err(),repo:repo.unwrap_or_default(),shared,initialized,save_path:if shared{pool}else{Config::load(base)?.paths.data_dir}})
+    Ok(Library{startup_checks:startup_checks(base), startup_due:false,
+        pending:OFFERS.lock().unwrap().clone(), shared,initialized,save_path:if shared{pool}else{Config::load(base)?.paths.data_dir}})
 }
 
 #[tauri::command]
-pub(crate) fn library_info(state:State<'_,Launcher>)->Reply<Library>{reply(info(&state.base))}
+pub(crate) fn library_info(state:State<'_,Launcher>)->Reply<Library>{
+    // Changing builds or saves reloads the WebView, but the launcher process
+    // stays alive. Never turn a UI reload into repeated network requests.
+    static OPENED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    reply(info(&state.base).map(|mut current| {
+        let first = !OPENED.swap(true, std::sync::atomic::Ordering::Relaxed);
+        current.startup_due = first && current.startup_checks;
+        current
+    }))
+}
 
 #[tauri::command]
-pub(crate) fn set_repository(state:State<'_,Launcher>,repo:String)->Reply<Library>{
+pub(crate) fn set_startup_checks(state:State<'_,Launcher>,enabled:bool)->Reply<Library>{
     let _lock=state.operations.try_lock().map_err(|_|"Another operation is in progress".to_owned())?;
     reply((||{
-        let repo=repo.trim().trim_end_matches('/').trim_start_matches("https://github.com/");
-        if !repo.is_empty(){releases::validate_repo(repo)?;}
-        settings::atomic_write(&state.base.join("astral-repository.txt"),repo.as_bytes())?;
+        let value: &[u8] = if enabled { b"on" } else { b"off" };
+        settings::atomic_write(&state.base.join(STARTUP_PREF), value)?;
         info(&state.base)
     })())
 }
@@ -144,24 +201,25 @@ pub(crate) async fn manage_saves(state:State<'_,Launcher>,action:String)->Reply<
 
 // An approval is bound to the actual release that was shown, including GitHub
 // URL, repository, digest, size, build ID and version. No caller-supplied URL.
-static OFFERS:Mutex<Vec<(String,Release)>>=Mutex::new(Vec::new());
-fn query(base:&Path,id:&str)->Result<(String,Release)>{
+static OFFERS:Mutex<Vec<Release>>=Mutex::new(Vec::new());
+fn query(base:&Path,id:&str)->Result<Release>{
     defaults(id)?;
     let b=astral::builds(base)?.into_iter().find(|b|b.id==id).context("Missing build")?;
-    let repo=if id=="fork"{repository(base)?}else{String::new()};
-    ensure!(id!="fork"||!repo.is_empty(),"Connect a GitHub repository to check ASTRAL.");
     let installed=if b.paths.larp_exe.is_file() {&b.version}else{"0.0.0"};
-    Ok((repo.clone(),releases::check(id,&repo,installed)?))
+    releases::check(id,installed)
 }
 
 #[tauri::command]
 pub(crate) async fn scan_channel(state:State<'_,Launcher>,id:String)->Reply<Release>{
     let base=state.base.clone();
     async_runtime::spawn_blocking(move||reply((||{
-        let (repo,r)=query(&base,&id)?;
-        let mut offers=OFFERS.lock().unwrap();
-        offers.retain(|(_,old)|old.id!=id);
-        if r.newer{offers.push((repo,r.clone()));}
+        OFFERS.lock().unwrap().retain(|old|old.id!=id);
+        let r=query(&base,&id)?;
+        if r.newer{
+            let mut offers=OFFERS.lock().unwrap();
+            offers.retain(|old|old.id!=id);
+            offers.push(r.clone());
+        }
         Ok(r)
     })())).await.map_err(|e|e.to_string())?
 }
@@ -177,10 +235,10 @@ pub(crate) async fn install_channel(app:AppHandle,state:State<'_,Launcher>,id:St
         reply((||{
             idle(&state)?;
             let base=&state.base;
-            let approved=OFFERS.lock().unwrap().iter().find(|(_,r)|r.id==id && r.version==version && r.sha256==sha256)
+            let approved=OFFERS.lock().unwrap().iter().find(|r|r.id==id && r.version==version && r.sha256==sha256)
                 .cloned().context("Check for updates again before downloading.")?;
             ensure!(approved==query(base,&id)?,"Release changed since the last check. Check again.");
-            let r=approved.1;
+            let r=approved;
             check_version(&r.version)?;
             ensure!(r.newer && r.sha256.len()==64 && r.size>0,"No verified update available");
             let parent=root(base)?.join("builds").join(&id);
@@ -192,30 +250,10 @@ pub(crate) async fn install_channel(app:AppHandle,state:State<'_,Launcher>,id:St
             let _save=state.settings_io.lock().unwrap();
             idle(&state)?;
             let restart=activate(base,stage,&id,&version)?;
-            OFFERS.lock().unwrap().retain(|(_,offer)|offer.id!=id);
+            OFFERS.lock().unwrap().retain(|offer|offer.id!=id);
             Ok(restart)
         })())
     }).await.map_err(|e|e.to_string())?
-}
-
-// VODKA's stock ZIP ships without the GPU libraries. Preserve only named,
-// previously installed dependencies when a package doesn't ship replacements.
-fn carry_libraries(from:&Path,to:&Path)->Result<()>{
-    for name in ["D3D12","dlss","fsr","streamline","xess","SDL3.dll","sdl3-license.txt","LICENSE.txt"]{
-        let source=from.join(name);
-        let dest=to.join(name);
-        if !source.exists()||dest.exists(){continue}
-        if source.is_file(){fs::copy(&source,&dest)?;continue}
-        ensure!(source.is_dir() && !source.is_symlink(),"Unsupported linked runtime folder");
-        fs::create_dir(&dest)?;
-        for entry in fs::read_dir(source)?{
-            let entry=entry?;
-            if entry.file_type()?.is_file() {
-                fs::copy(entry.path(),dest.join(entry.file_name()))?;
-            }
-        }
-    }
-    Ok(())
 }
 
 // A journal keeps the two configuration files in sync even after power loss.
@@ -254,10 +292,10 @@ fn activate(base:&Path,stage:tempfile::TempDir,id:&str,version:&str)->Result<boo
     let shader=bin.join("shader-replace");
     ensure!(shader.is_dir() && fs::read_dir(&shader)?.next().is_some(),"Missing replacement shaders");
     if id!="larp" {
-        carry_libraries(entry.paths.larp_exe.parent().context("Missing previous runtime directory")?,bin)?;
+        crate::runtimes::carry_verified(entry.paths.larp_exe.parent().context("Missing previous runtime directory")?,bin)?;
     }
     if id=="vodka" {
-        if let Some(fork_bin)=fork_bin {carry_libraries(&fork_bin,bin)?;}
+        if let Some(fork_bin)=fork_bin {crate::runtimes::carry_verified(&fork_bin,bin)?;}
     }
     let mut path=root(base)?.join("builds").join(id).join(version);
     if path.try_exists()? {
@@ -326,15 +364,65 @@ mod tests {
     fn kit(path:&Path)->PathBuf{
         let base=path.join("app");
         fs::create_dir_all(&base).unwrap();
-        fs::write(base.join("portable-start"),b"1").unwrap();
+        fs::write(base.join("portable-start"),PORTABLE_V2).unwrap();
+        fs::write(base.join("ASTRAL.exe"),b"previous launcher").unwrap();
+        fs::create_dir(path.join("runtime")).unwrap();
+        fs::write(path.join("runtime/vodka.exe"),b"fork").unwrap();
+        open_library(&base).unwrap();
         for id in ["larp","vodka","fork"]{
             let p=new_paths(&base,id).unwrap();
             fs::create_dir_all(&p.shader_replace).unwrap();
             fs::write(p.larp_exe,id).unwrap();
         }
-        fs::write(base.join("ASTRAL.exe"),b"previous launcher").unwrap();
-        open_library(&base).unwrap();
         base
+    }
+
+    #[test]
+    fn clean_boundary_rejects_legacy_or_overlaid_profiles_before_recovery() {
+        let temp=tempfile::tempdir().unwrap();
+        let base=temp.path().join("app");
+        let runtime=temp.path().join("runtime");
+        fs::create_dir(&base).unwrap();
+        fs::create_dir(&runtime).unwrap();
+        fs::write(runtime.join("vodka.exe"),b"placeholder").unwrap();
+        fs::write(base.join("launcher-config.json"),b"old").unwrap();
+        fs::write(base.join("pending-release"),b"legacy").unwrap();
+        assert!(open_library(&base).unwrap_err().to_string().contains("clean installation"));
+        fs::write(base.join("portable-start"),PORTABLE_V2).unwrap();
+        assert!(open_library(&base).is_err());
+        assert_eq!(fs::read(base.join("launcher-config.json")).unwrap(),b"old");
+        assert_eq!(fs::read(base.join("pending-release")).unwrap(),b"legacy");
+        assert!(!base.join("profiles").exists());
+        assert!(!base.join(GENERATION).exists());
+        assert!(!base.join("builds.json").exists());
+    }
+
+    #[test]
+    fn fresh_extraction_rejects_old_drivers_and_requires_a_current_marker() {
+        let temp=tempfile::tempdir().unwrap();
+        let base=temp.path().join("app");
+        let runtime=temp.path().join("runtime");
+        fs::create_dir(&base).unwrap();
+        fs::create_dir(&runtime).unwrap();
+        fs::write(runtime.join("vodka.exe"),b"placeholder").unwrap();
+        let marker=base.join("portable-start");
+        fs::write(&marker,b"1").unwrap();
+        assert!(open_library(&base).is_err());
+        fs::write(&marker,PORTABLE_V2).unwrap();
+        let old=runtime.join("SDL3.dll");
+        fs::write(&old,b"old fixture").unwrap();
+        assert!(open_library(&base).is_err());
+        assert_eq!(fs::read(&old).unwrap(),b"old fixture");
+        assert!(!base.join("builds.json").exists());
+        fs::remove_file(old).unwrap();
+        fs::create_dir(runtime.join("D3D12")).unwrap();
+        assert!(open_library(&base).is_err());
+        fs::remove_dir(runtime.join("D3D12")).unwrap();
+        open_library(&base).unwrap();
+        assert_eq!(fs::read(base.join(GENERATION)).unwrap(),PORTABLE_V2);
+        open_library(&base).unwrap();
+        fs::write(&marker,PORTABLE_V2).unwrap();
+        assert!(open_library(&base).is_err());
     }
 
     #[test]
@@ -345,7 +433,12 @@ mod tests {
         c.paths.game_dir=t.path().join("game-package");
         fs::create_dir_all(&c.paths.game_dir).unwrap();
         let old=c.paths.clone();
-        fs::write(old.larp_exe.parent().unwrap().join("SDL3.dll"),b"library").unwrap();
+        let source=old.larp_exe.parent().unwrap();
+        fs::write(source.join("SDL3.dll"),b"library").unwrap();
+        fs::write(source.join("sdl3-license.txt"),b"old license").unwrap();
+        fs::create_dir(source.join("dlss")).unwrap();
+        fs::write(source.join("dlss/nvngx_dlss.dll"),b"modified").unwrap();
+        fs::write(source.join("dlss/extra.dll"),b"extra").unwrap();
         c.launch.resolution="2560x1440".into();
         c.save(&base).unwrap();
         assert_eq!(astral::identify(&base,&c).unwrap(),"fork");
@@ -364,12 +457,16 @@ mod tests {
             assert_eq!(activate(&base,stage,id,"9.0.0").unwrap(),id=="fork");
             let record=astral::builds(&base).unwrap().into_iter().find(|p|p.id==id).unwrap();
             assert_eq!(record.version,"9.0.0");
-            assert_eq!(fs::read(record.paths.larp_exe).unwrap(),b"release");
+            assert_eq!(fs::read(&record.paths.larp_exe).unwrap(),b"release");
+            let installed=record.paths.larp_exe.parent().unwrap();
+            // Neither a fork upgrade nor VODKA's fallback can inherit unverified bytes.
+            for name in ["SDL3.dll","sdl3-license.txt","dlss/nvngx_dlss.dll","dlss/extra.dll"] {
+                assert!(!installed.join(name).exists(),"{id} carried {name}");
+            }
             let new=Config::load(&base).unwrap();
             assert_eq!(new.launch,c.launch);
             assert_eq!(new.paths.data_dir,old.data_dir);
             assert_eq!(new.paths.game_dir,old.game_dir);
-            if id=="vodka"{assert!(t.path().join("builds/vodka/9.0.0/SDL3.dll").is_file());}
             assert_eq!(new.paths.cache_dir,old.cache_dir);
             assert_eq!(astral::identify(&base,&new).unwrap(),"fork");
             assert_eq!(fs::read(old.data_dir.join("save")).unwrap(),b"player data");
@@ -377,17 +474,25 @@ mod tests {
         }
         assert_eq!(fs::read(base.join("ASTRAL.exe")).unwrap(),b"replacement");
         assert!(old.larp_exe.is_file());
+        assert_eq!(fs::read(source.join("SDL3.dll")).unwrap(),b"library");
         assert!(!base.join("portable-start").exists());
     }
 
     #[test]
-    fn invalid_feed_does_not_prevent_offline_startup(){
+    fn startup_checks_default_to_official_and_respect_legacy_opt_out(){
         let t=tempfile::tempdir().unwrap();
         let base=kit(t.path());
-        fs::write(base.join("astral-repository.txt"),b"/not/a/slug").unwrap();
-        let meta=info(&base).unwrap();
-        assert!(meta.source_error && meta.repo.is_empty());
-        assert!(repository(&base).is_err());
+        assert!(info(&base).unwrap().startup_checks);
+        for old in ["", "/not/a/slug", "another/source"] {
+            fs::write(base.join("astral-repository.txt"), old).unwrap();
+            assert!(!info(&base).unwrap().startup_checks);
+        }
+        fs::write(base.join("astral-repository.txt"),releases::ASTRAL).unwrap();
+        assert!(startup_checks(&base));
+        for pref in ["off","invalid","on"] {
+            fs::write(base.join(STARTUP_PREF),pref).unwrap();
+            assert_eq!(info(&base).unwrap().startup_checks,pref=="on");
+        }
     }
     #[test]
     fn broken_packages_are_never_activated_and_interrupted_config_is_recovered(){
@@ -432,7 +537,7 @@ fn upstream_kit_roundtrip() -> Result<()> {
     fs::create_dir_all(&base)?;
     fs::create_dir_all(temp.path().join("runtime"))?;
     fs::write(temp.path().join("runtime/vodka.exe"), b"placeholder")?;
-    fs::write(base.join("portable-start"), b"1")?;
+    fs::write(base.join("portable-start"), PORTABLE_V2)?;
     open_library(&base)?;
     let mut c = Config::load(&base)?;
     c.paths.game_dir = temp.path().join("sample-game");
@@ -442,7 +547,7 @@ fn upstream_kit_roundtrip() -> Result<()> {
     let story = shared_saves::data_dir(&base).join("test-marker");
     fs::write(&story,b"story")?;
     for id in ["vodka", "larp"] {
-        let (_,release)=query(&base,id)?;
+        let release=query(&base,id)?;
         let parent=temp.path().join("builds").join(id);
         fs::create_dir_all(&parent)?;
         let stage=tempfile::tempdir_in(&parent)?;

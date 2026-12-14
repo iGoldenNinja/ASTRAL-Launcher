@@ -718,6 +718,7 @@ fn read_lines(stream: impl Read, source: &'static str, output: mpsc::Sender<Line
 enum StartupError {
     Agility,
     GameBuild,
+    GameFiles,
 }
 
 /// Evidence for #908 must arrive in order from the same child's stderr.
@@ -947,7 +948,12 @@ fn astral_command(base:&Path,config:&mut Config,root:&Path,kind:Kind,changes:&Va
         }
         // The runner owns this transient config. Keep registered paths unchanged
         // on disk, including when a shader retry rebuilds the child command.
-        config.paths.data_dir = crate::shared_saves::prepare(base, &id)?;
+        // Shader preparation and profiling must never rotate gameplay backups.
+        config.paths.data_dir = if kind == Kind::Play {
+            crate::shared_saves::prepare(base, &id)?
+        } else {
+            crate::shared_saves::prepare_without_snapshot(base, &id)?
+        };
         if kind==Kind::Play {
             let values=crate::astral::play_settings(base,changes)?;
             if id=="larp" {
@@ -1429,6 +1435,8 @@ fn crash_tail(report: &RunReport, root: &Path, data_dir: &Path) -> String {
         .unwrap_or_default()
 }
 
+const APPDATA_ASSERTION: &str = "Game Assertion (0x80000003): Missing or corrupted appdata0.rpf. Ensure game_scarlett_master.exe is in the same folder as your .rpf files.";
+
 fn diagnose_exit(
     kind: Kind,
     report: &RunReport,
@@ -1440,7 +1448,14 @@ fn diagnose_exit(
     let diagnostics = &report.diagnostics;
     // Keep the original diagnosis in launcher.log even when the UI offers recovery.
     let message = diagnose_run(kind, code, diagnostics.panic.as_deref(), &tail);
-    (message, diagnostics.startup_error(kind, code, &tail))
+    // Only the specific diagnosis from this child's fault site is actionable.
+    // Other game breakpoints use the very same Windows exit code.
+    let recovery = if kind == Kind::Play && message == APPDATA_ASSERTION {
+        Some(StartupError::GameFiles)
+    } else {
+        diagnostics.startup_error(kind, code, &tail)
+    };
+    (message, recovery)
 }
 
 /// VODKA stopped on an internal error of its own (a Rust panic). Those also
@@ -1556,7 +1571,7 @@ fn diagnose_run(kind: Kind, code: Option<i32>, panic: Option<&str>, crash_tail: 
             if game_offset == Some(0x3e42541) {
                 "Game Assertion (0x80000003): Missing data\\ttdb\\graphics\\ttdb_graphics.ttpf in your game folder. Re-verify your game dump.".into()
             } else if matches!(game_offset, Some(0x2237178 | 0x2237320)) {
-                "Game Assertion (0x80000003): Missing or corrupted appdata0.rpf. Ensure game_scarlett_master.exe is in the same folder as your .rpf files.".into()
+                APPDATA_ASSERTION.into()
             } else if game_offset == Some(0x2219650) {
                 "Game assertion at +0x2219650 (0x80000003). If you use Native/DLAA on Series S, try Quality or Performance. Otherwise check crashes.log for details.".into()
             } else if matches!(game_offset, Some(0x1ce6e13 | 0x29defb1)) {
@@ -1768,6 +1783,7 @@ mod tests {
         for (error, key) in [
             (Some(StartupError::Agility), serde_json::json!("agility")),
             (Some(StartupError::GameBuild), serde_json::json!("gameBuild")),
+            (Some(StartupError::GameFiles), serde_json::json!("gameFiles")),
             (None, serde_json::Value::Null),
         ] {
             let status = serde_json::to_value(Status {
@@ -1944,6 +1960,34 @@ mod tests {
         let (message, hint) = diagnose();
         assert!(message.contains("os error 1455"));
         assert_eq!(hint, None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn folder_action_requires_a_matching_play_assertion_and_preserves_the_log() {
+        use std::os::windows::process::ExitStatusExt;
+        let temp = tempfile::tempdir().unwrap();
+        let check = |kind, tail: &str| {
+            let report = RunReport {
+                exit: ExitStatus::from_raw(0x8000_0003),
+                pid: 42,
+                started: 17,
+                unknown_prepare: false,
+                compatibility_mode: false,
+                diagnostics: diagnostics(&[tail]),
+            };
+            diagnose_exit(kind, &report, temp.path(), Path::new(""))
+        };
+        for offset in ["2237178", "2237320"] {
+            let fault = format!("larp: unhandled exception 0x80000003 at larp-image-test.dll+0x{offset}");
+            let (message, hint) = check(Kind::Play, &fault);
+            assert_eq!(message, APPDATA_ASSERTION);
+            assert_eq!(hint, Some(StartupError::GameFiles));
+            assert_eq!(check(Kind::Shaders, &fault).1, None);
+            assert_eq!(check(Kind::Play, &fault.replace("larp-image-test", "other")).1, None);
+        }
+        assert_eq!(check(Kind::Play, BREAK).1, None);
+        assert_eq!(check(Kind::Play, "larp: unhandled exception 0x80000003 at larp-image-test.dll+0x2219650\n#1  larp-image-test.dll+0x2237178").1, None);
     }
 
     #[test]
@@ -2173,6 +2217,7 @@ mod tests {
         fs::create_dir_all(&game).unwrap();
         fs::create_dir_all(root.join("shader-replace")).unwrap();
         fs::write(game.join(GAME_EXE), b"exe").unwrap();
+        fs::write(game.join("appdata0.rpf"), b"archive").unwrap();
         let mut config = Config {
             paths: config::Paths {
                 game_dir: game.clone(),
@@ -2216,6 +2261,7 @@ mod tests {
         fs::create_dir_all(&runtime).unwrap();
         fs::write(runtime.join("dlssg_sm86.dll"), b"marker").unwrap();
         fs::write(game.join(GAME_EXE), b"exe").unwrap();
+        fs::write(game.join("appdata0.rpf"), b"archive").unwrap();
         let mut config = Config {
             paths: config::Paths {
                 game_dir: game,
@@ -2343,6 +2389,7 @@ mod tests {
         fs::create_dir_all(&runtime).unwrap();
         fs::write(runtime.join("dlssg_sm86.dll"), b"marker").unwrap();
         fs::write(game.join(GAME_EXE), b"exe").unwrap();
+        fs::write(game.join("appdata0.rpf"), b"archive").unwrap();
         let mut config = Config {
             paths: config::Paths {
                 game_dir: game,
@@ -2407,6 +2454,7 @@ mod tests {
         let game = temp.path().join("game");
         fs::create_dir_all(&game).unwrap();
         fs::write(game.join(GAME_EXE), b"exe").unwrap();
+        fs::write(game.join("appdata0.rpf"), b"archive").unwrap();
         let mut config = Config {
             paths: config::Paths {
                 game_dir: game,
@@ -2486,6 +2534,7 @@ mod tests {
         }
         fs::create_dir_all(&game).unwrap();
         fs::write(game.join(GAME_EXE), b"exe").unwrap();
+        fs::write(game.join("appdata0.rpf"), b"archive").unwrap();
         let config = Config {
             paths: config::Paths {
                 game_dir: game,

@@ -542,6 +542,70 @@ fn commit(dir: &Path, staged: Staged<'_>) -> Result<()> {
     Ok(())
 }
 
+/// Reuse only the packages supported by channel upgrades. Never enumerate
+/// DLLs from the old installation. Missing or modified packages can be
+/// installed again through the ordinary runtime download flow.
+pub(crate) fn carry_verified(from: &Path, to: &Path) -> Result<()> {
+    if !crate::save_import::plain_dir(from) {
+        return Ok(());
+    }
+    ensure!(crate::save_import::plain_dir(to), "Invalid release directory");
+    for id in ["agility", "sdl", "dlss", "dlss-rr", "fsr", "streamline", "xess"] {
+        carry_package(from, to, lookup(id)?)?;
+    }
+    Ok(())
+}
+
+fn carry_package(from: &Path, to: &Path, package: &Package) -> Result<()> {
+    let source = from.join(package.folder);
+    let dest = to.join(package.folder);
+    if !crate::save_import::plain_dir(&source) {
+        return Ok(());
+    }
+    if dest.try_exists()? && !crate::save_import::plain_dir(&dest) {
+        bail!("Invalid runtime destination for {}", package.id);
+    }
+    let mut staged = Vec::new();
+    for member in package.members {
+        // Leave even partial replacements from the release untouched.
+        if dest.join(member.name).try_exists()? {
+            return Ok(());
+        }
+        let path = source.join(member.name);
+        let Ok(meta) = fs::symlink_metadata(&path) else { return Ok(()) };
+        if !meta.is_file() || meta.len() > MAX_MEMBER {
+            return Ok(());
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if meta.file_attributes() & 0x400 != 0 {
+                return Ok(());
+            }
+        }
+        let Ok(file) = File::open(path) else { return Ok(()) };
+        // stage verifies the pinned hash of the actual temporary file.
+        match stage(file, to, member) {
+            Ok(file) => staged.push((member, file)),
+            Err(e) if e.is::<std::io::Error>() => return Err(e),
+            Err(_) => return Ok(()),
+        }
+    }
+
+    // Do not install any member until the complete package passed. A write
+    // failure aborts activation and the caller discards the whole release.
+    fs::create_dir_all(&dest)?;
+    for (member, file) in staged {
+        file.persist_noclobber(dest.join(member.name))?;
+    }
+    ensure!(
+        status(to, package).status == State::Verified,
+        "Failed to verify staged runtime {}",
+        package.id
+    );
+    Ok(())
+}
+
 fn lookup(id: &str) -> Result<&'static Package> {
     PACKAGES
         .iter()
@@ -712,6 +776,53 @@ mod tests {
     }
 
     #[test]
+    fn channel_reuse_requires_a_complete_pinned_package() -> Result<()> {
+        const ABC: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        const MEMBERS: &[Member] = &[
+            Member::new("first.dll", "", ABC),
+            Member::new("second.dll", "", ABC),
+        ];
+        let package = Package {
+            id: "sample",
+            title: "Sample",
+            detail: "",
+            folder: "sample",
+            source: Source::Files { base: "" },
+            members: MEMBERS,
+        };
+        let old = tempfile::tempdir()?;
+        let new = tempfile::tempdir()?;
+        let source = old.path().join(package.folder);
+        let dest = new.path().join(package.folder);
+        fs::create_dir(&source)?;
+        fs::write(source.join("first.dll"), b"abc")?;
+        fs::write(source.join("extra.dll"), b"unlisted")?;
+
+        // A missing or changed second file must also discard the first.
+        carry_package(old.path(), new.path(), &package)?;
+        assert_eq!(fs::read_dir(new.path())?.count(), 0);
+        fs::write(source.join("second.dll"), b"modified")?;
+        carry_package(old.path(), new.path(), &package)?;
+        assert_eq!(fs::read_dir(new.path())?.count(), 0);
+        assert_eq!(fs::read(source.join("second.dll"))?, b"modified");
+
+        fs::write(source.join("second.dll"), b"abc")?;
+        carry_package(old.path(), new.path(), &package)?;
+        assert!(status(new.path(), &package).status == State::Verified);
+        assert_eq!(fs::read_dir(&dest)?.count(), 2);
+        assert!(!dest.join("extra.dll").exists());
+
+        let release = tempfile::tempdir()?;
+        let supplied = release.path().join(package.folder);
+        fs::create_dir(&supplied)?;
+        fs::write(supplied.join("second.dll"), b"replacement")?;
+        carry_package(old.path(), release.path(), &package)?;
+        assert_eq!(fs::read(supplied.join("second.dll"))?, b"replacement");
+        assert!(!supplied.join("first.dll").exists());
+        Ok(())
+    }
+
+    #[test]
     fn invalid_runtime_file_never_replaces_an_installed_file() {
         let temp = tempfile::tempdir().unwrap();
         let old = temp.path().join("sample.dll");
@@ -742,6 +853,11 @@ fn essential_runtime_roundtrip() -> Result<()> {
         let staged = extract(std::io::Cursor::new(response.bytes()?), &dir, pkg.members, pin)?;
         commit(&dir,staged)?;
         assert!(status(temp.path(),pkg).status == State::Verified);
+    }
+    let upgraded = tempfile::tempdir()?;
+    carry_verified(temp.path(), upgraded.path())?;
+    for id in ["agility", "sdl"] {
+        assert!(status(upgraded.path(), lookup(id)?).status == State::Verified);
     }
     Ok(())
 }

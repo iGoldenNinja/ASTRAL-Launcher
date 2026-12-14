@@ -48,6 +48,25 @@ test('rates unverified vendors, workstations and missing values conservatively',
   assert.equal(ratings({...high, vramBytes:gb(6)})[0], 'Fair')
 })
 
+test('RX 9070 XT has a local hardware estimate and retains the experimental Radeon warning', () => {
+  const logged = {...high, gpu:'AMD Radeon RX 9070 XT', vendorId:0x1002, vramBytes:16191 * 2 ** 20}
+  for (const gpu of [logged.gpu, 'AMD Radeon(TM) RX9070XT', 'radeon  rx 9070xt', 'RX 9070 XT']) {
+    const info = {...logged, gpu}
+    const {grades, note} = assessHardware(info)
+    assert.deepEqual(grades[0], {label:'GPU', model:'Radeon RX 9070 XT', grade:'Very Good'})
+    assert.match(note, /experimental.*FSR/)
+    assert.match(readinessCard(info), /Radeon RX 9070 XT<\/bdi><\/dd>\s*<dd class="readiness-grade" data-tone="strong">Very Good/)
+  }
+  assert.equal(ratings({...logged, vramBytes:gb(8)})[0], 'Good')
+  assert.equal(ratings({...logged, vramBytes:gb(6)})[0], 'Fair')
+  assert.equal(ratings({...logged, vramBytes:gb(4)})[0], 'Poor')
+  assert.equal(ratings({...logged, vramBytes:null})[0], 'Good')
+  assert.equal(ratings({...logged, vendorId:0x10de})[0], 'Unknown')
+  for (const gpu of ['Radeon RX 9700 XT', 'Radeon RX 9070', 'Radeon RX 9070 XTX', 'Radeon Pro RX 9070 XT']) {
+    assert.equal(ratings({...logged, gpu})[0], 'Unknown')
+  }
+})
+
 test('accounts for fractional available RAM and escapes outside hardware labels', () => {
   assert.equal(ratings({ramBytes:gb(15.8)})[2], 'Poor')
   assert.equal(ratings({ramBytes:gb(31.9)})[2], 'Good')

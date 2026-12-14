@@ -1,0 +1,13 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Content-Security-Policy: default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+/updates/stable.json
+  Content-Type: application/json
+  Cache-Control: no-store
+/SHA256SUMS.txt
+  Cache-Control: no-store
+/WINDOWS-CONTENTS.sha256
+  Cache-Control: no-store

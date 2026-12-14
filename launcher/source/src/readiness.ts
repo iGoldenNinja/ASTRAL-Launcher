@@ -13,9 +13,15 @@ const unsupported: Grade = 'Not compatible'
 const gib = (bytes?: number | null) =>
   bytes && Number.isFinite(bytes) && bytes > 0 ? Math.max(1, Math.round(bytes / 2 ** 30)) : 0
 
-function graphics(name: string, vram: number): Grade {
-  // Rate named consumer cards only. Unverified vendors and workstation GPUs
-  // require separate validation. A low dedicated memory budget caps the estimate.
+function graphics(name: string, vram: number, vendorId?: number | null): Grade {
+  // Keep this an advisory hardware tier. The Radeon driver path remains experimental.
+  if (name === 'Radeon RX 9070 XT') {
+    if (vendorId != null && vendorId !== 0x1002) return unknown
+    if (!vram) return 'Good'
+    if (vram < 6) return 'Poor'
+    if (vram < 8) return 'Fair'
+    return vram < 12 ? 'Good' : 'Very Good'
+  }
   if (/\bGTX\s*(?:[6-9]\d{2}|10\d{2})(?=\b|ti\b)/i.test(name) || /^1070\s*ti$/i.test(name)) return unsupported
   const match = /\bRTX\s*((?:20|30|40|50)(?:50|60|70|80|90))(?=\b|ti\b|super\b)/i.exec(name)
   if (!match) return unknown
@@ -71,7 +77,9 @@ const normalize = (value?: string | null) =>
   (value ?? '').replace(/\((?:R|TM)\)|[®™]/gi, '').replace(/\s+/g, ' ').trim()
 
 export function assessHardware(info?: Readings | null) {
-  const gpu = normalize(info?.gpu).replace(/^NVIDIA (?:GeForce )?/i, '').replace(/^AMD Radeon /i, 'Radeon ')
+  const gpu = normalize(info?.gpu)
+    .replace(/^(?:AMD )?(?:Radeon )?RX\s*9070\s*XT$/i, 'Radeon RX 9070 XT')
+    .replace(/^NVIDIA (?:GeForce )?/i, '').replace(/^AMD Radeon /i, 'Radeon ')
   const cpu = normalize(info?.cpu)
     .replace(/^AMD Ryzen /i, 'Ryzen ')
     .replace(/^\d+(?:st|nd|rd|th) Gen Intel Core /i, 'Intel Core ')
@@ -80,7 +88,7 @@ export function assessHardware(info?: Readings | null) {
   const ram = gib(info?.ramBytes)
   const vram = gib(info?.vramBytes)
   const grades = [
-    {label: 'GPU', model: gpu || 'Graphics card', grade: graphics(gpu, vram)},
+    {label: 'GPU', model: gpu || 'Graphics card', grade: graphics(gpu, vram, info?.vendorId)},
     {label: 'CPU', model: cpu || 'Processor', grade: processor(cpu, info?.cpuV3)},
     {label: 'RAM', model: ram ? `${ram} GB` : 'System memory', grade: memory(ram)},
   ]

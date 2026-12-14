@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ASTRAL Launcher @VERSION@ for Windows</title>
+  <meta name="description" content="Switch between ASTRAL, VODKA and LARP with shared saves and graphics settings. Review the source on GitHub, check the Windows package contents and download the launcher.">
+  <link rel="icon" type="image/svg+xml" href="./assets/horizon-star.svg">
+  <link rel="preload" href="./assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="./theme.js"></script>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header>
+    <div class="wrap bar">
+      <div class="wordmark"><img src="./assets/horizon-star.svg" alt="" width="33" height="33">ASTRAL</div>
+      <nav aria-label="Release files">
+        <a class="guide" href="./SETUP.txt">Setup guide</a>
+        <a href="./ASTRAL-@VERSION@-source.zip" download>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>
+          Source ZIP
+        </a>
+        <button hidden id="theme" type="button" role="switch" aria-label="Night mode" aria-checked="false">
+          <span>
+            <svg class="day" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+            <svg class="night" aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M14 1a11 11 0 1 0 9 14A9 9 0 0 1 14 1"/></svg>
+          </span>
+        </button>
+      </nav>
+    </div>
+  </header>
+  <main>
+    <section class="hero" aria-labelledby="release">
+      <div class="wrap">
+        <p class="version">@LABEL@ @VERSION@ <span aria-hidden="true"></span> Windows x64</p>
+        <h1 id="release">ASTRAL Launcher</h1>
+        <p class="intro">Switch between ASTRAL, VODKA and LARP with one set of saves and graphics settings.</p>
+        <p class="intro"><br><strong>Clean install required</strong><br>@MIGRATION@</p>
+        <div class="actions">
+          <a class="download" href="./ASTRAL-@VERSION@-Windows.zip" download>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg>
+            Download for Windows
+          </a>
+          <a class="browse" href="https://github.com/iGoldenNinja/ASTRAL-Launcher/tree/v@VERSION@" aria-label="Browse ASTRAL @VERSION@ source on GitHub">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.6"/><circle cx="6" cy="19" r="2.6"/><circle cx="18" cy="5" r="2.6"/><path d="M6 7.6v8.8M18 7.6C18 14 6 10 6 16.4"/></svg>
+            Browse on GitHub
+          </a>
+        </div>
+        <p class="meta">Unsigned executables <span aria-hidden="true">·</span> <a href="./SHA256SUMS.txt">SHA-256 checksums</a> <span aria-hidden="true">·</span> <a href="./WINDOWS-CONTENTS.sha256">Files in the ZIP</a></p>
+      </div>
+    </section>
+    <section class="requirements" aria-labelledby="needs">
+      <div class="wrap">
+        <h2 id="needs">What you’ll need</h2>
+        <ul>
+          <li><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-4 0h8"/></svg>
+            <div>Windows 10 or 11 x64<small>Microsoft Edge WebView2</small></div>
+          </li>
+          <li><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9Zm0-7v3m6-3v3m-6 14v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></svg>
+            <div>x86-64-v3 CPU<small>Including AVX2</small></div>
+          </li>
+          <li><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5v15m0-13h19a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H2m5 0v2h8v-2M6 10v4m3-4v4"/><circle cx="16" cy="12" r="2.8"/></svg>
+            <div>DirectX 12 GPU<small>Compatible driver required</small></div>
+          </li>
+          <li><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 7a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 10h20"/></svg>
+            <div>Your own game files<small>No game files included</small></div>
+          </li>
+        </ul>
+      </div>
+    </section>
+    <section class="setup wrap" aria-labelledby="start">
+      <div class="bar">
+        <h2 id="start">First launch</h2>
+        <a href="./SETUP.txt">Full setup guide <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></a>
+      </div>
+      <ol>
+        <li>
+          <h3>Extract the ZIP</h3>
+          <p>Check the download against the SHA-256 list. Extract it to a new, writable NTFS folder outside your game directory.</p>
+        </li>
+        <li>
+          <h3>Link your game</h3>
+          <p>Choose the folder containing both <strong>game_scarlett_master.exe</strong> and the <strong>.rpf</strong> files, including <strong>appdata0.rpf</strong>. Select <strong>Install essentials</strong>.</p>
+        </li>
+        <li>
+          <h3>Bring your progress</h3>
+          <p>Back up your saves, then use <strong>Import saves</strong> to share them across builds. VODKA and LARP are optional downloads you approve.</p>
+        </li>
+      </ol>
+      <div class="tip">
+        <p>ASTRAL estimates hardware performance on your PC. You can limit CPU use during shader preparation to keep other apps responsive.</p>
+        <p>ASTRAL checks for updates in the background. No GitHub account is required. Open <strong>Updates &amp; saves → Build updates</strong> to review a release. Downloads start only after you approve.</p>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap bar">
+      <p>ASTRAL is an independent fork of VODKA.</p>
+      <a href="https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/v@VERSION@">GitHub release</a>
+      <a href="./VERIFICATION.txt">Release checks <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+    </div>
+  </footer>
+</body>
+</html>

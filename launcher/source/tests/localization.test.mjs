@@ -257,11 +257,12 @@ function requiredMessages() {
   for (const match of settings.matchAll(/(?:label: |untested\("[^"]+", )"([^"]+)"/g)) required.add(match[1])
   for (const match of read('../src-tauri/src/runtimes.rs').matchAll(/detail: "([^"]+)"/g)) required.add(match[1])
   // Native diagnostics and status messages that reach the UI without a frontend literal.
-  const nativeSources = ['main', 'process', 'runtimes', 'pcsetup', 'save_import']
+  const nativeSources = ['main', 'process', 'runtimes', 'pcsetup', 'save_import', 'config']
     .map(name => read('../src-tauri/src/' + name + '.rs')).join('\n')
   for (const message of [
     "The driver's shader heap is raised for vodka.exe (fewer 0x887A0005 device resets).",
     "Missing shader-replace folder next to vodka.exe. Extract the full vodka-win64.zip archive (including shader-replace) into one folder.",
+    "Choose the folder containing game_scarlett_master.exe and all .rpf files, including appdata0.rpf.",
     "Downloading official archive",
     "Verifying archive files",
     "Installing verified files",
@@ -354,11 +355,14 @@ test('startup recovery renders localized notices and opens only the relevant des
     assert.notEqual(t('Open Runtimes'), 'Open Runtimes')
     assert.equal(show('gameBuild'), 'notice-pick-game')
     assert.match(host.innerHTML, /game_scarlett_master\.exe/)
+    assert.equal(show('gameFiles'), 'notice-pick-game')
+    assert.match(host.innerHTML, /game_scarlett_master\.exe/)
+    assert.match(host.innerHTML, /appdata0\.rpf/)
   }
   assert.deepEqual(calls, [])
   state.wireEvents()
   for (const key of [null, 'Enter', ' ']) {
-    for (const failure of ['agility', 'gameBuild']) {
+    for (const failure of ['agility', 'gameBuild', 'gameFiles']) {
       state.tab = 'Settings'
       state.capturingBind = { action: 'jump', index: 0 }
       canvas.scrollTop = 800
@@ -407,15 +411,51 @@ test('startup recovery renders localized notices and opens only the relevant des
     assert.equal(state.capturingBind, null)
     assert.deepEqual(calls.splice(0), action === 'notice-open-setup' ? ['h-tools-button'] : [])
   }
+  state.process = { failed: true, startupError: 'gameFiles', message: 'assertion' }
+  state.notice = undefined
+  await state.runAction('rail-status')
+  assert.equal(state.notice.actions[0].action, 'notice-pick-game')
+  assert.match(host.innerHTML, /appdata0\.rpf/)
   state.selection = 'F:/supported'
   await state.runAction(show('gameBuild'))
   await state.runAction(state.notice.actions[1].action)
   assert.deepEqual(calls, ['picker', ['gameDir', 'F:/supported'], 'open_logs'])
-  for (const message of ['Play ended with exit code 1', 'internal VODKA error: 0x887E0003', 'D3D12 XDXR Error:']) {
+  for (const message of ['Unrelated game assertion (0x80000003)', 'Play ended with exit code 1', 'internal VODKA error: 0x887E0003', 'D3D12 XDXR Error:']) {
     const result = state.refineFailureNotice({ message, startupError: null })
     assert.equal(result.text, message)
     assert.ok(result.actions.every(a => !['notice-open-runtimes', 'notice-pick-game'].includes(a.action)))
   }
+})
+
+test('choosing a repaired game folder again rechecks the files without rewriting settings', async () => {
+  const main = ts.createSourceFile('main.ts', read('../src/main.ts'), ts.ScriptTarget.Latest, true)
+  const functions = main.statements.filter(node => ts.isFunctionDeclaration(node) &&
+    ['savePath', 'clearGameFileWarning'].includes(node.name?.text))
+  const dir = 'F:/Game'
+  const calls = []
+  let valid = false
+  const state = {
+    config: { paths: { gameDir: dir } }, updateRevision: 0, el() { return null },
+    process: { failed: true, startupError: 'gameFiles' },
+    notice: { actions: [{ action: 'notice-pick-game' }] },
+    pathStates: { gameDir: { state: 'error' } },
+    async refreshReady() {
+      calls.push('recheck')
+      state.pathStates.gameDir.state = valid ? 'ok' : 'error'
+    },
+    setNotice() { state.notice = undefined },
+    updateChrome() { calls.push('status') },
+  }
+  runInNewContext(ts.transpileModule(functions.map(node => node.getText()).join('\n'), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None },
+  }).outputText, state)
+  assert.equal(await state.savePath('gameDir', dir), false)
+  assert.ok(state.notice && state.process.failed)
+  valid = true
+  assert.equal(await state.savePath('gameDir', dir), true)
+  assert.equal(state.notice, undefined)
+  assert.equal(state.process, undefined)
+  assert.deepEqual(calls, ['recheck', 'recheck', 'status'])
 })
 
 test('save import results and option changes render localized, escaped labels', async () => {

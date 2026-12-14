@@ -113,7 +113,7 @@ fn processes() -> Vec<String> {
 /// Runs `script` in an elevated PowerShell (one UAC prompt) and waits for it.
 /// A declined prompt (Start-Process fails, no process) exits 1223
 /// (ERROR_CANCELLED), not `exit $null`, which is 0.
-fn elevated_powershell(script: &str) -> Result<()> {
+fn elevated_powershell(script: &'static str) -> Result<()> {
     let inner = script.replace('\'', "''");
     let outer = format!(
         "try {{ $p = Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ErrorAction Stop -ArgumentList '-NoProfile','-NonInteractive','-Command','{inner}' }} catch {{ exit 1223 }}; if (-not $p) {{ exit 1223 }}; exit $p.ExitCode"
@@ -605,11 +605,13 @@ fn check_game_files(game_dir: &Path) -> Check {
             format!("Could not read a valid header from {GAME_EXE}. Check the game folder and verify the executable."),
         );
     }
-    let missing: Vec<&str> = GAME_FILES.iter().filter(|(p, _)| !game_dir.join(p).is_file()).map(|(_, l)| *l).collect();
+    let missing: Vec<&str> = GAME_FILES.iter()
+        .filter(|(p, _)| !game_dir.join(p).metadata().is_ok_and(|m| m.is_file() && m.len() > 0))
+        .map(|(_, l)| *l).collect();
     if missing.is_empty() {
         Check::new("gamefiles", title, Status::Ok, "The files the game checks at start are there.")
     } else {
-        Check::new("gamefiles", title, Status::Bad, format!("Missing: {}. Re-copy your game dump.", missing.join(", ")))
+        Check::new("gamefiles", title, Status::Bad, format!("Missing or empty game files include {}. Verify the selected game folder.", missing.join(", ")))
     }
 }
 
@@ -861,15 +863,24 @@ pub fn run_checks(config: &Config, root: &Path, console: &str, texture: &str) ->
     checks
 }
 
+/// Reject malformed inherited settings before UAC. Resolve the actual drive
+/// from Windows inside the elevated process, never from caller-supplied text.
+fn repair_pagefile(system_drive: &str, elevate: impl FnOnce(&'static str) -> Result<()>) -> Result<()> {
+    if !matches!(system_drive.as_bytes(), [letter, b':'] if letter.is_ascii_alphabetic()) {
+        bail!("Invalid Windows system drive. The pagefile was not changed.");
+    }
+    elevate(
+        r"Set-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management' -Name PagingFiles -Type MultiString -Value ([System.IO.Path]::GetPathRoot([System.Environment]::SystemDirectory) + 'pagefile.sys 0 0') -ErrorAction Stop",
+    )
+}
+
 /// Applies the system fix of check `id` (the preset is the frontend's).
 pub fn apply(id: &str, config: &Config, root: &Path) -> Result<String> {
     let exe = &config.paths.larp_exe;
     match id {
         "pagefile" => {
-            let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
-            elevated_powershell(&format!(
-                "Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management' -Name PagingFiles -Type MultiString -Value '{drive}\\pagefile.sys 0 0'"
-            ))?;
+            let drive = std::env::var("SystemDrive").context("Could not read the Windows system drive.")?;
+            repair_pagefile(&drive, elevated_powershell)?;
             Ok("Pagefile set to System Managed. Restart Windows to apply it.".into())
         }
         "hags" => {
@@ -1036,6 +1047,29 @@ mod tests {
     }
 
     #[test]
+    fn pagefile_repair_rejects_invalid_drives_before_elevation() {
+        for drive in ["", "D", "1:", "D::", "D: ", " D:", r"D:\Folder", "D:\n", "D:'", "D:;", "Ｄ:", "D："] {
+            let result = repair_pagefile(drive, |_| panic!("unexpected elevation for {drive:?}"));
+            assert!(result.is_err(), "{drive:?}");
+        }
+    }
+
+    #[test]
+    fn pagefile_repair_uses_one_fixed_command_on_all_system_drives() {
+        let mut commands = Vec::new();
+        for drive in ["C:", "G:", "d:"] {
+            repair_pagefile(drive, |script| {
+                commands.push(script);
+                Ok(())
+            }).unwrap();
+        }
+        assert_eq!(commands.len(), 3);
+        assert!(commands.iter().all(|cmd| *cmd == commands[0]));
+        assert!(commands[0].contains("GetPathRoot([System.Environment]::SystemDirectory) + 'pagefile.sys 0 0'"));
+        assert!(repair_pagefile("G:", |_| bail!("canceled")).is_err());
+    }
+
+    #[test]
     fn pagefile_values_are_read() {
         assert_eq!(parse_pagefile(r"?:\pagefile.sys"), Pagefile::Managed);
         assert_eq!(parse_pagefile(r"C:\pagefile.sys 0 0"), Pagefile::Managed);
@@ -1135,6 +1169,8 @@ mod tests {
         header[..2].copy_from_slice(b"MZ");
         fs::write(exe, header).unwrap();
         assert_eq!(check_game_files(temp.path()).status, Status::Ok);
+        fs::write(temp.path().join("appdata0.rpf"), b"").unwrap();
+        assert_eq!(check_game_files(temp.path()).status, Status::Bad);
         fs::remove_file(temp.path().join(GAME_FILES[0].0)).unwrap();
         let missing = check_game_files(temp.path());
         assert_eq!(missing.status, Status::Bad);

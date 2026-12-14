@@ -2,15 +2,19 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import test from 'node:test'
 
+import {Script} from 'node:vm'
+import ts from 'typescript'
+
 const source=readFileSync(new URL('../src/library.ts',import.meta.url),'utf8')
 
-test('Review, Cancel and Download are action buttons, independent of the repository form',()=>{
+test('Update actions work without a linked repository or account',()=>{
   for(const name of ['confirm','back','fetch','scan','dismiss','save']){
     const controls = [...source.matchAll(new RegExp('<button [^>]*data-'+name+'[^>]*>', 'g'))]
     assert.ok(controls.length)
     for(const [button] of controls)assert.match(button,/type="button"/)
   }
-  assert.match(source,/<button type="submit" [^>]*>Save source/)
+  assert.doesNotMatch(source,/set_repository|lib-repo|Save source/)
+  assert.match(source,/data-startup/)
 })
 test('Only the explicit confirmation branch can request installation',()=>{
   assert.equal(source.match(/'install_channel'/g)?.length,1)
@@ -18,6 +22,181 @@ test('Only the explicit confirmation branch can request installation',()=>{
   const end=source.indexOf('export async function prepareLibrary')
   assert.match(source.slice(start,end),/'install_channel',\{id,version,sha256\}/)
   assert.match(source,/if\('confirm' in d&&prompt\)\{await confirmAction\(prompt\)/)
-  assert.match(source,/checkAtStartup\(\):void\{void scan\(\)\}/)
+  assert.match(source,/if\(info.startupChecks && info.startupDue\)void scan\(\)/)
 })
 
+
+// Execute the real inventory renderer and defer the read-only IPC in memory.
+test('Saved games shows the newest backup inventory and handles missing or unreadable copies',async()=>{
+  const tree=ts.createSourceFile('library.ts',source,ts.ScriptTarget.Latest)
+  const render=tree.statements.filter(node=>
+    (ts.isFunctionDeclaration(node)&&['loadBackups','backupList','saves'].includes(node.name?.text))||
+    (ts.isVariableStatement(node)&&['names','pretty','ids'].includes(node.declarationList.declarations[0].name.getText(tree))))
+  const js=ts.transpileModule(render.map(node=>node.getText(tree)).join('\n'),{
+    compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None}
+  }).outputText
+  const pending=[]
+  const panel={innerHTML:''}
+  const state={
+    backups:null,backupRequest:0,info:{shared:true,initialized:true,savePath:'data'},
+    esc:s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;'),
+    invoke:cmd=>new Promise((resolve,reject)=>{assert.equal(cmd,'session_backups');pending.push({resolve,reject})}),
+    dialog:{querySelector:id=>{assert.equal(id,'#lib-backups');return panel}}
+  }
+  new Script(js).runInNewContext(state)
+  assert.match(state.saves(),/Reading automatic backups/)
+  const stale=state.loadBackups()
+  const latest=state.loadBackups()
+  const stats={limit:10,byteLimit:2147483648,automaticBytes:1572864,totalBytes:5242880,incomplete:false}
+  pending[1].resolve({path:'G:\\A & B',...stats,sessions:[
+    {folder:'latest',id:'fork',stamp:1740000000000,bytes:1048576},
+    {folder:'older',id:'larp',stamp:1730000000000,bytes:524288},
+  ]})
+  await latest
+  pending[0].reject('<late>')
+  await stale
+  assert.match(panel.innerHTML,/All save backups.*5\.0 MiB/)
+  assert.match(panel.innerHTML,/2 of 10 · 1\.5 MiB of 2\.00 GiB/)
+  assert.match(panel.innerHTML,/two newest copies/)
+  const partial=state.backupList({...stats,path:'folder',sessions:[],incomplete:true})
+  assert.match(partial,/At least 5\.0 MiB/)
+  assert.match(partial,/Partial totals/)
+  assert.match(partial,/\.astral-retired-/)
+  assert.match(panel.innerHTML,/ASTRAL · [^<]+<\/b>.*G:\\A &amp; B\\latest.*LARP · /s)
+  assert.ok(state.saves().includes(panel.innerHTML))
+  assert.match(state.backupList({...stats,path:'folder',automaticBytes:0,sessions:[]}),/No automatic backups yet/)
+  const failed=state.loadBackups()
+  pending[2].reject('<unavailable>')
+  await failed
+  assert.match(panel.innerHTML,/Could not list automatic backups\. &lt;unavailable>/)
+  assert.doesNotMatch(state.saves(),/\\latest/)
+})
+
+test('Cancel clears the selected release and a later confirmation must be explicit',async()=>{
+  const handlers={}, installs=[]
+  class Element {
+    constructor(dataset){this.dataset=dataset}
+    closest(){return this}
+  }
+  const dialog={
+    open:false, showModal(){this.open=true},setAttribute(){},querySelector(){return null},
+    addEventListener(event,callback){handlers[event]=callback}
+  }
+  const builds=['fork','vodka','larp'].map(id=>({id,version:'1.0.0',installed:true,active:id==='fork'}))
+  const release={id:'vodka',filename:'test.zip',sha256:'7'.repeat(64),version:'2.0.0',size:1024,newer:true,url:''}
+  const context={
+    Element, document:{body:{append(){}},createElement:()=>dialog,querySelector:()=>null},
+    listen:async()=>{},esc:String,strokeIcon:()=>'',exports:{},
+    invoke:async(cmd,input)=>{
+      if(cmd==='library_info')return {startupChecks:true,shared:true,savePath:'',initialized:true}
+      if(cmd==='install_channel'){installs.push({...input});return false}
+      if(cmd==='astral_builds')return [...builds]
+      throw Error(cmd)
+    }
+  }
+  const js=ts.transpileModule(source.replace(/^import .*$/gm,'')+'\nexport {releases}',
+    {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText
+  new Script(js).runInNewContext(context)
+  const library=context.exports
+  await library.prepareLibrary({builds,blocked:()=>false,flush:async()=>{}})
+  library.releases.set('vodka',release)
+  library.openLibrary()
+  const click=dataset=>handlers.click({target:new Element(dataset)})
+  await click({fetch:'vodka'})
+  assert.match(dialog.innerHTML,/data-confirm/)
+  await click({back:''})
+  assert.doesNotMatch(dialog.innerHTML,/data-confirm/)
+  await click({confirm:''})
+  assert.deepEqual(installs,[])
+  await click({fetch:'vodka'})
+  await click({confirm:''})
+  assert.deepEqual(installs,[{id:'vodka',version:'2.0.0',sha256:release.sha256}])
+})
+
+async function updateHarness({checks=true,due=true,installed=true,offline=false,pending=[]}={}){
+  const handlers={},calls=[],notifications={hidden:true},badge={hidden:true}
+  const builds=['fork','vodka','larp'].map(id=>({id,version:'1.1.4',installed:id==='fork'&&installed,active:id==='fork'}))
+  const release={id:'fork',filename:'astral-portable-v2-win64.zip',sha256:'b'.repeat(64),version:'1.1.5',size:25000000,newer:installed,url:'https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/v1.1.5'}
+  const info={startupChecks:checks,startupDue:due,pending,shared:true,initialized:true,savePath:''}
+  class Element{
+    constructor(dataset){this.dataset=dataset}
+    closest(){return this}
+  }
+  const dialog={open:false,showModal(){this.open=true},setAttribute(){},querySelector:()=>null,
+    addEventListener(key,fn){handlers[key]=fn}}
+  const context={
+    Element,document:{body:{append(){}},createElement:()=>dialog,
+      querySelector:s=>s==='#h-available'?notifications:s==='#h-library i'?badge:null},
+    strokeIcon:()=>'',esc:String,listen:async()=>{},exports:{},
+    invoke:async(cmd,input)=>{
+      calls.push({cmd,...input})
+      if(cmd==='library_info')return info
+      if(cmd==='scan_channel'){
+        if(offline)throw Error('offline')
+        return input.id==='fork'?release:{...release,id:input.id,newer:false}
+      }
+      if(cmd==='set_startup_checks')return {...info,startupChecks:input.enabled}
+      if(cmd==='install_channel')return true
+      if(cmd==='astral_builds')return builds.map(b=>({...b,version:b.id==='fork'?release.version:b.version}))
+      throw Error(cmd)
+    }
+  }
+  const js=ts.transpileModule(source.replace(/^import .*$/gm,''),
+    {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText
+  new Script(js).runInNewContext(context)
+  const lib=context.exports
+  await lib.prepareLibrary({builds,blocked:()=>false,flush:async()=>{}})
+  lib.checkAtStartup()
+  lib.checkAtStartup()
+  await new Promise(resolve=>setImmediate(resolve))
+  return {lib,calls,dialog,badge,notifications,release,click:dataset=>handlers.click({target:new Element(dataset)})}
+}
+
+test('A startup offer stays quiet until the player approves the exact ASTRAL release',async()=>{
+  const {lib,calls,dialog,badge,notifications,release,click}=await updateHarness()
+  assert.deepEqual(calls.filter(c=>c.cmd==='scan_channel').map(c=>c.id),['fork','vodka','larp'])
+  assert.ok(!dialog.open && !badge.hidden && !notifications.hidden)
+  assert.match(notifications.textContent,/ASTRAL Launcher 1\.1\.5/)
+  lib.openLibrary()
+  await click({fetch:'fork'})
+  assert.match(dialog.innerHTML,/Install ASTRAL Launcher 1\.1\.5/)
+  assert.ok(dialog.innerHTML.includes(release.sha256))
+  await click({back:''})
+  assert.ok(!calls.some(c=>c.cmd==='install_channel'))
+  await click({fetch:'fork'})
+  await click({confirm:''})
+  assert.deepEqual(calls.filter(c=>c.cmd==='install_channel'),[
+    {cmd:'install_channel',id:'fork',version:release.version,sha256:release.sha256}])
+  assert.ok(badge.hidden)
+  assert.match(dialog.innerHTML,/reopen ASTRAL/)
+  const reload=await updateHarness({due:false,pending:[release]})
+  assert.equal(reload.calls.length,1)
+  assert.ok(reload.notifications.hidden && !reload.badge.hidden)
+})
+
+test('Opt out prevents automatic requests, manual checks still work and service failures stay silent',async()=>{
+  const off=await updateHarness({checks:false,due:false})
+  assert.equal(off.calls.length,1)
+  off.lib.openLibrary()
+  assert.match(off.dialog.innerHTML,/aria-checked="false"/)
+  await off.click({scan:''})
+  assert.equal(off.calls.filter(c=>c.cmd==='scan_channel').length,3)
+  await off.click({startup:''})
+  assert.deepEqual(off.calls.at(-1),{cmd:'set_startup_checks',enabled:true})
+  assert.match(off.dialog.innerHTML,/aria-checked="true"/)
+  const rejected=await updateHarness({offline:true})
+  assert.ok(!rejected.dialog.open && rejected.notifications.hidden && rejected.badge.hidden)
+  rejected.lib.openLibrary()
+  assert.match(rejected.dialog.innerHTML,/Check unavailable/)
+  assert.ok(!rejected.calls.some(c=>c.cmd==='install_channel'))
+  const broken=await updateHarness({installed:false})
+  broken.lib.openLibrary()
+  assert.match(broken.dialog.innerHTML,/Engine missing/)
+  assert.match(broken.dialog.innerHTML,/Extract the complete ASTRAL ZIP/)
+})
+
+test('Home setup and game errors take precedence over update banners',()=>{
+  const css=readFileSync(new URL('../src/library.css',import.meta.url),'utf8')
+  assert.match(css,/#app-frame:has\(#notice:not\(\[hidden\]\)\) #h-available \{display:none\}/)
+  assert.match(css,/#app-frame:not\(\.is-home\) #h-available/)
+})

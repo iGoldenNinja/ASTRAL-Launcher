@@ -482,9 +482,13 @@ pub fn is_launcher_exe(path: &Path) -> bool {
 pub fn validate_path(key: &str, path: &Path) -> Result<()> {
     match key {
         "gameDir" => {
+            let dir = absolute(path)?;
+            // Require the title's startup archive beside the EXE. This is a
+            // presence check only. The engine may still report corrupt data.
             ensure!(
-                absolute(path)?.join(GAME_EXE).is_file(),
-                "Select the folder containing {GAME_EXE}"
+                dir.join(GAME_EXE).is_file()
+                    && dir.join("appdata0.rpf").metadata().is_ok_and(|file| file.is_file() && file.len() > 0),
+                "Choose the folder containing game_scarlett_master.exe and all .rpf files, including appdata0.rpf."
             );
         }
         "larpExe" => {
@@ -564,6 +568,28 @@ pub fn migrate_core_exe(paths: &mut Paths, beside: Option<&Path>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn game_folder_requires_the_executable_and_nonempty_startup_archive_together() {
+        let root = tempfile::tempdir().unwrap();
+        let game = root.path().join("game");
+        fs::create_dir(&game).unwrap();
+        fs::write(root.path().join("appdata0.rpf"), b"archive").unwrap();
+        fs::write(game.join(GAME_EXE), b"exe").unwrap();
+        fs::write(game.join("other.rpf"), b"unrelated").unwrap();
+        for dir in [root.path(), game.as_path()] {
+            let err = validate_path("gameDir", dir).unwrap_err().to_string();
+            assert!(err.contains(GAME_EXE) && err.contains("appdata0.rpf"));
+        }
+        let archive = game.join("appdata0.rpf");
+        fs::create_dir(&archive).unwrap();
+        assert!(validate_path("gameDir", &game).is_err());
+        fs::remove_dir(&archive).unwrap();
+        fs::write(&archive, b"").unwrap();
+        assert!(validate_path("gameDir", &game).is_err());
+        fs::write(&archive, b"archive").unwrap();
+        validate_path("gameDir", &game).unwrap();
+    }
 
     #[test]
     fn playstation_input_migrates_the_checkbox_and_round_trips_one_choice() {
