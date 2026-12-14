@@ -1,0 +1,71 @@
+/* The build library is an independent modal. Its content never covers
+   the active game's Stop button unless it was explicitly opened. */
+#h-library {background:transparent;position:relative;padding:0;display:grid;place-items:center;border-radius:9px;height:34px;width:34px}
+#h-library:hover {background:var(--surface-hover)}
+#h-library svg {width:22px;height:22px;stroke-width:1.85}
+#h-library i {position:absolute;right:-6px;top:-4px;background:#6553d8;color:white;line-height:18px;min-width:18px;font-weight:750;font-size:11px;font-style:normal;border-radius:22px}
+.h-header .h-extras {gap:clamp(4px,.75vw,14px)}
+#h-available {position:absolute;z-index:8;top:calc(var(--head-h) + 12px);right:18px;padding:12px 18px;border-radius:13px;
+ background:var(--page);color:var(--fg);border:1px solid var(--accent);font-size:14px;box-shadow:var(--h-halo);font-weight:650}
+#h-available:hover {background:var(--surface-hover)}
+#lib-window {margin:auto;width:min(675px,94vw);max-width:94vw;max-height:94vh;overflow:auto;padding:0;border:1px solid var(--line);
+ border-radius:18px;background:var(--page);color:var(--fg);box-shadow:0 14px 80px #0d072a52;font:500 14px/1.45 var(--font-sans)}
+#lib-window::backdrop {background:#100e264f;backdrop-filter:blur(5px)}
+#lib-window[open]{display:flex;flex-direction:column}
+#lib-window header,#lib-window footer,.lib-line,#lib-feed>div,.lib-actions,.lib-tabs {display:flex;align-items:center;gap:10px}
+#lib-window header {justify-content:space-between;background:linear-gradient(105deg,color-mix(in srgb,var(--accent) 12%,var(--page)),var(--page));padding:19px 24px;border-bottom:1px solid var(--line);flex:none}
+#lib-window header b {font:760 23px/1.2 var(--font-display);letter-spacing:-.04em}
+#lib-window header small {margin-top:4px}
+#lib-window main {padding:15px 24px;overflow:auto}
+#lib-window .lib-x,.lib-tabs button {border:none;background:none;font:inherit;color:inherit;padding:8px;border-radius:9px}
+#lib-window .lib-x svg {width:20px;height:20px}
+#lib-window .lib-x:hover,.lib-tabs button:hover {background:var(--surface-hover)}
+.lib-tabs {gap:4px;margin-bottom:12px}
+.lib-tabs button {padding:8px 13px;font-size:14px;font-weight:620;color:var(--fg-muted)}
+.lib-tabs button[aria-pressed=true] {background:var(--surface);color:var(--fg);box-shadow:0 0 0 1px var(--accent) inset}
+.lib-list {border:1px solid var(--line);border-radius:13px;padding:0 16px}
+.lib-build {display:grid;grid-template-columns:36px minmax(126px,1fr) minmax(145px,1.4fr) auto;align-items:center;gap:12px;min-height:68px;padding:9px 0}
+.lib-build+.lib-build {border-top:1px solid var(--line)}
+.lib-mark {width:36px;height:36px;border-radius:12px;background:var(--surface);color:var(--fg);font:800 17px/1 var(--font-sans);display:grid;place-items:center}
+.lib-mark.fork {background:url('./horizon-star.svg?no-inline') no-repeat center/86%}
+.lib-mark.vodka {background:#ffdfcd;color:#843810}
+.lib-mark.larp {background:#e5d6fa;color:#573782}
+#lib-window small {display:block;letter-spacing:0;font-size:12px;font-weight:460;color:var(--fg-subtle);overflow-wrap:anywhere}
+.lib-state {font-size:13px;font-weight:655;color:var(--fg-muted)}
+.lib-state.new {color:var(--ok)}
+#lib-window .err {color:var(--danger)}
+#lib-window strong {font-size:15px;font-weight:715}
+#lib-feed {margin-top:17px}
+#lib-feed label {font-weight:670}
+#lib-feed>div {margin:6px 0}
+#lib-repo {min-width:0;flex:1;border:1px solid var(--line);color:var(--fg);padding:7px 10px;border-radius:9px;background:var(--bg);font-family:var(--font-mono);font-size:13px;user-select:text}
+#lib-window footer {flex:none;background:var(--bg);border-top:1px solid var(--line);padding:13px 24px;color:var(--fg-muted);font-size:12.5px}
+#lib-window footer span {flex:1;overflow-wrap:anywhere}
+#lib-window .btn {min-height:34px;padding:6px 14px;line-height:1.2}
+#lib-window .btn.primary {background:#6458de;color:white}
+#lib-window .btn.primary:hover {filter:brightness(1.12)}
+#lib-window :is(.lib-save,.lib-review) {border-radius:14px;padding:16px 18px;border:1px solid var(--line)}
+#lib-window :is(.lib-save,.lib-review) p {margin:8px 0 13px;color:var(--fg-muted)}
+#lib-window code {display:block;background:var(--bg);color:var(--fg);border-radius:8px;font:12px/1.5 var(--font-mono);overflow-wrap:anywhere;padding:9px 12px;margin-top:5px;user-select:text}
+.lib-review progress {accent-color:var(--accent);width:100%;margin-top:14px}
+.lib-review h3 {font-size:18px;letter-spacing:-.025em}
+.lib-save+.lib-save {margin-top:12px}
+.lib-line {justify-content:space-between}
+.lib-toggle {width:44px;height:24px;border:0;padding:3px;border-radius:24px;background:var(--fg-subtle)}
+.lib-toggle::before {content:"";display:block;width:18px;height:18px;background:white;border-radius:50%}
+.lib-toggle[aria-checked=true] {background:#6658df}
+.lib-toggle[aria-checked=true]::before {margin-left:auto}
+@media (max-width:1080px) {
+ .h-header .h-extras {gap:3px}
+ .h-header .h-nav {gap:1.2vw;margin-right:-12.4vw}
+}
+@media(max-width:915px){.h-brand{font-size:16px;letter-spacing:.28em;padding-left:14px;gap:10px}.h-header .h-nav {gap:.5vw;margin-right:-8vw}}
+@media(max-width:800px){.h-header .h-brand span{display:none}.h-header .h-nav {margin-right:-3vw}}
+@media(max-width:650px){.lib-build{grid-template-columns:0 1fr 1fr auto;gap:4px}.lib-mark{visibility:hidden}.lib-actions{flex-wrap:wrap}}
+
+
+.save-confirm{max-width:min(540px,92vw);border-radius:18px;padding:26px;border:1px solid var(--line);background:var(--page);color:var(--fg)}
+.save-confirm::backdrop{background:#11102290}
+.save-confirm p{margin:16px 0 6px}
+.save-confirm code{display:block;padding:10px;border-radius:8px;background:var(--surface-hover);overflow-wrap:anywhere}
+.save-confirm form>div{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}

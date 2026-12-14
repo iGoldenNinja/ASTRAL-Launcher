@@ -1,0 +1,488 @@
+/* ASTRAL • Inner pages. Theme variables remain live during Palette Studio edits. */
+:is(.settings-shell, .runtimes-stack, .console-shell, .mods-page, .legacy-details, #palette-drawer) {
+  --panel-pad: clamp(14px, 1.55vw, 21px);
+  --panel-radius: 14px;
+  --panel-tint: color-mix(in srgb, var(--accent) 7%, var(--bg-elevated));
+  --panel-ink: color-mix(in srgb, var(--accent) 68%, var(--fg));
+  --panel-edge: color-mix(in srgb, var(--accent) 16%, var(--border));
+  --panel-halo: color-mix(in srgb, var(--accent) 5%, transparent);
+  --panel-highlight: linear-gradient(105deg, var(--panel-tint), var(--bg-elevated) 82%);
+  min-width: 0;
+}
+
+:root[data-scheme="light"] :is(.settings-shell, .console-shell, .runtimes-stack, .mods-page, #palette-drawer) {
+  --panel-ink: color-mix(in srgb, var(--accent) 60%, var(--fg));
+}
+
+.settings-shell .flat-rows:not(.inset),
+.settings-shell .adv-disclosure,
+.runtimes-stack > .card,
+.mods-page > .card,
+.legacy-details {
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+  background: var(--bg-elevated);
+  padding-inline: var(--panel-pad);
+}
+
+:is(.settings-shell, .runtimes-stack) .adv-section-title,
+#palette-drawer .drawer-section-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--panel-ink);
+  font: 730 12px/1.45 var(--font-sans);
+  text-transform: uppercase;
+  letter-spacing: .085em;
+  padding: 3px 0 9px;
+}
+
+/* The four-point star is decorative, so it adds nothing to accessible names. */
+:is(.settings-shell, .runtimes-stack) .adv-section-title::before,
+#palette-drawer .drawer-section-label::before {
+  content: "";
+  flex: none;
+  width: 13px;
+  height: 13px;
+  background: linear-gradient(150deg, var(--accent), var(--panel-ink));
+  clip-path: polygon(50% 0, 64% 36%, 100% 50%, 64% 64%, 50% 100%, 36% 64%, 0 50%, 36% 36%);
+}
+
+/* Categories have a separate selection treatment from the window navigation. */
+.settings-shell .tabs-row {
+  align-items: center;
+  gap: 8px 14px;
+  margin: 0 0 14px;
+  border-bottom: 0;
+}
+
+.settings-shell .underline-tabs {
+  flex: 0 1 auto;
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 4px;
+  gap: 3px;
+}
+
+.settings-shell .underline-tab {
+  padding: 8px clamp(10px, 1.3vw, 17px);
+  font: 610 13.5px/1.35 var(--font-sans);
+  color: var(--fg-muted);
+  border-radius: 9px;
+}
+
+.settings-shell .underline-tab:hover {
+  background: var(--surface-hover);
+  color: var(--fg);
+}
+
+.settings-shell .underline-tab[aria-selected="true"] {
+  color: var(--panel-ink);
+  background: var(--bg-elevated);
+  box-shadow: inset 0 0 0 1.5px var(--accent), 0 2px 4px #160a3210;
+}
+
+.settings-shell .underline-tab[aria-selected="true"]::after {
+  display: none;
+}
+
+.settings-shell .settings-header-right {
+  padding-block-end: 0;
+}
+
+.settings-shell .sync-pill {
+  justify-content: center;
+  font-size: 12px;
+}
+
+.settings-shell .sync-pill.is-busy,
+.settings-shell .link-btn.quiet:hover {
+  color: var(--panel-ink);
+}
+
+.settings-shell .settings-content {
+  gap: 17px;
+}
+
+.settings-shell .setting-row {
+  min-height: 62px;
+  padding-block: 11px;
+  scroll-margin-block: 12px;
+}
+
+.settings-shell .setting-label {
+  font-weight: 640;
+  font-size: 14px;
+}
+
+.settings-shell .setting-desc,
+.mods-page .setting-desc,
+.runtimes-stack .runtime-detail,
+.settings-shell .kb-toolbar-hint {
+  font-size: 12.75px;
+  line-height: 1.47;
+  color: var(--fg-muted);
+}
+
+.settings-shell .mod-dot {
+  box-shadow: 0 0 0 3px var(--panel-tint);
+}
+
+.settings-shell .revert-btn:not(:disabled) {
+  color: var(--panel-ink);
+}
+
+.settings-shell .adv-disclosure > summary {
+  padding-block: 15px;
+}
+
+.settings-shell .adv-group-title {
+  color: var(--panel-ink);
+}
+
+.settings-shell .adv-disclosure .card-subtitle,
+.settings-shell .kb-capture-prompt {
+  color: var(--fg-muted);
+}
+
+.settings-shell .kb-toolbar {
+  border: 1px solid var(--panel-edge);
+  background: var(--panel-highlight);
+  border-radius: var(--panel-radius);
+}
+
+.settings-shell .kb-pill {
+  background: var(--surface);
+  box-shadow: inset 0 -2px var(--border);
+  border-radius: 7px;
+}
+
+.settings-shell .kb-add-btn {
+  color: var(--panel-ink);
+  border-color: var(--border-strong);
+}
+
+.settings-shell :is(.select-native, .input),
+:is(.settings-shell, .console-shell) .segmented {
+  background-color: var(--surface);
+  border-radius: 10px;
+}
+
+.settings-shell :is(.input, .select-native):not(:disabled):hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+}
+
+.settings-shell :is(.input, .select-native):enabled:focus {
+  border-color: var(--accent);
+  background: var(--bg-elevated);
+  box-shadow: 0 0 0 3px var(--panel-halo);
+}
+
+:is(.settings-shell, .console-shell) .seg-btn {
+  border-radius: 7px;
+  font-weight: 620;
+}
+
+:is(.settings-shell, .console-shell) .seg-btn[aria-checked="true"] {
+  color: var(--panel-ink);
+  background: var(--bg-elevated);
+  box-shadow: inset 0 0 0 1.5px var(--accent), 0 1px 3px #160a3212;
+}
+
+:is(.settings-shell, .mods-page, .console-shell) .switch-track::after {
+  box-shadow: 0 1px 3px #140d2929;
+}
+
+:is(.settings-shell, .mods-page, .console-shell) .switch input:checked + .switch-track {
+  background: linear-gradient(115deg, color-mix(in srgb, var(--accent) 86%, var(--fg)), var(--accent));
+}
+
+/* Runtime and setup lists use text and status dots as well as tinted labels. */
+.runtimes-stack {
+  gap: 13px;
+}
+
+.runtimes-stack .runtimes-header-bar {
+  background: var(--panel-highlight);
+  border: 1px solid var(--panel-edge);
+  padding: 15px var(--panel-pad);
+  border-radius: var(--panel-radius);
+}
+
+.runtimes-stack .runtimes-summary-top .card-title,
+.mods-page .mod-row:first-child {
+  font-size: 16px;
+  font-weight: 690;
+  letter-spacing: -.02em;
+}
+
+.runtimes-stack .runtimes-dir,
+.runtimes-stack .runtime-folder-tag {
+  color: var(--fg-muted);
+  font-size: 11.75px;
+  overflow-wrap: anywhere;
+}
+
+.runtimes-stack .runtime-row {
+  padding-block: 14px;
+}
+
+.runtimes-stack .runtime-title {
+  font-size: 14.5px;
+  letter-spacing: -.012em;
+  font-weight: 660;
+}
+
+.runtimes-stack .adv-section-title {
+  padding-top: 18px;
+}
+
+.runtimes-stack :is(.runtime-tag, .verify-badge, .readiness-pill) {
+  --status-ink: var(--panel-ink);
+  color: var(--status-ink);
+  background: color-mix(in srgb, var(--status-ink) 9%, var(--bg-elevated));
+  border-radius: 7px;
+  font: 630 11.75px/1.4 var(--font-sans);
+  padding: 3px 8px;
+}
+
+.runtimes-stack :is(.setup-tag-ok, .verify-badge[data-status="Verified"], .readiness-pill:has(.ok)) {
+  --status-ink: var(--ok);
+}
+
+.runtimes-stack :is(.setup-tag-warn, .verify-badge[data-status="Installed"], .readiness-pill:has(.warn)) {
+  --status-ink: var(--warn);
+}
+
+.runtimes-stack .setup-tag-bad {
+  --status-ink: var(--danger);
+}
+
+/* Mods and isolated build details. Long paths remain selectable and wrap. */
+.mods-page {
+  align-content: start;
+  gap: 14px;
+}
+
+.mods-page > .mod-head {
+  padding: 0;
+}
+
+.mods-page .mod-folder {
+  background: var(--panel-highlight);
+  border: 1px solid var(--panel-edge);
+  margin-block: 6px;
+  padding: 12px 14px;
+  border-radius: 10px;
+}
+
+.mods-page .mod-folder strong,
+.mods-page .mod-head strong {
+  font-weight: 645;
+  font-size: 14px;
+}
+
+.mods-page .mod-row {
+  padding-inline: 5px;
+  font-size: 13.5px;
+  font-weight: 550;
+  border-bottom-color: var(--line);
+}
+
+.mods-page .mod-row:has(+ .mod-folder),
+.mods-page .mod-row:last-child {
+  border-bottom: 0;
+}
+
+.mods-page .mod-row:has(input:enabled):hover,
+.mods-page .mod-row:focus-within {
+  background: var(--panel-halo);
+}
+
+.mods-page .card > p.setting-desc {
+  padding: 9px 5px 13px;
+}
+
+.mods-page .mod-warning {
+  color: var(--fg);
+  background-color: color-mix(in srgb, var(--warn) 9%, var(--bg-elevated));
+  border-radius: 6px;
+}
+
+:is(.mods-page, .runtimes-stack) .mod-path,
+.legacy-details dd {
+  color: var(--fg-muted);
+  font: 12px/1.52 var(--font-mono);
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+
+.legacy-details {
+  padding-block: var(--panel-pad);
+  line-height: 1.55;
+}
+
+.legacy-details h2 {
+  font-size: 19px;
+  letter-spacing: -.02em;
+}
+
+.legacy-details p,
+.legacy-details dl {
+  margin-block: 8px 18px;
+  color: var(--fg-muted);
+  font-size: 13.5px;
+}
+
+.legacy-details dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 12px 20px;
+  align-items: baseline;
+  border-block: 1px solid var(--line);
+  padding-block: 16px;
+}
+
+.legacy-details dt {
+  margin: 0;
+  color: var(--fg);
+  font-weight: 640;
+}
+
+.legacy-details dd {
+  margin: 0;
+}
+
+/* Console preserves the original log text, source labels and scroll container. */
+.console-shell .console-surface {
+  border-radius: var(--panel-radius);
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+}
+
+.console-shell .console-output {
+  font-size: 12.5px;
+  line-height: 1.6;
+  scrollbar-gutter: stable;
+}
+
+.console-shell .log-row {
+  grid-template-columns: 66px 38px minmax(0, 1fr);
+  gap: 12px;
+  padding: 2px var(--panel-pad);
+}
+
+.console-shell .log-row:hover {
+  background: var(--panel-tint);
+}
+
+.console-shell .log-time {
+  color: var(--fg-subtle);
+}
+
+.console-shell .log-row .log-src {
+  align-self: start;
+  text-align: center;
+  color: var(--ok);
+  font-weight: 710;
+  border-radius: 5px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  line-height: 20px;
+}
+
+.console-shell .log-row[data-source="launcher"] .log-src {
+  color: var(--panel-ink);
+}
+
+.console-shell .log-row[data-source="stderr"] .log-src {
+  color: var(--warn);
+}
+
+.console-shell .log-row[data-source="stderr"] .log-msg {
+  color: color-mix(in srgb, var(--warn) 75%, var(--fg));
+}
+
+.console-shell .console-empty {
+  color: var(--fg-muted);
+  font: 520 14px/1.5 var(--font-sans);
+}
+
+/* Appearance and live preset preview. */
+.settings-shell .theme-chip,
+.settings-shell .palette-trigger,
+#palette-drawer :is(.preset-card, .swatch-field, .tokens-disclosure) {
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--border);
+  background: var(--bg-elevated);
+}
+
+#palette-drawer .drawer-head-title {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+
+#palette-drawer .drawer-section-label {
+  padding: 0;
+}
+
+#palette-drawer .preset-card {
+  padding: 11px 13px;
+}
+
+#palette-drawer .preset-chip {
+  border-radius: 7px;
+  width: 42px;
+  height: 27px;
+}
+
+#palette-drawer .preset-name {
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+#palette-drawer .preset-tagline {
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+
+#palette-drawer .preset-check {
+  color: var(--panel-ink);
+}
+
+#palette-drawer .preset-card:hover,
+.settings-shell .theme-chip:hover,
+.settings-shell .palette-trigger:hover:not(:disabled) {
+  background: var(--panel-tint);
+}
+
+#palette-drawer .preset-card[aria-pressed="true"],
+.settings-shell .theme-chip[aria-pressed="true"] {
+  background: var(--panel-tint);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+@media (max-width: 1020px) {
+  .settings-shell .underline-tab {
+    font-size: 13px;
+    padding-inline: 10px;
+  }
+
+  .settings-shell .settings-header-right {
+    gap: 6px;
+  }
+
+  .console-shell .console-toolbar {
+    gap: 8px;
+  }
+}
+
+@media (forced-colors: active) {
+  .settings-shell .underline-tab[aria-selected="true"],
+  .settings-shell .theme-chip[aria-pressed="true"],
+  #palette-drawer .preset-card[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

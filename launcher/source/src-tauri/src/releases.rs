@@ -1,0 +1,642 @@
+//! Public GitHub release discovery and verified, non-executing staging.
+//! Keep the approved Release in native code. Never deserialize download
+//! instructions, digests or URLs supplied by a webview.
+use std::{
+    collections::HashSet,
+    fs::{self, File},
+    io::{self, Read, Seek, SeekFrom, Write},
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
+};
+
+use anyhow::{Context, Result, bail, ensure};
+use reqwest::{Url, blocking::Client, redirect::Policy};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+const VODKA: &str = "skuza-oss/vodka";
+const LARP: &str = "larpcity/larp";
+const MAX_METADATA: u64 = 2 * 1024 * 1024;
+const MAX_CHECKSUMS: u64 = 256 * 1024;
+const MAX_ARCHIVE: u64 = 256 * 1024 * 1024;
+const MAX_ASTRAL_ARCHIVE: u64 = 384 * 1024 * 1024;
+const MAX_FILE: u64 = 128 * 1024 * 1024;
+const MAX_UNPACKED: u64 = 768 * 1024 * 1024;
+const MAX_ENTRIES: usize = 4096;
+
+// The combined ASTRAL kit can ship the launcher and all graphics DLLs.
+fn archive_limit(id: &str) -> u64 {
+    if id == "fork" { MAX_ASTRAL_ARCHIVE } else { MAX_ARCHIVE }
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Release {
+    pub id: String,
+    pub version: String,
+    pub newer: bool,
+    pub url: String,
+    pub filename: String,
+    pub size: u64,
+    pub sha256: String,
+    #[serde(skip)]
+    download_url: String,
+}
+
+#[derive(Deserialize)]
+struct Metadata {
+    tag_name: String,
+    draft: bool,
+    prerelease: bool,
+    html_url: String,
+    #[serde(default)]
+    assets: Vec<Asset>,
+}
+
+#[derive(Deserialize)]
+struct Asset {
+    name: String,
+    size: u64,
+    state: String,
+    browser_download_url: String,
+    digest: Option<String>,
+}
+
+pub(crate) fn validate_repo(repo: &str) -> Result<()> {
+    let (owner, project) = repo.split_once('/').context("Use a public GitHub owner/repository")?;
+    ensure!(
+        (1..=39).contains(&owner.len())
+            && !owner.starts_with('-') && !owner.ends_with('-') && !owner.contains("--")
+            && owner.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            && (1..=100).contains(&project.len()) && !matches!(project, "." | "..")
+            && project.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)),
+        "Use a public GitHub owner/repository without a URL, query or branch"
+    );
+    Ok(())
+}
+
+fn repository<'a>(id: &str, repo: &'a str) -> Result<&'a str> {
+    match id {
+        "larp" if repo.is_empty() => Ok(LARP),
+        "vodka" if repo.is_empty() => Ok(VODKA),
+        "fork" => {
+            validate_repo(repo)?;
+            Ok(repo)
+        }
+        _ => bail!("Unknown build or invalid repository override"),
+    }
+}
+
+// ASTRAL historically used a two-component display version.
+fn version(raw: &str) -> Result<(&str, [u64; 3])> {
+    let value = raw.strip_prefix(['v', 'V']).unwrap_or(raw);
+    let mut parts = [0; 3];
+    let mut fields = value.split('.');
+    for (index, part) in parts.iter_mut().enumerate() {
+        let Some(field) = fields.next() else {
+            ensure!(index == 2, "Expected a stable numeric version like 1.1.0");
+            break;
+        };
+        ensure!(
+            (1..=9).contains(&field.len()) && field.bytes().all(|b| b.is_ascii_digit())
+                && (field == "0" || !field.starts_with('0')),
+            "Expected a stable numeric version like 1.1.0"
+        );
+        *part = field.parse().context("Version number too large")?;
+    }
+    ensure!(fields.next().is_none(), "Too many version components");
+    Ok((value, parts))
+}
+
+fn cdn(url: &Url) -> bool {
+    url.scheme() == "https"
+        && url.port_or_known_default() == Some(443)
+        && url.username().is_empty() && url.password().is_none() && url.fragment().is_none()
+        && matches!(url.host_str(), Some("release-assets.githubusercontent.com" | "objects.githubusercontent.com"))
+}
+
+fn client(timeout: u64) -> Result<Client> {
+    Client::builder()
+        .user_agent("ASTRAL-Launcher/1.1")
+        .https_only(true)
+        .connect_timeout(Duration::from_secs(6))
+        .timeout(Duration::from_secs(timeout))
+        // Fail on API repository transfers. Only a download may redirect,
+        // and only once to a GitHub release CDN.
+        .redirect(Policy::custom(|attempt| {
+            if matches!(attempt.previous(), [source] if source.host_str() == Some("github.com"))
+                && cdn(attempt.url())
+            {
+                attempt.follow()
+            } else {
+                attempt.error("Unexpected redirect from the GitHub release source")
+            }
+        }))
+        .build()
+        .context("Creating the GitHub release client")
+}
+
+fn get(client: &Client, url: &str) -> Result<reqwest::blocking::Response> {
+    let response = client.get(url).send().map_err(reqwest::Error::without_url)?;
+    match response.status().as_u16() {
+        200 => Ok(response),
+        404 => bail!("GitHub returned 404. Check the public repository and its latest stable release."),
+        403 | 429 if response.headers().get("x-ratelimit-remaining").is_some_and(|v| v == "0")
+            || response.status().as_u16() == 429 => bail!("GitHub rate limit reached. Try again later."),
+        _ => bail!("GitHub returned HTTP {}", response.status()),
+    }
+}
+
+fn small(client: &Client, url: &str, limit: u64) -> Result<Vec<u8>> {
+    let mut data = Vec::new();
+    get(client, url)?.take(limit + 1).read_to_end(&mut data)?;
+    ensure!(data.len() as u64 <= limit, "GitHub metadata exceeds the size limit");
+    Ok(data)
+}
+
+fn digest(hash: &str) -> Result<String> {
+    ensure!(
+        hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()),
+        "Invalid SHA-256 checksum"
+    );
+    Ok(hash.to_ascii_lowercase())
+}
+
+fn github_hash(asset: &Asset) -> Result<Option<String>> {
+    asset.digest.as_deref().map(|value| {
+        digest(value.strip_prefix("sha256:").context("Expected a SHA-256 release digest")?)
+    }).transpose()
+}
+
+fn manifest_hash(bytes: &[u8], filename: &str) -> Result<String> {
+    let mut found = None;
+    for line in std::str::from_utf8(bytes)?.trim_start_matches('\u{feff}').lines() {
+        let mut fields = line.split_ascii_whitespace();
+        let (Some(hash), Some(name)) = (fields.next(), fields.next()) else { continue };
+        if name.strip_prefix('*').unwrap_or(name) == filename {
+            ensure!(found.is_none() && fields.next().is_none(), "Ambiguous SHA256SUMS.txt entry for {filename}");
+            found = Some(digest(hash)?);
+        }
+    }
+    found.with_context(|| format!("SHA256SUMS.txt does not identify {filename}"))
+}
+
+// GitHub owner and repository names are case-insensitive, asset names and tags are not.
+fn same_release_url(actual: &str, repo: &str, suffix: &str) -> bool {
+    let base = format!("https://github.com/{repo}/releases/");
+    actual.strip_suffix(suffix).is_some_and(|prefix| prefix.eq_ignore_ascii_case(&base))
+}
+
+fn asset<'a>(metadata: &'a Metadata, repo: &str, filename: &str, max: u64) -> Result<&'a Asset> {
+    let mut matches = metadata.assets.iter().filter(|a| a.name == filename);
+    let item = matches.next().with_context(|| format!("Missing release asset {filename}"))?;
+    ensure!(matches.next().is_none(), "Multiple assets named {filename}");
+    ensure!(item.state == "uploaded" && (1..=max).contains(&item.size), "Invalid upload or size for {filename}");
+    let suffix = format!("download/{}/{filename}", metadata.tag_name);
+    ensure!(same_release_url(&item.browser_download_url, repo, &suffix), "Unexpected release URL for {filename}");
+    Ok(item)
+}
+
+fn inspect(id: &str, repo: &str, installed: &str, data: Metadata, client: &Client) -> Result<Release> {
+    ensure!(!data.draft && !data.prerelease, "GitHub did not return a stable release");
+    let (number, latest) = version(&data.tag_name).context("Unsupported release tag")?;
+    ensure!(number.split('.').count() == 3, "Release tags must use vMAJOR.MINOR.PATCH");
+    let (_, local) = version(installed).context("Cannot determine the installed version")?;
+    let suffix = format!("tag/{}", data.tag_name);
+    ensure!(same_release_url(&data.html_url, repo, &suffix), "Release did not match the requested repository");
+    let url = format!("https://github.com/{repo}/releases/{suffix}");
+
+    // The unsuffixed full Windows archive is the NVIDIA build of LARP.
+    // Never substitute a patch, another GPU variant, source kit or installer.
+    let name = match id {
+        "larp" => format!("larp-v{number}-windows-FULL.zip"),
+        "vodka" => "vodka-win64.zip".to_owned(),
+        "fork" => "astral-win64.zip".to_owned(),
+        _ => bail!("Unknown release channel"),
+    };
+    let mut result = Release {
+        id: id.into(), version: number.into(), newer: latest > local, url,
+        filename: String::new(), size: 0, sha256: String::new(), download_url: String::new(),
+    };
+    // No update means there is nothing to approve or download. An old
+    // release without binaries is still useful for version comparison.
+    let archive = match asset(&data, repo, &name, archive_limit(id)) {
+        Ok(item) => item,
+        Err(_) if !result.newer => return Ok(result),
+        Err(error) => return Err(error),
+    };
+    result.sha256 = match github_hash(archive) {
+        Ok(Some(hash)) => hash,
+        _ if !result.newer => return Ok(result),
+        Err(error) => return Err(error),
+        Ok(None) => {
+            let sums = asset(&data, repo, "SHA256SUMS.txt", MAX_CHECKSUMS)
+                .context("No GitHub digest or trusted checksum file for this update")?;
+            let bytes = small(client, &sums.browser_download_url, sums.size)?;
+            ensure!(bytes.len() as u64 == sums.size, "Incomplete checksum file");
+            if let Some(hash) = github_hash(sums)? {
+                ensure!(format!("{:x}", Sha256::digest(&bytes)) == hash, "Checksum file digest mismatch");
+            }
+            manifest_hash(&bytes, &name)?
+        }
+    };
+    result.filename = name;
+    result.size = archive.size;
+    result.download_url = archive.browser_download_url.clone();
+    Ok(result)
+}
+
+pub(crate) fn check(id: &str, repo: &str, installed: &str) -> Result<Release> {
+    let repo = repository(id, repo)?;
+    let client = client(15)?;
+    let api = format!("https://api.github.com/repos/{repo}/releases/latest");
+    let bytes = small(&client, &api, MAX_METADATA)?;
+    let data = serde_json::from_slice(&bytes).context("Invalid GitHub release metadata")?;
+    inspect(id, repo, installed, data, &client)
+}
+
+fn safe_path(name: &str) -> Result<PathBuf> {
+    ensure!(name.len() <= 230 && name.is_ascii(), "Unsupported release filename");
+    let name = name.strip_suffix(['/', '\\']).unwrap_or(name);
+    let mut path = PathBuf::new();
+    for part in name.split(['/', '\\']) {
+        ensure!(
+            !part.is_empty() && !part.ends_with(['.', ' ']) && !part.starts_with(' ')
+                && !part.bytes().any(|b| b.is_ascii_control() || b"<>:\"|?*~".contains(&b)),
+            "Unsafe Windows ZIP path"
+        );
+        // Windows treats device names as special even with an extension.
+        let stem = part.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
+        ensure!(
+            !matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
+                && !(stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT"))
+                    && stem.as_bytes()[3].is_ascii_digit()),
+            "Device name in ZIP path"
+        );
+        path.push(part);
+    }
+    Ok(path)
+}
+
+fn real_directory(path: &Path) -> Result<()> {
+    let meta = fs::symlink_metadata(path)?;
+    ensure!(meta.is_dir() && !meta.is_symlink(), "Expected a plain staging directory");
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        ensure!(meta.file_attributes() & 0x400 == 0, "Unexpected reparse point in staging");
+    }
+    Ok(())
+}
+
+// Reject a package for another architecture before it can be activated.
+fn verify_exe(path: &Path) -> Result<()> {
+    let mut file = File::open(path)?;
+    let mut dos = [0; 64];
+    file.read_exact(&mut dos)?;
+    let offset = u32::from_le_bytes(dos[60..64].try_into()?) as u64;
+    ensure!(&dos[..2] == b"MZ" && offset >= 64, "Missing DOS header");
+    file.seek(SeekFrom::Start(offset))?;
+    let mut pe = [0; 26];
+    file.read_exact(&mut pe)?;
+    let flags = u16::from_le_bytes([pe[22], pe[23]]);
+    ensure!(&pe[..6] == b"PE\0\0\x64\x86" && pe[24..] == [0x0b, 0x02]
+        && flags & 0x2002 == 0x0002, "Expected a Windows x64 executable");
+    Ok(())
+}
+
+fn extract(reader: impl Read + Seek, id: &str, root: &Path) -> Result<()> {
+    let mut zip = zip::ZipArchive::new(reader).context("Opening the verified release ZIP")?;
+    ensure!((1..=MAX_ENTRIES).contains(&zip.len()), "Invalid number of ZIP entries");
+    let mut total = 0u64;
+    let runtime = match id {
+        "larp" => "larp.exe",
+        "vodka" | "fork" => "vodka.exe",
+
+        _ => bail!("Unrecognized runtime"),
+    };
+    let mut names = HashSet::new();
+    let mut found = false;
+    for index in 0..zip.len() {
+        let mut member = zip.by_index(index)?;
+        let mode = member.unix_mode().unwrap_or(0) & 0o170000;
+        ensure!(!member.encrypted() && !member.is_symlink()
+            && (mode == 0 || mode == if member.is_dir() { 0o040000 } else { 0o100000 }),
+            "Unsupported entry type in release ZIP");
+        ensure!(member.size() <= MAX_FILE, "ZIP member exceeds the size limit");
+        total += member.size();
+        ensure!(total <= MAX_UNPACKED, "Release exceeds the extraction limit");
+        let relative = safe_path(member.name())?;
+        let key = relative.to_string_lossy().to_ascii_lowercase();
+        ensure!(names.insert(key), "Duplicate path in release ZIP");
+        let file = relative.file_name().and_then(|s| s.to_str()).context("Missing ZIP basename")?;
+        let mut dir = root.to_path_buf();
+        let parent = if member.is_dir() { relative.as_path() }
+            else { relative.parent().context("Invalid ZIP member")? };
+        for part in parent {
+            dir.push(part);
+            match fs::create_dir(&dir) {
+                Ok(()) => (),
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => real_directory(&dir)?,
+                Err(e) => return Err(e.into()),
+            }
+        }
+        if member.is_dir() {
+            ensure!(member.size() == 0, "Directory contains unexpected data");
+            continue;
+        }
+        let target = dir.join(file);
+        let expected = member.size();
+        {
+            let mut dest = File::create_new(&target)?;
+            let count = io::copy(&mut (&mut member).take(expected + 1), &mut dest)?;
+            ensure!(count == expected, "Uncompressed ZIP member size mismatch");
+        }
+        if file.eq_ignore_ascii_case(runtime) {
+            ensure!(!found, "Multiple runtime executables in the release");
+            let location = relative.to_string_lossy().replace('\\', "/").to_ascii_lowercase();
+            ensure!(matches!((id, location.as_str()),
+                ("larp", "larp/bin/larp.exe") | ("vodka" | "fork", "vodka.exe")
+                    | ("fork", "runtime/vodka.exe")), "Unexpected runtime location");
+            verify_exe(&target).context("Unsupported runtime executable")?;
+            found = true;
+        } else if id == "fork" && file.eq_ignore_ascii_case("ASTRAL.exe") {
+            verify_exe(&target).context("Unsupported ASTRAL launcher executable")?;
+        }
+    }
+    ensure!(found, "Release does not contain {runtime}");
+    Ok(())
+}
+
+fn stage(
+    release: &Release,
+    mut stream: impl Read,
+    empty_dir: &Path,
+    progress: impl Fn(u64, u64),
+) -> Result<()> {
+    real_directory(empty_dir)?;
+    ensure!(fs::read_dir(empty_dir)?.next().is_none(), "Staging directory must be empty");
+    let mut temp = tempfile::tempfile_in(empty_dir)?;
+    let mut hash = Sha256::new();
+    let mut received = 0u64;
+    let mut buffer = vec![0u8; 128 * 1024];
+    let mut last = Instant::now();
+    progress(0, release.size);
+    loop {
+        let n = stream.read(&mut buffer)?;
+        if n == 0 { break; }
+        received += n as u64;
+        ensure!(received <= release.size, "Release exceeded the approved size");
+        temp.write_all(&buffer[..n])?;
+        hash.update(&buffer[..n]);
+        if last.elapsed() >= Duration::from_millis(150) {
+            progress(received, release.size);
+            last = Instant::now();
+        }
+    }
+    ensure!(received == release.size, "Incomplete release download");
+    ensure!(format!("{:x}", hash.finalize()) == release.sha256, "Release SHA-256 mismatch");
+    progress(received, release.size);
+    temp.rewind()?;
+    extract(temp, &release.id, empty_dir)
+}
+
+/// Call only after checking the freshly fetched Release against the one
+/// approved by the user. The caller owns the disposable staging directory
+/// and must discard its contents on any error.
+pub(crate) fn download(
+    release: &Release,
+    empty_dir: &Path,
+    progress: impl Fn(u64, u64),
+) -> Result<()> {
+    ensure!(release.newer && (1..=archive_limit(&release.id)).contains(&release.size)
+        && !release.download_url.is_empty() && digest(&release.sha256)? == release.sha256,
+        "This release cannot be installed");
+    let response = get(&client(300)?, &release.download_url)?;
+    if let Some(length) = response.content_length() {
+        ensure!(length == release.size, "GitHub download size changed since approval");
+    }
+    stage(release, response, empty_dir, progress)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{cell::Cell, io::Cursor};
+    use zip::{ZipWriter, write::SimpleFileOptions};
+
+    fn fixture(repo: &str, filename: &str) -> Metadata {
+        let base = format!("https://github.com/{repo}/releases");
+        Metadata {
+            tag_name: "v1.10.1".into(),
+            html_url: format!("{base}/tag/v1.10.1"),
+            draft: false,
+            prerelease: false,
+            assets: vec![Asset {
+                name: filename.into(),
+                size: 100,
+                state: "uploaded".into(),
+                browser_download_url: format!("{base}/download/v1.10.1/{filename}"),
+                digest: Some(format!("sha256:{}", "a".repeat(64))),
+            }],
+        }
+    }
+
+    #[test]
+    fn channels_are_pinned_and_only_github_asset_redirects_are_accepted() {
+        assert_eq!(repository("vodka", "").unwrap(), VODKA);
+        assert_eq!(repository("larp", "").unwrap(), LARP);
+        assert!(repository("vodka", "other/repo").is_err());
+        assert!(repository("fork", "our-team/ASTRAL_win-1.0").is_ok());
+        for bad in ["", "name", "https://github.com/user/repo", "user/repo?branch=main",
+                    "user/..", "user/a%2fb", "user/x/y", "user\\repo", "user/repo#asset"] {
+            assert!(repository("fork", bad).is_err(), "{bad}");
+        }
+        assert!(cdn(&Url::parse("https://release-assets.githubusercontent.com/foo?token=test").unwrap()));
+        for bad in ["http://objects.githubusercontent.com/file",
+                    "https://objects.githubusercontent.com.attacker.invalid/download",
+                    "https://objects.githubusercontent.com:5000/file",
+                    "https://user@objects.githubusercontent.com/file",
+                    "https://127.0.0.1/file"] {
+            assert!(!cdn(&Url::parse(bad).unwrap()), "{bad}");
+        }
+    }
+
+    #[test]
+    fn only_newer_stable_versions_are_installable() {
+        let http = client(1).unwrap();
+        assert_eq!(version("1.1").unwrap().1, version("v1.1.0").unwrap().1);
+        for bad in ["main", "1.0-dev", "v1.2.1-rc.2", "v1.2.3.4", "v1.01.0", "../1.0"] {
+            assert!(version(bad).is_err(), "{bad}");
+        }
+        let repo = "owner/astral";
+        let latest = || fixture(repo, "astral-win64.zip");
+        let update = inspect("fork", repo, "1.9.9", latest(), &http).unwrap();
+        assert!(update.newer);
+        assert_eq!(update.version, "1.10.1");
+        assert_eq!(update.sha256, "a".repeat(64));
+        for local in ["1.10.1", "2.0.0"] {
+            let mut source = latest();
+            source.assets.clear();
+            let current = inspect("fork", repo, local, source, &http).unwrap();
+            assert!(!current.newer);
+            assert!(current.filename.is_empty());
+            assert!(download(&current, Path::new("."), |_, _| unreachable!()).is_err());
+        }
+        let mut short = latest();
+        short.tag_name = "v1.11".into();
+        assert!(inspect("fork", repo, "1.1", short, &http).is_err());
+        let mut preview = latest();
+        preview.prerelease = true;
+        assert!(inspect("fork", repo, "1.1", preview, &http).is_err());
+        let mut unpublished = latest();
+        unpublished.draft = true;
+        assert!(inspect("fork", repo, "1.1", unpublished, &http).is_err());
+    }
+
+    #[test]
+    fn windows_full_package_and_metadata_are_exact() {
+        let http = client(1).unwrap();
+        let supported = "larp-v1.10.1-windows-FULL.zip";
+        let check = |data| inspect("larp", LARP, "1.0", data, &http);
+        let available = || fixture(LARP, supported);
+        assert_eq!(check(available()).unwrap().filename, supported);
+        for wrong in ["larp-v1.10.1-windows-UPDATE.zip", "larp-v1.10.1-linux-linux-FULL.zip",
+                      "larp-v1.10.1-amd-windows-amd-FULL.zip", "larp-v1.10.1-arc-windows-arc-FULL.zip"] {
+            assert!(check(fixture(LARP, wrong)).is_err());
+        }
+        let mut duplicate = available();
+        duplicate.assets.extend(available().assets);
+        assert!(check(duplicate).is_err());
+        let mut large = available();
+        large.assets[0].size = MAX_ARCHIVE + 1;
+        assert!(check(large).is_err());
+        let mut missing = available();
+        missing.assets[0].digest = None;
+        assert!(check(missing).is_err());
+        let mut invalid = available();
+        invalid.assets[0].digest = Some("sha256:000".into());
+        assert!(check(invalid).is_err());
+        let mut redirected = available();
+        redirected.assets[0].browser_download_url =
+            redirected.assets[0].browser_download_url.replace(LARP, "lookalike/larp");
+        assert!(check(redirected).is_err());
+    }
+
+    #[test]
+    fn fallback_checksums_are_bound_to_one_exact_asset_name() {
+        let name = "vodka-win64.zip";
+        let line = format!("{} *{name}\r\n", "D".repeat(64));
+        assert_eq!(manifest_hash(line.as_bytes(), name).unwrap(), "d".repeat(64));
+        assert!(manifest_hash(line.repeat(2).as_bytes(), name).is_err());
+        assert!(manifest_hash(line.replace('*', "other/").as_bytes(), name).is_err());
+        assert!(manifest_hash(line.replace('D', "Z").as_bytes(), name).is_err());
+    }
+
+    fn zip_fixture(files: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, bytes) in files {
+            zip.start_file(name, SimpleFileOptions::default()).unwrap();
+            zip.write_all(bytes).unwrap();
+        }
+        zip.finish().unwrap().into_inner()
+    }
+
+    // Just enough header bytes for the architecture check. Never executed.
+    fn header() -> Vec<u8> {
+        let mut bytes = vec![0; 90];
+        bytes[..2].copy_from_slice(b"MZ");
+        bytes[60] = 64;
+        bytes[64..70].copy_from_slice(b"PE\0\0\x64\x86");
+        bytes[86..90].copy_from_slice(&[0x22, 0, 0x0b, 0x02]);
+        bytes
+    }
+
+    #[test]
+    fn astral_accepts_combined_kit_or_runtime_alone() {
+        let http = client(1).unwrap();
+        let repo = "owner/ASTRAL";
+        let mut offer = fixture(repo, "astral-win64.zip");
+        offer.assets[0].size = 300 * 1024 * 1024;
+        let release = inspect("fork", repo, "1.1.1", offer, &http).unwrap();
+        assert!(release.newer);
+        assert!(MAX_FILE >= 58_956_912 && MAX_UNPACKED >= 268_027_748);
+        let bytes = zip_fixture(&[
+            ("runtime/vodka.exe", &header()),
+            ("runtime/shader-replace/item.compute.dxil", b"shader"),
+            ("runtime/dlss/nvngx_dlss.dll", b"library"),
+            ("runtime/licenses/NOTICE.txt", b"notice"),
+            ("app/ASTRAL.exe", &header()),
+            ("LICENSE", b"license"),
+        ]);
+        let dir = tempfile::tempdir().unwrap();
+        extract(Cursor::new(bytes), "fork", dir.path()).unwrap();
+        assert_eq!(fs::read(dir.path().join("runtime/dlss/nvngx_dlss.dll")).unwrap(), b"library");
+        assert_eq!(fs::read(dir.path().join("app/ASTRAL.exe")).unwrap(), header());
+        let stripped = zip_fixture(&[("vodka.exe", &header()), ("shader-replace/file.dxil", b"shader")]);
+        let separate = tempfile::tempdir().unwrap();
+        extract(Cursor::new(stripped), "fork", separate.path()).unwrap();
+        let wrong = zip_fixture(&[("runtime/vodka.exe", &header()), ("app/ASTRAL.exe", b"invalid")]);
+        let tmp = tempfile::tempdir().unwrap();
+        assert!(extract(Cursor::new(wrong), "fork", tmp.path()).is_err());
+    }
+
+    #[test]
+    fn stage_checks_size_and_digest_before_writing_files() {
+        let bytes = zip_fixture(&[("Larp/bin/larp.exe", &header()), ("Larp/BUILD.txt", b"build")]);
+        let http = client(1).unwrap();
+        let meta = fixture(LARP, "larp-v1.10.1-windows-FULL.zip");
+        let mut release = inspect("larp", LARP, "1.1", meta, &http).unwrap();
+        release.size = bytes.len() as u64;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path();
+        let last = Cell::new(0);
+        let run = |r: &Release| stage(r, bytes.as_slice(), path, |n, _| last.set(n));
+        assert!(run(&release).is_err());
+        release.sha256 = format!("{:x}", Sha256::digest(&bytes));
+        release.size += 1;
+        assert!(run(&release).is_err());
+        release.size -= 2;
+        assert!(run(&release).is_err());
+        assert_eq!(fs::read_dir(path).unwrap().count(), 0);
+
+        release.size += 1;
+        run(&release).unwrap();
+        assert_eq!(last.get(), release.size);
+        assert_eq!(fs::read(path.join("Larp/bin/larp.exe")).unwrap(), header());
+        assert!(run(&release).is_err());
+    }
+
+    #[test]
+    fn reject_unsafe_windows_paths_links_duplicate_files_and_wrong_architecture() {
+        for name in ["../escape", "ok/../escape", r"C:\outside", r"\\host\share",
+                     "/absolute", "x/DIR./file", "bin/aux.txt", "CON", "x/COM2.txt",
+                     "x/LPT1.exe", "nested//path", "file.exe:stream", "a~1.txt"] {
+            assert!(safe_path(name).is_err(), "{name}");
+        }
+        let reject = |bytes: Vec<u8>| {
+            let dir = tempfile::tempdir().unwrap();
+            assert!(extract(Cursor::new(bytes), "vodka", dir.path()).is_err());
+        };
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        zip.add_symlink("bin", "../outside", SimpleFileOptions::default()).unwrap();
+        zip.start_file("vodka.exe", SimpleFileOptions::default()).unwrap();
+        zip.write_all(&header()).unwrap();
+        reject(zip.finish().unwrap().into_inner());
+        reject(zip_fixture(&[("vodka.exe", &header()), ("a.txt", b"a"), ("A.txt", b"b")]));
+        reject(zip_fixture(&[("larp.exe", &header())]));
+        let mut x86 = header();
+        x86[68..70].copy_from_slice(&[0x4c, 0x01]);
+        reject(zip_fixture(&[("vodka.exe", &x86)]));
+    }
+
+    #[test]
+    fn check_local_release_package_when_provided() {
+        let Some(path)=std::env::var_os("ASTRAL_RELEASE_TEST") else {return};
+        let dir=tempfile::tempdir().unwrap();
+        extract(std::fs::File::open(path).unwrap(), "fork", dir.path()).unwrap();
+        for item in ["app/ASTRAL.exe", "runtime/vodka.exe", "runtime/shader-replace"] {
+            assert!(dir.path().join(item).exists(), "{item}");
+        }
+    }
+}

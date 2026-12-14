@@ -1,0 +1,94 @@
+/* The live slider follows the drawer without polling or rebuilding the panel. */
+:root[data-build=larp] .shader-limit,
+.shader-limit--live:not(:has(+ #shader-drawer:not([hidden]))) { display:none }
+.shader-limit {
+  display:grid;
+  grid-template-columns:max-content minmax(72px,1fr) 6.2em;
+  gap:0 14px;
+  align-items:center;
+  color:var(--fg);
+  background:var(--page);
+  font:620 14px/1.3 var(--font-sans);
+  padding:10px 16px;
+  border-radius:14px;
+}
+.shader-limit--live {margin-bottom:8px}
+#shader-drawer .shader-drawer-title > span:nth-child(2) { flex:none; max-width:60%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+#shader-drawer .shader-drawer-msg { flex:1 1 auto; min-width:0 }
+.shader-limit label {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  white-space:nowrap;
+}
+.shader-limit label svg {color:var(--h-note)}
+.shader-count {
+  text-align:end;
+  color:var(--fg);
+  font-weight:720;
+  font-variant-numeric:tabular-nums;
+}
+.shader-limit input {
+  width:100%;
+  min-width:0;
+  margin:0;
+  padding:0;
+  appearance:none;
+  height:26px;
+  background:transparent;
+  border:0;
+  cursor:pointer;
+  direction:ltr;
+}
+.shader-limit input::-webkit-slider-runnable-track {
+  border-radius:4px;
+  height:6px;
+  background:linear-gradient(to right,var(--accent) var(--core-fill),var(--line) var(--core-fill));
+}
+.shader-limit input::-webkit-slider-thumb {
+  appearance:none;
+  height:16px;
+  width:16px;
+  margin-top:-5px;
+  background:var(--accent);
+  border-radius:50%;
+  border:2px solid var(--page);
+  box-shadow:0 0 0 1px var(--accent);
+}
+.shader-limit input:focus-visible {outline:2px solid var(--h-note);outline-offset:2px;border-radius:6px}
+.shader-limit input:disabled {cursor:default;opacity:.45}
+.shader-limit :is(.shader-hint,.shader-issue) {
+  grid-column:1/-1;
+  color:var(--fg-muted);
+  font:490 12px/1.4 var(--font-sans);
+  margin-top:4px;
+}
+.shader-limit--live .shader-hint {
+  position:absolute;
+  clip-path:inset(50%);
+  width:1px;
+  height:1px;
+  overflow:hidden;
+}
+.shader-limit .shader-issue {color:var(--danger)}
+#h-tools .shader-limit--preset {
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:4px 6px;
+  margin:6px 0 2px;
+  padding:11px;
+  border-radius:10px;
+  background:color-mix(in srgb,var(--accent) 9%,var(--page));
+  font-size:13px;
+}
+.shader-limit--preset .shader-count {grid-column:2;grid-row:1}
+.shader-limit--preset input {grid-column:1/-1;grid-row:2}
+.shader-limit--preset .shader-hint {margin-top:0}
+@media(max-width:880px) {
+  .shader-limit--live {gap:0 10px;font-size:12px;padding:7px 12px}
+  .shader-limit--live label svg {display:none}
+}
+@media(forced-colors:active) {
+  .shader-limit input {appearance:auto}
+  .shader-limit input::-webkit-slider-thumb {appearance:auto}
+}
+

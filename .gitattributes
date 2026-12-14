@@ -1,0 +1,2 @@
+# Keep release files byte-identical to the source manifest on every OS.
+* -text
