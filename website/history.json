@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.2.0",
+    "windows_sha256": "7f2cb04e34529274755495f19f5cf71c7c97a7747b4d844bd9d4c6cf82e517ab",
+    "source_sha256": "19c9f4cc1b19a879b5e99a7f847d3167ff18498e50627a1884abe089395538d9",
+    "notes": "VODKA 0.8.0 engine, RTX 5080 crash mitigation, optional 6 + 6 CPU scheduling, in-place build switching and compatible shader sharing.",
+    "compatibility": "1.1.4 and 1.1.5 can check for this update. Back up saves and use a clean install from 1.1.2."
+  },
+  {
     "version": "1.1.5",
     "windows_sha256": "dfdba87d7359a64aaa31cea7f2cdd9cbc6df6db9418d59f263a905d9a78103d9",
     "source_sha256": "12624bd15ab7136df1a15bd3eceb653da7a2fad019a7aa681fde82f28f59d611",

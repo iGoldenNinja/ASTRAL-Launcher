@@ -44,8 +44,8 @@ pub fn panel_scale() -> u32 {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u32)]
 pub enum PanelPosition {
-    #[default]
     TopLeft,
+    #[default]
     TopRight,
     BottomLeft,
     BottomRight,
@@ -62,7 +62,7 @@ impl PanelPosition {
     }
 }
 
-static POSITION: AtomicU32 = AtomicU32::new(0);
+static POSITION: AtomicU32 = AtomicU32::new(PanelPosition::TopRight as u32);
 static MENU_PERCENT: AtomicU32 = AtomicU32::new(100);
 static OPACITY: AtomicU32 = AtomicU32::new(80);
 

@@ -368,7 +368,7 @@ mod tests {
         use crate::overlay::*;
         let snapshot = || PLACES.map(|p| Output::new(p, (1920, 1080)));
         let initial = snapshot();
-        assert_eq!(initial[0].position, PanelPosition::TopLeft);
+        assert_eq!(initial[0].position, PanelPosition::TopRight);
         assert_eq!(initial[3].percent, 100);
         assert_eq!(initial[0].opacity, 80);
         ask_panel_scale(500);
@@ -379,6 +379,8 @@ mod tests {
         assert_ne!(snapshot()[0], initial[0]);
         assert_eq!(&snapshot()[1..], &initial[1..]);
         ask_panel_position(PanelPosition::TopLeft);
+        assert_eq!(snapshot()[0].position, PanelPosition::TopLeft);
+        ask_panel_position(initial[0].position);
         for percent in [0, 75, 115, 500, 100] {
             ask_menu_scale(percent);
             assert_eq!(snapshot()[3].percent, percent.clamp(75, 115));

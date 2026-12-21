@@ -12,6 +12,7 @@ export interface ModList {
   folders: { path: string; exists: boolean; default: boolean; fromEnv: boolean }[]
   mods: NativeMod[]
   noMods: boolean
+  trainer?: 'ready' | 'build' | 'game' | 'nativeOff' | 'policy' | 'custom' | 'adjacent' | 'package' | 'storage'
   warnings: string[]
   vise: Vise | null
 }
@@ -23,7 +24,40 @@ export type ModChange =
   | { kind: 'file'; path: string }
   | { kind: 'plugin' | 'script'; name: string }
 
-export function renderMods(list: ModList | undefined, extra: string, nativeOff: boolean, busy: boolean) {
+export function trainerHint(state: ModList['trainer']): string {
+  switch (state) {
+    case 'ready': return ''
+    case 'nativeOff': return t('Enable Native mods below after checking your mod list.')
+    case 'policy': return 'LARP_NO_MODS=1'
+    case 'custom': return t('Remove the extra mods folder selection to use the trainer.')
+    case 'adjacent': return t('Disable adjacent plugins first, including any other ViceHook.')
+    case 'storage': case 'package': return t('Trainer files could not be verified. Reinstall this release in an empty folder.')
+    default: return t('Requires ASTRAL 1.2.1 or VODKA 0.8.1 and game 1.0.2.1.')
+  }
+}
+
+export function renderTrainer(state: ModList['trainer'], enabled: boolean, busy: boolean): string {
+  const hint = trainerHint(state)
+  const action = enabled ? t('Disable') : t('Enable')
+  const blocked = busy || (!enabled && state !== 'ready')
+  return `<section class="card trainer-card" aria-labelledby="trainer-title">
+    <div class="trainer-top">
+      <div class="trainer-title"><i aria-hidden="true"></i><h2 id="trainer-title">ASTRAL Trainer</h2>
+        ${enabled ? `<small>${esc(hint ? t('Trainer suspended') : t('Enabled'))}</small>` : ''}
+      </div>
+      <div class="mod-buttons">
+        <button class="btn sm ghost" data-action="open-link" data-link="astral-trainer">${esc(t('Trainer guide'))}</button>
+        <button id="trainer-toggle" class="btn sm ${enabled ? '' : 'primary'}" data-action="trainer-toggle"
+          aria-label="${esc(action)} ASTRAL Trainer" aria-describedby="trainer-note" ${blocked ? 'disabled' : ''}>${esc(action)}</button>
+      </div>
+    </div>
+    <p class="trainer-keys">${esc(t('In game, press F4 or hold RB / R1 and tap D-pad Down.'))}</p>
+    <p class="setting-desc" id="trainer-note">${esc(t('Story only. Back up first. Changes can persist in saves.'))}</p>
+    ${hint || busy ? `<p class="trainer-help" role="status">${esc(busy ? t('Use the next launch to apply this setting.') : hint)}</p>` : ''}
+  </section>`
+}
+
+export function renderMods(list: ModList | undefined, extra: string, nativeOff: boolean, busy: boolean, trainer = false) {
   const refresh = `<button class="btn sm" id="mods-refresh" data-action="mods-refresh">${icons.refresh}${esc(t('Refresh'))}</button>`
   if (!list) return `<div class="mod-head">${refresh}</div>`
   function folder(kind: string, path: string, title: string) {
@@ -66,6 +100,7 @@ export function renderMods(list: ModList | undefined, extra: string, nativeOff: 
       ${vise.scripts.length ? `<p class="setting-desc">${esc(t('Scripts require vise-luau.asi.'))} ${vise.watch ? '' : esc(t('Live reload is off.'))}</p>` : ''}
     </section>` : ''
   return `<div class="mods-page">
+    ${list.trainer ? renderTrainer(list.trainer, trainer, busy) : ''}
     <div class="mod-head"><p class="setting-desc">${esc(t('Only add mods you trust. Copy .dll or .asi files directly into the mods folder.'))}</p>${refresh}</div>
     ${busy ? `<p class="callout" role="status">${esc(t('Stop the current operation before changing mods.'))}</p>` : ''}
     ${list.warnings.length ? `<details class="mod-warning"><summary>${esc(t('Check your mod folders.'))}</summary>

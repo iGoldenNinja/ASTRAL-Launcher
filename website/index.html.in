@@ -34,7 +34,7 @@
       <div class="wrap">
         <p class="version">@LABEL@ @VERSION@ <span aria-hidden="true"></span> Windows x64</p>
         <h1 id="release">ASTRAL Launcher</h1>
-        <p class="intro">ASTRAL now runs on VODKA 0.8.0 with the RTX 5080 crash mitigation and optional 40 FPS CPU scheduling. Switch builds with shared settings and saves.</p>
+        <p class="intro">Check performance with the new dark F9 panel in ASTRAL. Explore the optional story trainer in Mods. Switch builds with shared settings and saves.</p>
         <p class="intro"><br><strong>Clean install required from 1.1.2 or an unofficial build</strong><br>@MIGRATION@</p>
         <div class="actions">
           <a class="download" href="./ASTRAL-@VERSION@-Windows.zip" download>
@@ -89,7 +89,9 @@
       </ol>
       <div class="tip">
         <p><strong>Before updating</strong> · Keep a separate save backup. Save in-game and wait for the icon to disappear before closing. If shutdown takes too long, check your latest slot before continuing.</p>
-        <p>Standard scheduling stays on by default. Try <strong>Settings → Advanced → ASTRAL CPU scheduling → 6 + 6 at 40 FPS</strong> for lower CPU load at the cost of peak FPS. Results vary by scene and PC. Frame generation is separate.</p>
+        <p><strong>F9 in ASTRAL</strong> · See FPS and frame time in a smaller dark panel at the top right. Press F9 again for full stats, then once more to hide. Change the corner in F10 → Display. A saved corner takes priority.</p>
+        <p><strong>Optional story trainer</strong> · Off by default. Requires game 1.0.2.1 with ASTRAL 1.2.1 or VODKA 0.8.1. Back up saves first. Changes may persist. Check installed plugins before turning on Native mods. Select <strong>Mods → ASTRAL Trainer → Enable</strong> before launching. Press F4 or RB / R1 + D-pad Down in game. The trainer opens on the left by default. <a href="https://github.com/iGoldenNinja/ASTRAL-Launcher/blob/v@VERSION@/trainer/payload/Trainer.md">Read the trainer guide</a>.</p>
+        <p>ASTRAL retains the VODKA 0.8.0 base and RTX 5080 crash mitigation. Standard scheduling stays on by default. Try <strong>Settings → Advanced → ASTRAL CPU scheduling → 6 + 6 at 40 FPS</strong> for lower CPU load at the cost of peak FPS. Results vary by scene and PC. Frame generation is separate.</p>
         <p>Switch builds without reloading Home. ASTRAL 1.2 and VODKA 0.8 can reuse compatible shaders on this PC. The first transfer takes time. Older 1.1.5 shaders may need a fresh pass. Change this in <strong>Settings → Advanced → Share compatible shaders</strong>.</p>
         <p>ASTRAL leaves NVIDIA application profiles unchanged. <a href="https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/v@VERSION@">Read the changes and known issues</a>.</p>
         <p>ASTRAL estimates hardware performance on your PC. You can limit CPU use during shader preparation to keep other apps responsive.</p>

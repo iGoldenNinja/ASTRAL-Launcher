@@ -1,4 +1,4 @@
-ASTRAL Launcher 1.2.0 for Windows x64
+ASTRAL Launcher 1.2.1 for Windows x64
 
 Both ASTRAL.exe and vodka.exe are unsigned. Use the Windows ZIP and
 checksums from the same release. The GitHub and website ZIP names differ.
@@ -54,7 +54,28 @@ Checks you can repeat in a disposable environment
    launcher.log for files added, changed buckets and rejected entries.
    Repeat with sharing off. Confirm the original saves stay intact.
 
-What was tested
+10. Start with a fresh profile and repeat with an upgraded copy. Open the
+    Mods tip or dismiss it. Relaunch and confirm that it stays dismissed.
+    Both the trainer and native mods default off on fresh installations.
+    Check the displayed status with a different runtime, a custom folder,
+    a duplicate plugin, a missing trainer file and a global restriction.
+    Test Enable and Disable across separate game launches on copied saves.
+11. Cycle F9 through the simple, expanded and hidden views. Try frame
+    generation both ways. Check for a dark panel in the top right when
+    no preference is set. Change the corner in F10 and test save and reset.
+
+Trainer and overlay checks in 1.2.1
+
+The launcher verifies the engine, game and twelve trainer files before
+staging the optional plugin for a supported session. Compare the trainer
+hashes in BUILD-INFO.json with trainer/files.json in the source ZIP.
+The local trainer rebuild matched the packaged ASI and original artwork.
+The trainer test program passed 1,736 offline assertions. Those checks
+cannot confirm every in-game action, controller or save outcome. ViceHook
+and Astral.asi run in the game process with your account's permissions.
+Use only with a separate backup. See trainer/Trainer.md for limits.
+
+Earlier tests on the 1.2.0 base
 
 A disposable cache test on one PC linked 24,330 VSH5 files and 86,491
 VICBLOB1 files from VODKA 0.8.1. The ASTRAL CPU-side shader decoder

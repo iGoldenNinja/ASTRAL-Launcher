@@ -8,6 +8,7 @@ use larp_overlay::{Notice, Point, Size, settings::SIZE};
 // at 11 pixels when possible, including at reduced user zoom.
 const HUD_SCALE: f32 = 0.64;
 const MIN_TEXT_SCALE: f32 = 11.0 / 13.5;
+const MIN_PANEL_SCALE: f32 = 11.0 / 12.5;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Fit {
@@ -48,7 +49,7 @@ pub(super) fn corner((width, height): (u32, u32), size: Size, percent: u32, posi
     }
     let unit = height as f32 / 720.0;
     let inset = (11.0 * unit).round() as u32;
-    let requested = (HUD_SCALE * unit * percent as f32 / 100.0).max(MIN_TEXT_SCALE);
+    let requested = (HUD_SCALE * unit * percent as f32 / 100.0).max(MIN_PANEL_SCALE);
     let scale = requested
         .min(width.checked_sub(2 * inset)? as f32 / size.width)
         .min(height.checked_sub(2 * inset)? as f32 / size.height);
@@ -145,16 +146,19 @@ mod tests {
         });
         let graph = view.size();
         for (output, menu, hud, with_graph, banner) in [
-            ((1920, 1080), (1272, 756), (269, 114), (269, 173), (384, 86)),
-            ((2560, 1440), (1696, 1008), (358, 152), (358, 230), (512, 115)),
-            ((3840, 2160), (2544, 1512), (538, 228), (538, 346), (768, 173)),
+            ((1920, 1080), (1272, 756), (300, 107), (300, 107), (384, 86)),
+            ((2560, 1440), (1696, 1008), (399, 142), (399, 142), (512, 115)),
+            ((3840, 2160), (2544, 1512), (599, 213), (599, 213), (768, 173)),
         ] {
             let pixels = |size: Size, fit: Fit| {
                 ((size.width * fit.scale).round() as u32, (size.height * fit.scale).round() as u32)
             };
             assert_eq!(pixels(SIZE, settings(output, 100).unwrap()), menu);
             assert_eq!(pixels(compact, corner(output, compact, 100, PanelPosition::TopLeft).unwrap()), hud);
-            assert_eq!(pixels(graph, corner(output, graph, 100, PanelPosition::TopLeft).unwrap()), with_graph);
+            let placement = corner(output, graph, 100, PanelPosition::default()).unwrap();
+            assert_eq!(pixels(graph, placement), with_graph);
+            assert_eq!(placement.x + with_graph.0 + placement.y, output.0);
+            assert!(placement.scale * 12.5 >= 11.0);
             let fit = notice(output, Room::default(), &progress).unwrap();
             assert_eq!(pixels(progress.size(fit.most), fit), banner);
         }
@@ -211,15 +215,15 @@ mod tests {
 
     #[test]
     fn f9_respects_fractional_scale_and_shrinks_on_both_axes() {
-        let compact = Size::new(280.0, 119.0);
+        let compact = Size::new(312.0, 111.0);
         let output = (1920, 1080);
         for percent in [75, 100, 125, 150, 200] {
             let fit = corner(output, compact, percent, PanelPosition::TopLeft).unwrap();
             assert_eq!((fit.x, fit.y), (17, 17));
-            let expected = (0.96 * percent as f32 / 100.0).max(11.0 / 13.5);
+            let expected = (0.96 * percent as f32 / 100.0).max(11.0 / 12.5);
             assert!((fit.scale - expected).abs() < 0.001);
         }
-        assert!(corner((1280, 720), compact, 75, PanelPosition::TopLeft).unwrap().scale * 13.5 >= 11.0);
+        assert!(corner((1280, 720), compact, 75, PanelPosition::TopLeft).unwrap().scale * 12.5 >= 11.0);
         let full = Size::new(316.0, 660.0);
         for output in [(1280, 720), (320, 720), (1920, 1080), (3840, 2160)] {
             let fit = corner(output, full, 200, PanelPosition::TopLeft).unwrap();

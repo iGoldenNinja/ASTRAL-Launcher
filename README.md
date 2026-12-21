@@ -1,4 +1,4 @@
-# ASTRAL Launcher 1.2.0
+# ASTRAL Launcher 1.2.1
 
 **One Windows launcher for ASTRAL, VODKA and LARP.** Use a shared copy of your story saves, switch between builds, and limit how many CPU cores work on shaders while you use your PC.
 
@@ -8,13 +8,19 @@
 
 ## Upgrading from an earlier version
 
-**Using public 1.1.4 or 1.1.5?** Back up your saves separately and close the game. Open **Updates & saves → Build updates → Check now**. Review ASTRAL 1.2.0, choose **Download & install** and reopen the launcher. You can decline the update. For an earlier version, see [Release history and rollback](https://astral-launcher-win.pages.dev/history).
+**Using public 1.1.4, 1.1.5 or 1.2.0?** Back up your saves separately and close the game. Open **Updates & saves → Build updates → Check now**. Review ASTRAL 1.2.1, choose **Download & install** and reopen the launcher. You can decline the update. For an earlier version, see [Release history and rollback](https://astral-launcher-win.pages.dev/history).
 
 **Coming from 1.1.2?** Keep your old installation and back up your saves separately. Download the new Windows ZIP manually. Extract it into a new, empty NTFS folder, run **Install essentials** and import only saves. Follow these steps for earlier test builds too.
 
 The 1.1.2 updater may report a missing ZIP. Its package name has been retired to prevent old libraries from carrying over. Leave DLLs, settings, the build registry and the old runtime in the original folder.
 
-## What changed in 1.2.0
+## What changed in 1.2.1
+
+- **F9** cycles through the compact panel, the full performance panel and off. The new Wide layout in ASTRAL starts dark in the top right. It separates displayed FPS from real FPS during frame generation. Use **F10 → Display** to adjust the position, scale or opacity. A previously saved corner takes priority.
+- **Mods → ASTRAL Trainer** adds an optional story menu for game **1.0.2.1** with **ASTRAL 1.2.1** or **VODKA 0.8.1**. It starts off. A one-time tip opens Mods. Inspect your mods, back up saves, turn on **Native mods** if needed, then choose **Enable**. The trainer starts on the left, opposite F9. On the next game launch use **F4** or **RB / R1 + D-pad Down**. Choose **Disable** before the next launch to play without it.
+- The launcher checks the game, runtime and bundled files before loading the trainer. An extra mods folder, conflicting native plugins or an inherited restriction can suspend it. No plugins move and no running game is changed. Your normal native-mod settings still apply. Read the [trainer guide](trainer/payload/Trainer.md) before use. Changes can persist in saves.
+
+## Features retained from 1.2.0
 
 - The ASTRAL runtime now uses **VODKA 0.8.0**. It retains the [NVIDIA first-use guard](engine/crates/larp-gpu/src/nvbind.rs) for indirect draw and mesh pipelines. This targets a crash seen on an RTX 5080. Other crashes can have different causes.
 - Switch installed builds without reloading the launcher window. Home stays visible while the launcher checks paths and runtimes.
@@ -26,7 +32,7 @@ The 1.1.2 updater may report a missing ZIP. Its package name has been retired to
 
 ## Field test limits
 
-On one RTX 5080 and Ryzen 9 5900X, the 0.8.0 test build completed 108 gameplay sessions without the target crash. Every window-close trial missed the one-second suspension deadline. Some runs logged dropped indirect operations. A zero exit status cannot confirm that the last action was saved. The shipped launcher and dependency lock have since changed. See [verification and limits](VERIFICATION.txt).
+On one RTX 5080 and Ryzen 9 5900X, the 0.8.0 test build completed 108 gameplay sessions without the target crash. Every window-close trial missed the one-second suspension deadline. Some runs logged dropped indirect operations. A zero exit status cannot confirm that the last action was saved. The shipped engine, launcher and dependency lock have since changed. See [verification and limits](VERIFICATION.txt).
 
 ## Review before running
 
@@ -37,6 +43,8 @@ On one RTX 5080 and Ryzen 9 5900X, the 0.8.0 test build completed 108 gameplay s
 | Save import, backups and shared profiles | [Import](launcher/source/src-tauri/src/save_import.rs) · [Sharing](launcher/source/src-tauri/src/shared_saves.rs) |
 | Local hardware estimates | [Device detection](launcher/source/src-tauri/src/hardware.rs) · [Rating rules](launcher/source/src/readiness.ts) |
 | Starting a game and limiting shader CPU use | [Process management](launcher/source/src-tauri/src/process.rs) · [Physical core limit](launcher/source/src-tauri/src/shader_limit.rs) |
+| Optional trainer and dependencies | [Integration](launcher/source/src-tauri/src/trainer.rs) · [Trainer source](trainer/source) · [Inventory](trainer/files.json) · [Credits](trainer/payload/notices/CREDITS.md) |
+| F9 layout and graph | [Layout](engine/crates/larp-overlay/src/perf/layout.rs) · [Drawing](engine/crates/larp-overlay/src/perf/draw.rs) · [Frame time](engine/crates/larp-overlay/src/perf/graph.rs) |
 | Runtime and F10 settings menu | [Engine crates](engine/crates) · [Menu drawing](engine/crates/larp-overlay/src/settings/draw.rs) · [Shader list](SHADERS.txt) |
 | Tests and known limits | [Frontend tests](launcher/source/tests) · [Rust code and tests](launcher/source/src-tauri/src) · [Release checks](VERIFICATION.txt) |
 
@@ -44,9 +52,9 @@ The ASTRAL launcher lives in [launcher/source](launcher/source). The older launc
 
 ## Verify the download
 
-Download `SHA256SUMS.txt` from the same release page as your ZIP. The website names the Windows file `ASTRAL-1.2.0-Windows.zip`. GitHub names it `astral-portable-v2-win64.zip`. The two files have the same SHA-256.
+Download `SHA256SUMS.txt` from the same release page as your ZIP. The website names the Windows file `ASTRAL-1.2.1-Windows.zip`. GitHub names it `astral-portable-v2-win64.zip`. The two files have the same SHA-256.
 
-Run `Get-FileHash .\ASTRAL-1.2.0-Windows.zip -Algorithm SHA256` in PowerShell, using the filename you downloaded. Compare the full hash to the corresponding entry. Stop if it differs. Each ZIP lists its files in `CONTENTS.sha256`. The Windows ZIP includes `BUILD-INFO.json` with the source revision, source manifest digest and executable hashes.
+Run `Get-FileHash .\ASTRAL-1.2.1-Windows.zip -Algorithm SHA256` in PowerShell, using the filename you downloaded. Compare the full hash to the corresponding entry. Stop if it differs. Each ZIP lists its files in `CONTENTS.sha256`. The Windows ZIP includes `BUILD-INFO.json` with the source revision, source manifest digest and executable hashes.
 
 These checks detect file differences. They cannot authenticate the publisher. The engine and native mods run with your account’s permissions. Use a disposable Windows environment and synthetic saves for testing.
 

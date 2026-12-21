@@ -1,0 +1,50 @@
+{
+  "Trainer.md": {
+    "size": 2844,
+    "sha256": "24f98f6b6297d248c587db4162375e6eca2b3decca1cf12857ef7bf0d53df555"
+  },
+  "mods/Astral.asi": {
+    "size": 615424,
+    "sha256": "0f85c66d3e2fd881da269f11342e49477b6cd447103d221243ccd04efcb20044"
+  },
+  "mods/Astral/Astral.ico": {
+    "size": 36609,
+    "sha256": "e32e1ef9ff42db2b4b2605757f3e389398dd5fd915516ee1ab32a03004e047b4"
+  },
+  "mods/Astral/Day.png": {
+    "size": 826225,
+    "sha256": "7225b372a596a33b07bcecd2d1058d9adf497ba82d493d228ee201269a8e3db0"
+  },
+  "mods/Astral/Night.png": {
+    "size": 797242,
+    "sha256": "014b8ea926de2ff06ac9a5d7ac8a8d34a1bca2c55a4bc11280e9f37140ed0017"
+  },
+  "mods/ViceHook.dll": {
+    "size": 2610176,
+    "sha256": "da4a5764db08ca018e5f50c747fec3d836994f03fd14404fa42aca9a755d5ad4"
+  },
+  "mods/ViceHook.ini": {
+    "size": 80,
+    "sha256": "25be5b7bfdf2b88b7b3ba41e222f64e96a77fddaae6b590cbb889d3f7e2b081e"
+  },
+  "notices/CREDITS.md": {
+    "size": 1340,
+    "sha256": "e84c77685bf92e9e993abe539fc4cd64c340976b2a2f6b2faf9e4b2472b2ad5b"
+  },
+  "notices/Kerosene-LICENSE": {
+    "size": 1157,
+    "sha256": "7aa46a957c97c7dd5bf8da2c3a3acf56afd113a0a40a91ddfe8ef0fee9a4f90a"
+  },
+  "notices/Stash-Bag-LICENSE": {
+    "size": 1096,
+    "sha256": "01b126a82c41ab2a0debaf44098d2c78c11ec12666c2066702e24d429914816f"
+  },
+  "notices/ViceHook/LICENSE": {
+    "size": 1091,
+    "sha256": "fe15bbb2017be99571f485bf0c811f8aab5ea858ab18d776c45d077245838cfb"
+  },
+  "notices/ViceHook/NOTICE.md": {
+    "size": 15829,
+    "sha256": "9abe4bd8b4924e838dd43582a05581760c42d617ac3e5cdd3250afa29f646f8c"
+  }
+}

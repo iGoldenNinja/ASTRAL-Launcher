@@ -72,13 +72,29 @@ def source_files(revision):
             name = member.name
             key = PurePosixPath(name)
             require(member.isfile() and not key.is_absolute() and ".." not in key.parts, name)
-            require(key.suffix.lower() not in {".exe", ".dll", ".log", ".pdb", ".zip", ".pem", ".key"}, name)
+            require(key.suffix.lower() not in {".exe", ".dll", ".asi", ".log", ".pdb", ".zip", ".pem", ".key"}, name)
             require(not {".env", "node_modules", ".git", "launcher-config.json", "builds.json"}.intersection(key.parts), name)
             files[name] = t.extractfile(member).read()
     return files
 
 
-def package(reference: Path, upstream: Path, engine: Path, launcher: Path, output: Path, public_ready=False):
+def trainer_files(sources, trainer_asi, vicehook_dll):
+    """Only the twelve reviewed trainer files. Never walk a user's live Mods folder."""
+    approved = json.loads(sources["trainer/files.json"])
+    runtime = {"mods/Astral.asi": trainer_asi, "mods/ViceHook.dll": vicehook_dll}
+    required = set(runtime) | {name.removeprefix("trainer/payload/") for name in sources
+                               if name.startswith("trainer/payload/")}
+    require(len(approved) == 12 and set(approved) == required, "Unexpected trainer inventory")
+    result = {}
+    for key, spec in approved.items():
+        data = runtime[key].read_bytes() if key in runtime else sources["trainer/payload/" + key]
+        require(spec == {"size": len(data), "sha256": digest(data)}, f"Trainer mismatch: {key}")
+        result["trainer/" + key] = data
+    return result
+
+
+def package(reference: Path, upstream: Path, engine: Path, launcher: Path, output: Path, *,
+            trainer_asi: Path, vicehook_dll: Path, public_ready=False):
     require(not git("status", "--porcelain", "--untracked-files=all"), "Commit or clean local edits first")
     revision = git("rev-parse", "HEAD").decode().strip()
     sources = source_files(revision)
@@ -110,6 +126,8 @@ def package(reference: Path, upstream: Path, engine: Path, launcher: Path, outpu
     for name in ("LICENSE", "CREDITS.md", "SETUP.txt", "VERIFICATION.txt", "THIRD-PARTY-NOTICES.txt",
                  "licenses/LarpCity-1.3.1/CREDITS.md", "licenses/LarpCity-1.3.1/LICENSE"):
         windows[name] = sources[name]
+    trainer = trainer_files(sources, trainer_asi, vicehook_dll)
+    windows.update(trainer)
     windows["app/portable-start"] = b"astral-portable-v2"
     windows["runtime/vodka.exe"] = engine.read_bytes()
     windows["app/ASTRAL.exe"] = launcher.read_bytes()
@@ -123,6 +141,9 @@ def package(reference: Path, upstream: Path, engine: Path, launcher: Path, outpu
     fields = (MAJOR << 16 | MINOR, PATCH << 16)
     fixed_info = struct.pack("<6I", 0xFEEF04BD, 0x10000, *fields, *fields)
     require(windows["app/ASTRAL.exe"].count(fixed_info) == 1, "Wrong launcher file or product version")
+    trainer_src = sources["launcher/source/src-tauri/src/trainer.rs"]
+    expected = f'const ASTRAL: &str = "{digest(windows["runtime/vodka.exe"])}";'.encode()
+    require(expected in trainer_src, "Trainer engine pin does not match the runtime")
     if public_ready:
         for name in ("SETUP.txt", "VERIFICATION.txt", "README.md", "BUILD.md"):
             require(not re.search(rb"private review|private candidate|release on hold|do not publish",
@@ -136,6 +157,10 @@ def package(reference: Path, upstream: Path, engine: Path, launcher: Path, outpu
         "engine_revision": "7fc1ea06e380a0159d895c24743615d24f23bcdc",
         "shader_package_sha256": VODKA_080,
         "shaders": len(shaders),
+        "trainer_manifest_sha256": digest(sources["trainer/files.json"]),
+        "trainer_sha256": {key: digest(value) for key, value in trainer.items()},
+        "trainer_default": "off",
+        "vicehook_version": "0.28.1",
         "nvidia_profile_writes": False,
         "nvidia_indirect_guard": "first",
         "static_file_count": len(static),
@@ -164,6 +189,8 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     for key in ("reference", "upstream", "engine", "launcher", "output"):
         p.add_argument(key, type=Path)
+    p.add_argument("--trainer-asi", type=Path, required=True)
+    p.add_argument("--vicehook-dll", type=Path, required=True)
     p.add_argument("--public-ready", action="store_true",
                    help="Stage unsigned public-format bytes locally for exact-file approval. Never publishes.")
     package(**vars(p.parse_args()))

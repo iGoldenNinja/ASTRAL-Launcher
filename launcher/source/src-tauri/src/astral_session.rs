@@ -72,7 +72,7 @@ mod win {
             if error != ERROR_ALREADY_EXISTS {
                 return Some(handle);
             }
-            let title = wide("ASTRAL Launcher 1.2.0");
+            let title = wide("ASTRAL Launcher 1.2.1");
             // SAFETY: the title is nul-terminated. Windows validates the HWND on each call.
             unsafe {
                 let window = FindWindowW(null(), title.as_ptr());

@@ -2,6 +2,11 @@ ASTRAL | Third-party notices
 =============================
 
 ASTRAL is a modified version of VODKA 0.8.0 with LarpCity contributions.
+
+The optional story trainer uses ViceHook 0.28.1 and components adapted
+from Kerosene and Kerosene Stash Bag. Keep trainer/notices with the
+Windows package. The same notices are under trainer/payload/notices
+in the source tree. See CREDITS.md in that directory for attribution.
 The distribution provides the GNU GPL in LICENSE and attribution in CREDITS.md.
 See the accompanying source package for the changes and build instructions.
 

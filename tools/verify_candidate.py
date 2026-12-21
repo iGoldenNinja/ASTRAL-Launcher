@@ -81,6 +81,16 @@ def main():
             "Lock record mismatch")
     for name in source.keys() & binaries.keys():
         require(source[name] == binaries[name], f"Shared file mismatch for {name}")
+    with zipfile.ZipFile(root / src) as z:
+        files = json.loads(z.read("trainer/files.json"))
+    require(info.get("trainer_default") == "off" and len(files) == 12
+            and source["trainer/files.json"] == info.get("trainer_manifest_sha256"), "Trainer record mismatch")
+    trainer = {"trainer/" + name: values["sha256"] for name, values in files.items()}
+    require({k: v for k, v in binaries.items() if k.startswith("trainer/")} == trainer == info["trainer_sha256"],
+            "Unexpected trainer payload")
+    for key in files:
+        if key not in ("mods/Astral.asi", "mods/ViceHook.dll"):
+            require(source["trainer/payload/" + key] == trainer["trainer/" + key], "Trainer source mismatch")
     revision = info["source_commit"]
     require(re.fullmatch("[0-9a-f]{40}", revision), "Invalid source commit")
     bundle = root / f"ASTRAL-{version}.bundle"

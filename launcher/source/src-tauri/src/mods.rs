@@ -21,6 +21,7 @@ pub struct ModList {
     pub mods: Vec<ModEntry>,
     pub vise: Option<Vise>,
     pub no_mods: bool,
+    pub(crate) trainer: Option<crate::trainer::Status>,
     pub warnings: Vec<String>,
 }
 
@@ -684,6 +685,7 @@ pub fn list(config: &Config) -> ModList {
         mods,
         vise,
         warnings,
+        trainer: None,
         no_mods: env::var("LARP_NO_MODS").is_ok_and(|s| s.trim() == "1"),
     }
 }

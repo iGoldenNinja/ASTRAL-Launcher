@@ -5,6 +5,7 @@ mod launcher_swap;
 mod releases;
 mod shared_saves;
 mod shared_shaders;
+mod trainer;
 mod astral;
 mod astral_larp;
 mod astral_session;
@@ -310,6 +311,7 @@ async fn install_update(
 const COMMUNITY_LINKS: &[(&str, &str)] = &[
     ("fluxer", "https://fluxer.gg/KWtkSeP9"),
     ("kofi", "https://ko-fi.com/skuza"),
+    ("astral-trainer", "https://github.com/iGoldenNinja/ASTRAL-Launcher/blob/v1.2.1/trainer/payload/Trainer.md"),
     ("astral-history", "https://astral-launcher-win.pages.dev/history"),
     ("larpcity-releases", "https://github.com/larpcity/larp/releases"),
     ("nvidia-driver", "https://www.nvidia.com/en-us/geforce/drivers/"),
@@ -385,8 +387,15 @@ fn open_link(name: String) -> Reply<()> {
 }
 
 #[tauri::command]
-fn list_mods(config: Config) -> mods::ModList {
-    mods::list(&config)
+async fn list_mods(state: State<'_, Launcher>, config: Config) -> Reply<mods::ModList> {
+    let base = state.base.clone();
+    async_runtime::spawn_blocking(move || {
+        let mut list = mods::list(&config);
+        list.trainer = Some(trainer::status(&base, &config));
+        list
+    })
+    .await
+    .map_err(|error| error.to_string())
 }
 
 // Serialize changes with Play, shader preparation, save imports and updates.

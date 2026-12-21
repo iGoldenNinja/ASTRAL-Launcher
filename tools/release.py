@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import zipfile
 
 from verify_candidate import digest, parse, require
@@ -77,8 +78,8 @@ def history_files(version, assets, html, public):
         records.append({
             "version": version, "windows_sha256": digest(assets[WIN]),
             "source_sha256": digest(assets[f"ASTRAL-{version}-source.zip"]),
-            "notes": "VODKA 0.8.0 engine, RTX 5080 crash mitigation, optional 6 + 6 CPU scheduling, in-place build switching and compatible shader sharing.",
-            "compatibility": "1.1.4 and 1.1.5 can check for this update. Back up saves and use a clean install from 1.1.2."
+            "notes": "New dark, top-right F9 performance overlay in ASTRAL. Optional story trainer in Mods, disabled by default. Keeps the RTX 5080 guard and compatible shader sharing.",
+            "compatibility": "Update from 1.1.4, 1.1.5 or 1.2.0. Use a clean install from 1.1.2. Back up saves before using the trainer. Requires game 1.0.2.1 on ASTRAL 1.2.1 or VODKA 0.8.1 for trainer use."
         })
     records += [entry for entry in prior if version_tuple(entry["version"]) < version_tuple(version)]
     cards = []
@@ -198,7 +199,7 @@ def stage(kit, output):
 
 def owner_binding(info, assets, site, notes):
     """Return immutable inputs only. A decision must come from the project owner."""
-    require(info["version"] == "1.2.0", "Manual authorization is scoped to 1.2.0")
+    require(info["version"] == "1.2.1", "Manual authorization is scoped to 1.2.1")
     return {"version": info["version"], "source_commit": info["source_commit"],
             "windows_sha256": digest(assets[WIN]), "notes_sha256": digest(notes),
             "source_sha256": digest(assets[f'ASTRAL-{info["version"]}-source.zip']),
@@ -281,10 +282,21 @@ def deploy(directory, files, revision):
 
 def verify_web(path, data):
     url = SITE + ("" if path == "index.html" else path.removesuffix(".html"))
-    received = subprocess.check_output(["curl", "-q", "--fail", "--silent", "--show-error", "--proto", "=https",
+    # Pages edges can briefly serve the previous deployment. A retry must
+    # still match the complete expected response, including ZIP contents.
+    command = ["curl", "-q", "--fail", "--silent", "--show-error", "--proto", "=https",
                                         "--proto-redir", "=https", "--location", "--max-redirs", "3", "--max-time",
-                                        "90", "--max-filesize", str(len(data) + 1), url])
-    require(received == data, f"Website mismatch: {path}")
+                                        "90", "--max-filesize", str(len(data) + 1), url]
+    for delay in (0, 2, 4, 8, 12):
+        if delay:
+            time.sleep(delay)
+        try:
+            if subprocess.check_output(command) == data:
+                return
+        except subprocess.CalledProcessError as error:
+            if error.returncode not in (18, 22, 28, 63):
+                raise
+    raise ValueError(f"Website mismatch: {path}")
 
 
 def publish(info, assets, site, output, notes, review, *, owner=False):

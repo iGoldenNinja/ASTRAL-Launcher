@@ -11,7 +11,11 @@ The runtime follows the [0.8.0 engine source](https://github.com/skuza-oss/vodka
 The replacement shaders and associated licenses come from that release's
 Windows package. ASTRAL adds its NVIDIA indirect pipeline guard, leaves the
 driver profile unchanged and applies ASTRAL styling to the 0.8.0 F10 overlay.
-The separate launcher builds on ASTRAL 1.1.5.
+This release builds on ASTRAL 1.2.0 and adds a Wide F9 panel.
+
+## Optional ASTRAL Trainer
+
+The optional story menu uses ViceHook 0.28.1, adapted Kerosene definitions and the Kerosene Stash Bag adapter. The [component credits](trainer/payload/notices/CREDITS.md) in the source tree describe the work and its licenses. In the Windows ZIP see trainer/notices/CREDITS.md and the adjacent notices. The menu is off by default.
 
 ## LarpCity attribution
 

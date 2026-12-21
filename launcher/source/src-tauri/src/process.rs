@@ -1309,7 +1309,8 @@ impl Runner {
         let sharing = (kind != Kind::Profile)
             .then(|| crate::shared_shaders::plan(base, &config))
             .flatten();
-        let (first, baseline)=astral_command(base,&mut config,&root,kind,&changes)?;
+        let (mut first, baseline)=astral_command(base,&mut config,&root,kind,&changes)?;
+        let launcher_base = base.to_owned();
         let logs = base.join("logs");
         fs::create_dir_all(&logs)?;
         let log = OpenOptions::new()
@@ -1366,7 +1367,30 @@ impl Runner {
                 output.status.total = None;
                 output.message(format!("Starting {}", kind.label()));
             }
+            // Stage only for this launch, after any cache merge. Nothing in
+            // the installed package is in a default mod search directory.
+            let trainer = if kind == Kind::Play && !runner.active.lock().unwrap().cancelled {
+                match crate::trainer::attach(&launcher_base, &config, &mut first) {
+                    Ok(session) => {
+                        if session.is_some() {
+                            output.note("ASTRAL Trainer verified for story mode. Press F4 in game.");
+                        }
+                        session
+                    }
+                    Err(reason) => {
+                        output.note(format!("ASTRAL Trainer unavailable ({reason:?}). See Mods. Keeping the usual mod settings."));
+                        None
+                    }
+                }
+            } else {
+                None
+            };
             let result = runner.run(first, &config, &root, nvidia, &mut output);
+            if let Some(session) = trainer {
+                if let Err(error) = session.finish() {
+                    output.note(format!("ASTRAL Trainer preferences or cleanup: {error:#}"));
+                }
+            }
             if kind == Kind::Play && config.launch.auto_minimize {
                 if let Some(window) = output.app.get_webview_window("main") {
                     let _ = window.unminimize();

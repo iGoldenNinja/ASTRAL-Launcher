@@ -89,6 +89,19 @@ impl Theme {
         }
     }
 
+    pub const WIDE: Self = Self {
+        bg: Rgb::hex(0x181323),
+        panel: Rgb::hex(0x211b2f),
+        surface: Rgb::hex(0x2c233d),
+        line: Rgb::hex(0x443654),
+        line_strong: Rgb::hex(0x49395b),
+        fg: Rgb::hex(0xf9f8ff),
+        muted: Rgb::hex(0xd3cbe1),
+        accent: Rgb::hex(0xd69cfb),
+        danger: Rgb::hex(0xff9979),
+        ..Self::EMBER
+    };
+
     pub const EMBER: Self = Self {
         bg: Rgb::hex(0x0f0d1b),
         panel: Rgb::hex(0x181528),

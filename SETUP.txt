@@ -1,4 +1,4 @@
-ASTRAL Launcher 1.2.0 for Windows x64
+ASTRAL Launcher 1.2.1 for Windows x64
 One launcher for ASTRAL, VODKA and LARP
 
 Switch builds with shared graphics settings and a shared copy of your story
@@ -6,10 +6,10 @@ saves. Check your PC locally and choose how many physical cores to use when
 preparing shaders. ASTRAL is an independent fork of VODKA 0.8.0. This release
 includes the ASTRAL runtime and the F10 menu. It contains no game or save data.
 
-Updating from public ASTRAL 1.1.4 or 1.1.5
+Updating from public ASTRAL 1.1.4, 1.1.5 or 1.2.0
 
 Back up your saves separately. With the game closed, use Updates & saves
-> Build updates > Check now. Review ASTRAL 1.2.0. Choose Download & install
+> Build updates > Check now. Review ASTRAL 1.2.1. Choose Download & install
 and reopen ASTRAL to use the updated launcher. Confirm your selected build
 and save location. Prepare shaders again if prompted. The first run may
 take longer. The update installs a new ASTRAL runtime alongside older ones.
@@ -40,7 +40,7 @@ Both executable files are unsigned. Check the release source and compare
 the ZIP's SHA-256 with SHA256SUMS.txt before opening it. For example, in
 PowerShell in your downloads folder, run
 
-  Get-FileHash .\ASTRAL-1.2.0-Windows.zip -Algorithm SHA256
+  Get-FileHash .\ASTRAL-1.2.1-Windows.zip -Algorithm SHA256
 
 For GitHub downloads use astral-portable-v2-win64.zip in the command
 and compare the result with the matching line in GitHub's SHA256SUMS.txt.
@@ -73,6 +73,36 @@ First launch
    the matching graphics features. Native mods and MFG-Unlocker default off.
 4. To bring progress across, follow the save steps below before playing.
    Select Play when ready. Press F10 in ASTRAL to open its in-game settings.
+
+F9 performance overlay in ASTRAL
+
+Press F9 for the simple view, again for the full debug panel and once
+more to hide it. Wide uses a dark background even in a light launcher.
+The default corner is top right. Your saved choice takes priority.
+Use F10 > Display to choose a corner and adjust the size or opacity.
+With frame generation on, the large FPS number includes generated frames.
+Real FPS and the frame-time graph refer to the game's own frames.
+
+Optional ASTRAL Trainer
+
+The menu starts off. It requires game 1.0.2.1 with ASTRAL 1.2.1 or
+VODKA 0.8.1. Use story mode only. Back up your saves separately first.
+Trainer changes can remain in shared saves even after you turn it off.
+
+1. Close the game. Open Mods and inspect the listed plugins. The global
+   Native mods switch applies to all native plugins. Do not turn it on
+   unless you trust every plugin that might load. An extra mods folder,
+   other active plugins beside the runtime or a global restriction can
+   prevent the bundled trainer from loading.
+2. If needed, turn on Native mods. Choose Enable on the ASTRAL Trainer
+   card. Start the game and wait until your character can move.
+3. The trainer opens on the left by default. Press F4 or hold RB or R1
+   and tap D-pad Down. Use the arrow keys,
+   Enter and Backspace to navigate. F4 closes the menu. See the Trainer
+   guide in Mods for controls, supported actions and known limits.
+4. Choose Disable in Mods before your next launch. This leaves your
+   other settings intact. Restore any global setting you changed as
+   appropriate. Do not copy the bundled plugins into another mods folder.
 
 Save before closing
 

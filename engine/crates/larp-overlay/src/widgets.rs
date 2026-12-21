@@ -353,6 +353,10 @@ pub fn vram_bar(canvas: &mut Canvas, theme: &Theme, rect: Rect, vram: &Vram) {
 
 /// The colour of segment `index` of `count`, for a legend beside the bar.
 pub fn segment_colour(theme: &Theme, index: usize, count: usize) -> Rgb {
+    if theme.accent == Theme::WIDE.accent && theme.bg == Theme::WIDE.bg {
+        const POOLS: [u32; 6] = [0xa892fc, 0xd691ef, 0x6ed8c7, 0x7aa6f8, 0xe9b582, 0xaaa1bb];
+        return Rgb::hex(POOLS[index % POOLS.len()]);
+    }
     const SHADES: [f32; 6] = [1.0, 0.78, 0.60, 0.46, 0.35, 0.26];
     let i = index.min(count.saturating_sub(1)).min(SHADES.len() - 1);
     theme.bg.mix(theme.fg, SHADES[i])

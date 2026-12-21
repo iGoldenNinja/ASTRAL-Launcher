@@ -1,16 +1,20 @@
-use super::{Cpu, FrameGeneration, FrameWarp, Full, Lows, PerfView, Pipelines, Vram};
+use super::{Cpu, FrameWarp, Full, Lows, PerfView, Pipelines, Vram};
 use crate::text::{self, Face, TextStyle};
 use crate::{Pool, Rect, Size, count};
 
-pub(super) const PAD: f32 = 16.0;
-pub(super) const ROW: f32 = 19.0;
-pub(super) const CAPTION: f32 = 6.0 + ROW;
-pub(super) const LABEL: TextStyle = TextStyle::new(Face::Regular, 13.5);
-pub(super) const VALUE: TextStyle = TextStyle::new(Face::SemiBold, 13.5);
-pub(super) const TITLE: TextStyle = TextStyle::new(Face::Bold, 15.0);
-pub(super) const COLUMN_GAP: f32 = 18.0;
-pub(super) const POOL_LABEL_X: f32 = 15.0;
+pub(super) const PAD: f32 = 12.0;
+pub(super) const ROW: f32 = 17.0;
+pub(super) const CAPTION: f32 = 17.0;
+pub(super) const LABEL: TextStyle = TextStyle::new(Face::Regular, 12.5);
+pub(super) const VALUE: TextStyle = TextStyle::new(Face::SemiBold, 12.5);
+pub(super) const TITLE: TextStyle = TextStyle::new(Face::Bold, 14.0);
+pub(super) const COLUMN_GAP: f32 = 15.0;
+pub(super) const POOL_LABEL_X: f32 = 13.0;
 pub(super) const POOL_GAP: f32 = 4.0;
+pub(super) const WIDTH: f32 = 312.0;
+const RATE_WIDTH: f32 = 111.0;
+const RATE_HEIGHT: f32 = 49.0;
+const METER_HEIGHT: f32 = 21.0;
 
 // Prefer two columns, but give long names such as "Ray Reconstruction"
 // their own row. Reserve three digits so changing usage won't move rows.
@@ -34,9 +38,9 @@ pub(super) struct Layout<'a> {
 }
 
 pub(super) enum Block<'a> {
-    Header(&'a str),
+    Header(&'a PerfView),
     Rate { displayed: f32, real: Option<f32> },
-    Resolution(Option<([u32; 2], [u32; 2])>, Option<&'a FrameGeneration>),
+    Resolution(&'a PerfView),
     Graph(&'a PerfView),
     Lows(Lows),
     Limiter { heading: Vec<String>, tip: Vec<String>, urgent: bool },
@@ -49,22 +53,31 @@ pub(super) enum Block<'a> {
 impl<'a> Layout<'a> {
     pub fn new(view: &'a PerfView) -> Self {
         let full = view.full.as_deref();
-        let width = if full.is_some() { 316.0 } else { 280.0 };
+        let width = WIDTH;
         let mut layout = Self { size: Size::new(width, 0.0), blocks: Vec::with_capacity(20) };
-        layout.push(12.0, ROW, Block::Header(&view.version));
+        layout.push(8.0, ROW, Block::Header(view));
         let fg = view.frame_generation.as_ref();
-        if let Some(displayed) = fg.map(|f| f.fps).or(view.fps) {
-            layout.push(8.0, 40.0, Block::Rate { displayed, real: fg.and(view.fps) });
+        let displayed = fg.map(|f| f.fps).or(view.fps);
+        let graph = !view.frames_ms.is_empty() || view.frame_ms.is_some();
+        // Keep both sides of the headline still when frame generation engages.
+        if displayed.is_some() || graph {
+            let y = layout.size.height + 6.0;
+            if let Some(displayed) = displayed {
+                let r = Rect::new(PAD, y, RATE_WIDTH, RATE_HEIGHT);
+                layout.blocks.push((r, Block::Rate { displayed, real: fg.and(view.fps) }));
+            }
+            if graph {
+                let x = PAD + if displayed.is_some() { RATE_WIDTH + 10.0 } else { 0.0 };
+                layout.blocks.push((Rect::new(x, y, width - x - PAD, RATE_HEIGHT), Block::Graph(view)));
+            }
+            layout.size.height = y + RATE_HEIGHT;
         }
-        if view.render.is_some() || fg.is_some() {
-            layout.push(9.0, ROW, Block::Resolution(view.render, fg));
+        if view.render.is_some() || (full.is_none() && view.lows.is_some()) {
+            layout.push(4.0, ROW, Block::Resolution(view));
         }
         if full.is_some() {
-            if !view.frames_ms.is_empty() {
-                layout.push(10.0, CAPTION + 80.0, Block::Graph(view));
-            }
             if let Some(lows) = view.lows {
-                layout.push(9.0, ROW * 2.0, Block::Lows(lows));
+                layout.push(6.0, 23.0, Block::Lows(lows));
             }
         }
         if let Some(limit) = &view.limiter {
@@ -84,19 +97,14 @@ impl<'a> Layout<'a> {
                 layout.warp(warp);
             }
             layout.pipelines(full.pipelines);
-            layout.size.height += 14.0;
-        } else if view.frames_ms.is_empty() {
-            layout.size.height += 12.0;
-        } else {
-            let gap = if view.limiter.is_some() { 0.0 } else { 10.0 };
-            layout.push(gap, CAPTION + 38.0, Block::Graph(view));
         }
+        layout.size.height += 10.0;
         layout
     }
 
     fn push(&mut self, gap: f32, height: f32, block: Block<'a>) {
         let inset = match block {
-            Block::Graph(_) | Block::Limiter { .. } => 0.0,
+            Block::Limiter { .. } => 0.0,
             _ => PAD,
         };
         let rect = Rect::new(inset, self.size.height + gap, self.size.width - 2.0 * inset, height);
@@ -109,8 +117,17 @@ impl<'a> Layout<'a> {
     }
 
     fn meter(&mut self, label: &'static str, value: String, fraction: Option<f32>, warn: bool) {
-        let gap = if matches!(self.blocks.last(), Some((_, Block::Meter { .. }))) { 3.0 } else { 11.0 };
-        self.push(gap, ROW, Block::Meter { label, value, fraction, warn });
+        let width = (self.size.width - PAD * 2.0 - COLUMN_GAP) / 2.0;
+        let previous = self.blocks.last();
+        let y = match previous {
+            Some((r, Block::Meter { .. })) if r.x == PAD => r.y,
+            Some((_, Block::Meter { .. })) => self.size.height + 4.0,
+            _ => self.size.height + 8.0,
+        };
+        let x = if y < self.size.height { PAD + width + COLUMN_GAP } else { PAD };
+        let r = Rect::new(x, y, width, METER_HEIGHT);
+        self.blocks.push((r, Block::Meter { label, value, fraction, warn }));
+        self.size.height = r.bottom();
     }
 
     fn resources(&mut self, full: &'a Full) {
@@ -123,7 +140,7 @@ impl<'a> Layout<'a> {
                 self.meter("Whole PC", percent(pc), Some(pc / 100.0), pc >= 90.0);
             }
             if let Some(thread) = busiest_thread {
-                self.meter("Busiest thread", percent(thread), Some(thread / 100.0), thread >= 90.0);
+                self.meter("Peak thread", percent(thread), Some(thread / 100.0), thread >= 90.0);
             }
         }
         let ram = (full.ram_total > 0).then(|| full.ram as f32 / full.ram_total as f32);
@@ -133,8 +150,8 @@ impl<'a> Layout<'a> {
         }
         if let Some(vram) = &full.vram {
             let rows = pool_rows(&vram.pools, self.size.width - 2.0 * PAD).count() as f32;
-            let legend = if rows > 0.0 { 8.0 + rows * (ROW + 1.0) - 1.0 } else { 0.0 };
-            self.push(12.0, ROW + 6.0 + 8.0 + legend, Block::Memory(vram));
+            let legend = if rows > 0.0 { 5.0 + rows * ROW } else { 0.0 };
+            self.push(5.0, ROW + 3.0 + 5.0 + legend, Block::Memory(vram));
             if vram.budget > 0 && vram.target.is_some_and(|target| target > 0 && target != vram.budget) {
                 self.line(4.0, "Windows budget", format!("{:.1} GB", gb(vram.budget)), vram.used > vram.budget);
             }
@@ -171,8 +188,8 @@ impl<'a> Layout<'a> {
     }
 
     fn pipelines(&mut self, p: Pipelines) {
-        self.push(9.0, 1.0, Block::Divider);
-        self.line(9.0, "Pipelines", format!("{} ready", count(p.ready)), false);
+        self.push(6.0, 1.0, Block::Divider);
+        self.line(5.0, "Pipelines", format!("{} ready", count(p.ready)), false);
         if p.making > 0 || p.queued > 0 {
             self.line(1.0, "In progress", format!("{} building, {} queued", count(p.making), count(p.queued)), false);
         }
@@ -220,7 +237,7 @@ mod tests {
     fn memory_legend_keeps_long_names_and_bar_order() {
         let pools = ["Streamed", "Textures", "Ray Reconstruction", "Frame generation", "Ray tracing", "Other"]
             .map(|name| Pool { name: name.into(), bytes: 1 << 30 });
-        let width = 316.0 - 2.0 * PAD;
+        let width = WIDTH - 2.0 * PAD;
         let rows: Vec<_> = pool_rows(&pools, width).collect();
         assert_eq!(rows, [&pools[..2], &pools[2..3], &pools[3..4], &pools[4..]]);
         for row in rows {

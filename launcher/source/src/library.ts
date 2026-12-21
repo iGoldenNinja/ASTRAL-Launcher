@@ -142,7 +142,7 @@ function paint():void{
   updateNotice()
   if(!dialog.open)return
   const expanded=dialog.querySelector<HTMLDetailsElement>('#lib-backups details')?.open
-  dialog.innerHTML=`<header><div><b>Updates & saves</b><small>ASTRAL Launcher 1.2.0</small></div>
+  dialog.innerHTML=`<header><div><b>Updates & saves</b><small>ASTRAL Launcher 1.2.1</small></div>
     <button aria-label="Close" type="button" class="lib-x" data-dismiss ${working?'disabled':''}>${close}</button></header>
     <main>${prompt?`<section class="lib-review">${review(prompt)}<progress hidden></progress></section>`:`
       <div class="lib-tabs">

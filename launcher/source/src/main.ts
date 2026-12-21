@@ -1,6 +1,7 @@
 import { runtimePlan, vendor } from './runtimePlan'
 import { updateFrameMetrics } from './frameMetrics'
-import { renderMods, type ModChange, type ModList } from './mods'
+import { installTrainerIntro } from './trainerIntro'
+import { renderMods, renderTrainer, type ModChange, type ModList } from './mods'
 import { ShaderStats } from './shaderStats'
 import './mods.css'
 import { invoke } from '@tauri-apps/api/core'
@@ -109,7 +110,7 @@ let switching=false
 const buildDetails = {
   larp: ['LARP','1.3.1','Legacy controls', '<path d="M12 3 2 9l10 6 10-6-10-6ZM2 14l10 6 10-6"/>'],
   vodka: ['VODKA','0.7.0','Original build','<path d="M12 2.5 21 8v9l-9 5-9-5V8l9-5.5ZM3 8l9 5 9-5M12 13v9"/>'],
-  fork: ['ASTRAL','1.2.0','VODKA 0.8.0 fork','<path d="M6 8v8m12-8c0 6-12 2-12 8"/><circle cx="6" cy="5.5" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="18.5" r="2.5"/>']
+  fork: ['ASTRAL','1.2.1','VODKA 0.8.0 fork','<path d="M6 8v8m12-8c0 6-12 2-12 8"/><circle cx="6" cy="5.5" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="18.5" r="2.5"/>']
 } as const
 function edition():Edition {return builds.find(b=>b.active)?.id ?? 'fork'}
 function releaseLabel(id:Edition):string {
@@ -218,6 +219,7 @@ async function checkExternal() {
     if (!switching && current!==externalGame && !process?.active) {
       externalGame=current
       updateChrome()
+      if (tab === 'Mods') renderPane()
     }
   } catch { /* The native launch path also checks running games. */ }
 }
@@ -434,7 +436,7 @@ let modsBusy = false
 let modsRequest = 0
 
 function modsLocked(): boolean {
-  return modsBusy || isBusyProcess() || stopping || runtimeBusy || updateInstalling
+  return modsBusy || isBusyProcess() || stopping || runtimeBusy || updateInstalling || !!externalGame
 }
 
 async function refreshMods(): Promise<void> {
@@ -3368,7 +3370,8 @@ function renderPane(): void {
   }
   pane.setAttribute('aria-labelledby', 'tab-' + tab)
   if(edition()==='larp' && ['Setup','Runtimes','Mods'].includes(tab)){
-    pane.innerHTML=legacyDetails(tab)+(tab==='Setup'?renderSaves():'')
+    pane.innerHTML=(tab==='Mods'?renderTrainer('build',config.launch.astralTrainer,modsLocked()):'')+
+      legacyDetails(tab)+(tab==='Setup'?renderSaves():'')
     updateChrome()
     return
   }
@@ -3386,7 +3389,7 @@ function renderPane(): void {
       drawSettingsTabContent()
       break
     case 'Mods':
-      replaceContent(pane, renderMods(mods, config.paths.modsDir, config.launch.disableNativeMods, modsLocked()))
+      replaceContent(pane, renderMods(mods, config.paths.modsDir, config.launch.disableNativeMods, modsLocked(), config.launch.astralTrainer))
       break
     case 'Runtimes':
       replaceContent(pane, renderRuntimes())
@@ -4307,6 +4310,19 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
       selectTab('Play',true)
       openPanel(el('h-build-button'))
       break
+    case 'trainer-toggle': {
+      const enabled = config.launch.astralTrainer
+      if (modsLocked() || (!enabled && (mods?.trainer !== 'ready' || config.launch.disableNativeMods || edition()==='larp'))) break
+      await changeMods(async () => {
+        // Save a snapshot first. A failed write must leave the visible choice unchanged.
+        const previous = config.launch.astralTrainer
+        config.launch.astralTrainer = !previous
+        try { await saveConfig('ASTRAL Trainer') }
+        catch (error) { config.launch.astralTrainer = previous; throw error }
+      })
+      if (edition()==='larp') renderPane()
+      break
+    }
     case 'mods-refresh':
       await refreshMods()
       break
@@ -5261,7 +5277,7 @@ function mountShell(): void {
   app.innerHTML = `
     <div class="app-frame" id="app-frame">
       <header class="h-header" data-tauri-drag-region>
-        <div class="h-brand" data-tauri-drag-region aria-label="ASTRAL Launcher 1.2.0">
+        <div class="h-brand" data-tauri-drag-region aria-label="ASTRAL Launcher 1.2.1">
           <i aria-hidden="true" data-tauri-drag-region></i>
           <span data-tauri-drag-region>ASTRAL</span>
         </div>
@@ -5291,7 +5307,7 @@ function mountShell(): void {
             ${shaderLimitControl('preset')}
             <button type="button" data-process="shaders" disabled>${icons.shaders}<span>${tx('Prepare Shaders')}</span></button>
             <div id="play-facts"></div>
-            <p><b>ASTRAL Launcher 1.2.0</b><br>${tx('ASTRAL is an independent fork of VODKA 0.8.0.')}</p>
+            <p><b>ASTRAL Launcher 1.2.1</b><br>${tx('ASTRAL is an independent fork of VODKA 0.8.0.')}</p>
           </section>
         </div>
         <div class="win-controls" role="group" aria-label="${tx('Window controls')}">
@@ -5450,6 +5466,11 @@ async function main(): Promise<void> {
   }
   drawUpdateUi()
   checkAtStartup()
+  installTrainerIntro(
+    () => tab === 'Play' && ready && !isBusyProcess() && !externalGame && !switching &&
+      !updateInstalling && !setupBusy && !runtimeBusy && !notice?.error,
+    () => selectTab('Mods', true),
+  )
 
   // Keep the Play checklist visible while recommendations load in the background.
   void refreshSetup()

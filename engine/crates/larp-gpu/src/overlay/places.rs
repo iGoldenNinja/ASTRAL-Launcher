@@ -185,7 +185,8 @@ impl Job {
         let theme = &theme.for_opacity(self.output.opacity);
         let picture = match &*self.scene {
             Scene::Settings(view) => view.draw_with_opacity(theme, fit.scale, self.output.opacity),
-            Scene::Perf(view) => view.draw_with_opacity(theme, fit.scale, self.output.opacity),
+            // F9 stays dark even when the launcher and F10 follow a light theme.
+            Scene::Perf(view) => view.draw_wide(fit.scale, self.output.opacity),
             Scene::Notice(view) => view.draw_with_opacity(theme, fit.scale, fit.most, self.output.opacity),
         };
         copy::prepare(host, &self.pool, self.output, &picture, fit).map(Some).ok_or(())

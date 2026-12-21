@@ -57,6 +57,7 @@ export interface LaunchOptions {
   autoMinimize: boolean
   gameLanguage: string
   ultrawide: boolean
+  astralTrainer: boolean
   disableNativeMods: boolean
   allowTearing: boolean
   vsync: boolean

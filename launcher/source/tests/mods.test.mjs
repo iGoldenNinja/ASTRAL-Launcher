@@ -9,7 +9,7 @@ registerHooks({
     return next(/^(\.\/locales\/|\.\/(controls|ui|i18n)$)/.test(specifier) ? specifier + '.ts' : specifier, context)
   },
 })
-const { renderMods } = await import('../src/mods.ts')
+const { renderMods, renderTrainer, trainerHint } = await import('../src/mods.ts')
 
 function fixture() {
   return {
@@ -55,6 +55,38 @@ test('busy state prevents changes but leaves browsing and refresh available', ()
   assert.match(html, /data-action="mods-browse" disabled/)
   assert.match(html, /data-action="mods-refresh">/)
   assert.match(renderMods({ ...list, vise: null, mods: [] }, '', false, false), /No native mods found/)
+})
+
+test('trainer is opt-in and conflicts never prevent an explicit disable', () => {
+  const toggle = html => html.match(/<button id="trainer-toggle"[^>]*>/)[0]
+  const fresh = renderTrainer('ready', false, false)
+  assert.match(toggle(fresh), /aria-label="Enable ASTRAL Trainer"/)
+  assert.doesNotMatch(toggle(fresh), /disabled/)
+  assert.match(fresh, /F4 .*RB .*R1/)
+  assert.match(fresh, /Back up first/)
+  for (const reason of [undefined, 'build', 'game', 'nativeOff', 'policy', 'custom', 'adjacent', 'package', 'storage']) {
+    assert.ok(trainerHint(reason))
+    assert.match(toggle(renderTrainer(reason, false, false)), /disabled/)
+    const suspended = renderTrainer(reason, true, false)
+    assert.match(suspended, /Trainer suspended/)
+    assert.doesNotMatch(toggle(suspended), /disabled/)
+    assert.match(toggle(suspended), /aria-label="Disable ASTRAL Trainer"/)
+    assert.match(toggle(renderTrainer(reason, true, true)), /disabled/)
+  }
+  assert.match(toggle(renderTrainer('ready', false, true)), /disabled/)
+})
+
+test('trainer controls and callout have localized labels in every language', async () => {
+  globalThis.document = { documentElement: {} }
+  for (const [language] of LAUNCHER_LANGUAGES.slice(1)) {
+    await setLanguage(language)
+    const html = renderTrainer('ready', false, false)
+    assert.ok(html.includes(t('Trainer guide')))
+    assert.ok(html.includes(t('Enable')))
+    if (language !== 'en') assert.notEqual(t('Check out Mods → for our new trainer menu'), 'Check out Mods → for our new trainer menu')
+    assert.match(t('Check out Mods → for our new trainer menu'), /[→←]/)
+  }
+  await setLanguage('en')
 })
 
 const packages = ['agility', 'sdl', 'dlss', 'dlss-int8', 'dlss-rr', 'streamline', 'mfg', 'fsr', 'xess']

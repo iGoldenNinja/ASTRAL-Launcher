@@ -1,3 +1,33 @@
+#trainer-intro {
+  position:fixed; z-index:120; display:flex; align-items:center; gap:4px;
+  width:max-content; max-width:min(410px, calc(100vw - 24px));
+  padding:6px 8px 6px 12px; border-radius:14px;
+  background:var(--bg-elevated); color:var(--fg); border:1px solid var(--h-note);
+  box-shadow:var(--h-halo); font-size:15px; font-weight:650;
+}
+#trainer-intro::before {
+  content:""; position:absolute; width:13px; height:13px; top:-8px;
+  left:var(--trainer-arrow); transform:translateX(-50%) rotate(45deg);
+  background:var(--bg-elevated); border:solid var(--h-note); border-width:1px 0 0 1px;
+}
+#trainer-intro button { background:none; color:inherit; border:none; border-radius:8px; font:inherit; padding:7px; cursor:pointer; text-align:start }
+#trainer-intro button:hover {background:var(--surface-hover)}
+#trainer-intro button:last-child {font-size:22px; line-height:1; color:var(--fg-muted)}
+.trainer-card.card {
+  background:linear-gradient(115deg,color-mix(in srgb,var(--lilac) 14%,var(--surface)),var(--surface) 75%);
+  border:1px solid color-mix(in srgb,var(--h-note) 40%,var(--line));
+  display:grid; gap:6px; padding:18px 22px;
+}
+.trainer-title,.trainer-top {display:flex; flex-wrap:wrap; align-items:center; gap:12px}
+.trainer-top {justify-content:space-between}
+.trainer-title h2 {color:var(--fg); font-size:20px; font-weight:750; margin:0}
+.trainer-title small {color:var(--fg-muted);font-weight:600}
+.trainer-title i {display:block;width:24px;height:26px;background:linear-gradient(var(--lilac),var(--h-note));clip-path:polygon(50% 0,64% 36%,100% 50%,64% 64%,50% 100%,36% 64%,0 50%,36% 36%)}
+.trainer-card p {margin:0; line-height:1.45}
+.trainer-keys {font-weight:550;color:var(--fg)}
+.trainer-help {color:var(--fg);font-size:14px;padding:8px 12px;margin-top:4px!important;border-inline-start:3px solid var(--h-note);background:color-mix(in srgb,var(--lilac) 12%,transparent)}
+#trainer-toggle {min-width:100px}
+#trainer-toggle:disabled {opacity:.64}
 .mods-page {
   display: grid;
   gap: 22px;
