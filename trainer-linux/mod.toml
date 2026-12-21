@@ -1,0 +1,7 @@
+name = "ASTRAL Trainer"
+version = "1.2.1"
+author = "ASTRAL"
+description = "Story mode only. F4 or RB / R1 and D-pad Down. Back up your saves before use."
+library = "libastral.so"
+abi = "1.4"
+enabled = false

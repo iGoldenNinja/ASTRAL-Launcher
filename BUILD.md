@@ -1,0 +1,84 @@
+# ASTRAL Linux 1.2.1 · Source and build inputs
+
+For an exact rebuild, download the [complete source kit](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v1.2.1/ASTRAL-Linux-1.2.1-source-kit.tar.gz) and [checksums](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v1.2.1/SHA256SUMS). Check the source archive with sha256sum, extract it and enter ASTRAL-Linux-1.2.1. The browsable Linux Git tree keeps large upstream archives and native binaries in the kit. GitHub’s automatic source archives omit those inputs.
+
+The complete source kit contains the launcher source, tests, a complete frozen set of runtime inputs, two engine source snapshots, the PengVIn signed reference evidence and both trainer implementations. The launcher lives in `launch.py` and `astral/`. The original user interface is in `astral/window.py` and `astral/style.py`.
+
+Review the sources and the supplied hashes before running any code. Use a private unprivileged account on Linux. The baseline used here was Ubuntu 24.04.5 on x86-64-v3, Python 3.12.3, GTK 3.24, GNU g++ 13.3.0, binutils 2.42, Rust 1.100.1, OpenSSL 3 and dpkg 1.22.6. See [First steps](FIRST-STEPS.md) for desktop requirements.
+
+## Verify and package the exact inputs
+
+From the directory containing this document, run these commands. The output directory must be new. Set aside approximately 2 GiB for packaging and validation. Keep the source and output outside game folders.
+
+```sh
+sha256sum -c CONTENTS.sha256
+./ASTRAL.sh --self-test
+python3 -B tools/verify_pengvin.py upstream
+out=$(mktemp -d)
+python3 -B tools/package.py --deb "$out/release"
+(cd "$out/release" && sha256sum -c SHA256SUMS)
+```
+
+The portable tar and Debian package contain only the 53 reviewed application files plus Debian metadata, a desktop entry and license. The Debian package contains no maintainer scripts. The fixed package timestamp is 1797811200. Building diagnostic `files.json` and `unsigned-request.json` files cannot sign or publish a release.
+
+| Linux package | Expected SHA-256 |
+| --- | --- |
+| ASTRAL-Linux-1.2.1-x86_64.tar.gz | `2736a8559207049665ad24e99fd92c8064b24fb50dc762d2d08e014d8d8b7c2e` |
+| astral-launcher-linux_1.2.1-1_amd64.deb | `69dddd40234abbb4f8d496f99e9cedf21f2a9a3124e3fe79896901282637fce4` |
+
+## Component origins
+
+- [VODKA 0.8.1](https://github.com/skuza-oss/vodka/releases/tag/v0.8.1) for Linux uses the original `vodka-linux-x86_64.tar.gz`. Digest `d0257c337cb826c4de482ebf53587add5b371c05710fbf974bf7ad2a38286e48`. The executable digest is `f48d913f99a127c7f398f8f8f375a77fc6ed1d9192754c05b188052cdefda0a5`. See `upstream/vodka-src.tar.gz` for the matching source tag at `da4549a766325faecbd58d7c0b830b1614d2b44b`. Upstream Linux instructions and notices are within these archives. The stock launcher is skipped when deploying the runtime. This kit uses the upstream executable as received. Its binary was not rebuilt here.
+- [PengVIn on Radicle](https://radicle.network/nodes/oak.radicle.garden/rad%3Az2K8fticzSEZb5PF9YDFk2GHY3V3b) 0.3.0 main at `bd66bedcb0c35edd55cee7e90a3a0a9e207dce47`. `upstream/pengvin-src.tar` is a Git archive from the signed main reference. See the two public Git bundles in `upstream/`. The verifier checks the owner-specified repository identifier, original identity signature, single maintainer delegate, 129 signed reference records with parent links, the signed head and all 2,238 files. This authenticates the selected upstream snapshot. ASTRAL's builds remain independent and unsigned. See [Radicle’s protocol guide](https://radicle.dev/guides/protocol).
+- The [Windows ASTRAL 1.2.1 release](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/v1.2.1) provides the artwork and story trainer. The Windows trainer source and SDK were copied from its source ZIP, SHA-256 `3f1416a4fdcb8dca489bbf1f75f13489b8205e17b974d03bc6f78f23ac6361cd`. `trainer-windows/Build.ps1` contains the x64 Visual Studio build recipe. ViceHook 0.28.1 is an external runtime. Its attribution and licensing are in `payload/trainer/notices`. The Linux trainer adapter under `trainer-linux` uses the public C header for native ABI 1.4.
+
+## Native trainer
+
+```sh
+work=$(mktemp -d)
+bash trainer-linux/build.sh "$work/native"
+bash trainer-linux/check.sh "$work/native"
+cmp "$work/native/libastral.so" payload/pengvin/Astral/libastral.so
+```
+
+The locally reproduced trainer digest is `9acbb00bc904654b5638f515f6448734c9b9d4cdb31a19e3c122af66858c7103`. The tests simulate a player and input. A host-provided output surface is required to display the menu. The native edition leaves unsupported Windows-only commands unavailable.
+
+## Rebuilding the native engine
+
+Use a new dedicated environment with rustup, Git, build-essential, pkg-config, glslang-tools and CMake. The source contains a pinned toolchain. For a network-free build, first populate the Cargo cache for the unmodified lockfile. The reference workspace was `/home/qa/pengvin` with `HOME=/home/qa`. The upstream source explicitly embeds the Cargo manifest directory in its game-data path policy. Moving the source directory can change the binary. A second clean target at the same source path matched the supplied executable.
+
+```sh
+root=$PWD
+mkdir "$HOME/pengvin"
+tar -xf upstream/pengvin-src.tar -C "$HOME/pengvin"
+cd "$HOME/pengvin"
+printf '%s' 'bd66bedcb0c35edd55cee7e90a3a0a9e207dce47' > .snapshot
+export CC=gcc CXX=g++
+export CARGO_TARGET_DIR="$HOME/build"
+export CARGO_PROFILE_RELEASE_STRIP=debuginfo
+export RUSTFLAGS="-C target-cpu=x86-64-v3 --remap-path-prefix=$HOME=/builder -C linker=gcc"
+cargo fetch --locked --target x86_64-unknown-linux-gnu
+cargo build --locked --offline --release --no-default-features -p pengvin -j 6
+sha256sum "$CARGO_TARGET_DIR/release/pengvin"
+cmp "$CARGO_TARGET_DIR/release/pengvin" "$root/payload/pengvin/pengvin"
+cd "$root"
+```
+
+Expected native CLI hash `887d0788a1f2d6d44050e82e0c01f55b91173620213ed443110639736cc65d5e`. The user-specific RADV build stays on the destination PC. Each PC needs its own driver setup.
+
+## QA without game data
+
+Install Xvfb and xauth for UI checks. Run these in a temporary profile using only trusted fixtures. A release output from the first section is required for the update check.
+
+```sh
+python3 -B -m unittest discover -s tests -v
+python3 -B tests/save_layouts.py upstream/vodka-src.tar.gz upstream/pengvin-src.tar
+xvfb-run -a -s '-screen 0 1550x990x24' python3 -B tests/screens.py "$out/screens"
+xvfb-run -a -s '-screen 0 1550x990x24' python3 -B tests/switches.py
+xvfb-run -a -s '-screen 0 1550x990x24' python3 -B tests/full_update.py "$out/release"
+python3 -B tools/check_host.py upstream
+```
+
+The host check needs the Rust dependencies in your local Cargo cache. It adds only two test modules to a temporary loader copy. The simulation uses static answers for game queries. The update check uses an ephemeral key, simulated older client and local metadata transport. No authentic feed or private release key is provided. The actual app checks the original public key. Never substitute test inputs for a real release decision.
+
+These tests establish packaging, rendering command and data-layout behavior. Validate real game launches, rendering, controls, exact-slot saving and reloading, normal suspend and restart on physical hardware before making compatibility or performance claims.

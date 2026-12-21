@@ -1,0 +1,85 @@
+<section class="hero" aria-labelledby="release">
+      <div class="wrap">
+        <p class="version">Linux 1.2.1 <span aria-hidden="true"></span> Experimental</p>
+        <h1 id="release">ASTRAL for Linux</h1>
+        <p class="intro">Switch between VODKA and PengVIn with shared saves and display settings. Manage mods and try the optional story trainer.</p>
+        <div class="actions">
+          <a class="download" href="./astral-launcher-linux_1.2.1-1_amd64.deb" download>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg>
+            Ubuntu .deb
+          </a>
+          <a class="browse" href="./ASTRAL-Linux-1.2.1-x86_64.tar.gz" download>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h16v4H4zM5 8v12h14V8M10 12h4"/></svg>
+            Portable .tar.gz
+          </a>
+        </div>
+        <p class="meta"><a href="./linux-setup.txt">Setup guide</a> <span aria-hidden="true">·</span> <a href="#verify">Verify downloads</a> <span aria-hidden="true">·</span> <a href="https://github.com/iGoldenNinja/ASTRAL-Launcher/tree/linux-v1.2.1">Browse on GitHub</a></p>
+        <p class="field-note">Gameplay on physical GPUs is unverified. Start with a copy of your saves. Both packages are unsigned.</p>
+      </div>
+    </section>
+    <section class="requirements" aria-labelledby="needs">
+      <div class="wrap">
+        <h2 id="needs">System requirements</h2>
+        <ul>
+          <li><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-4 0h8"/></svg>
+            <div>Ubuntu 24.04<small>Or glibc 2.39+ on Linux</small></div></li>
+          <li><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3"/></svg>
+            <div>x86-64-v3<small>CPU with AVX2</small></div></li>
+          <li><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 10 6-10 6L2 8zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg>
+            <div>Vulkan graphics<small>AMD or NVIDIA</small></div></li>
+          <li><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="2"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>
+            <div>GTK 3 desktop<small>Python 3.11+</small></div></li>
+        </ul>
+      </div>
+    </section>
+    <section class="wrap setup linux-setup" aria-labelledby="choices">
+      <div class="bar">
+        <h2 id="choices">Choose an engine</h2>
+        <a href="https://github.com/iGoldenNinja/ASTRAL-Launcher/blob/linux-v1.2.1/FIRST-STEPS.md">Read the installation guide ↗</a>
+      </div>
+      <div class="engines">
+        <article>
+          <p class="engine-type">AMD or NVIDIA</p>
+          <h3>VODKA 0.8.1 Experimental</h3>
+          <p>Use Proton with umu or a configured Wine prefix. ASTRAL can set up GE-Proton and the shader compiler with your permission. Try <strong>Test runtime</strong> before loading the game.</p>
+        </article>
+        <article>
+          <p class="engine-type">AMD RDNA 2, 3 or 4</p>
+          <h3>PengVIn 0.3.0</h3>
+          <p>Run natively with a local build of the patched RADV driver. PengVIn focuses on RDNA 4. It stays disabled unless ASTRAL recognizes a supported AMD GPU.</p>
+        </article>
+      </div>
+      <h2>Before you play</h2>
+      <ol>
+        <li><h3>Link your files</h3><p>Use your own game files. Choose the folder with <code>game_scarlett_master.exe</code> beside the RPF archives and original libraries. Choose <strong>Check setup</strong> to see what’s missing.</p></li>
+        <li><h3>Protect your progress</h3><p>Close both engines. Import a copy of your saves and choose <strong>Back up now</strong>. Test a new slot in each engine. Saves are shared, while shader caches stay separate.</p></li>
+        <li><h3>Try the trainer</h3><p>On story build 1.0.2.1, enable the trainer in <strong>Mods</strong> before launching. Press F4 or RB/R1 + D-pad Down. PengVIn omits inventory transactions, vehicle spawning, paint and equipment actions.</p></li>
+      </ol>
+      <div class="tip">
+        <p><strong>What we tested</strong> · On Ubuntu, we checked installation, engine selection, local backups, a VODKA configuration launch and update recovery. Gameplay, frame rates and loading the same save on physical GPUs still need confirmation.</p>
+        <p><strong>Linux updates</strong> · Opt in to checks at startup or choose <strong>Check now</strong>. You decide when to download. The signed Linux feed is separate from Windows. New upstream releases appear as notices until an ASTRAL package is ready.</p>
+      </div>
+    </section>
+    <section id="verify" class="verify" aria-labelledby="verification">
+      <div class="wrap">
+        <h2 id="verification">Verify your download</h2>
+        <p>Compare the SHA-256 of your file before installing. ASTRAL signs the checksum list and Linux update notice. The installer and portable archive are unsigned.</p>
+        <div class="file-links">
+          <a href="./linux-SHA256SUMS.txt">SHA-256 checksums</a>
+          <a href="./linux-SHA256SUMS.sig" download>Signature</a>
+          <a href="./linux-release.pub" download>Public key</a>
+          <a href="./linux-verify.txt">Verification steps</a>
+        </div>
+        <p>For a local rebuild, use the <a href="./ASTRAL-Linux-1.2.1-source-kit.tar.gz" download>complete source kit</a> with both engines’ build inputs. The automatic GitHub source archives omit large inputs.</p>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap bar">
+      <span>ASTRAL 1.2.1 · Linux x86-64</span>
+      <a href="https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.1">Linux release notes ↗</a>
+      <a href="./">Looking for Windows?</a>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,43 @@
+ASTRAL 1.2.1 for Linux
+Verify the files before extracting or installing them
+
+Get the release from the official site or this GitHub tag.
+https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.1
+
+Use an empty directory. Keep the original filename of your selected package.
+The installer and portable package are unsigned. ASTRAL provides a detached
+Ed25519 signature over SHA256SUMS and signs the Linux update notice.
+
+1. From the website, download the public key, checksums and signature.
+   Keep the names linux-release.pub, linux-SHA256SUMS.txt and
+   linux-SHA256SUMS.sig. The two latter files are identical to SHA256SUMS
+   and SHA256SUMS.sig at the GitHub release. If you downloaded them there,
+   use those names instead in the commands below.
+
+2. Check the public key against an independently trusted copy of the ASTRAL
+   Linux key fingerprint. Files on one website share the same source of trust.
+   The key in the tagged source is astral/release.pub.
+
+   sha256sum linux-release.pub
+
+   Expected SHA-256 for the public key file
+
+   6e5a1bf7dfbd53a066bfb427a46b2047375919f50196c89453711df990a4499a
+
+3. Verify the list with OpenSSL 3.
+
+   openssl pkeyutl -verify -pubin -inkey linux-release.pub -rawin -in linux-SHA256SUMS.txt -sigfile linux-SHA256SUMS.sig
+
+4. Only after that verification succeeds, verify the actual download.
+
+   sha256sum --ignore-missing -c linux-SHA256SUMS.txt
+
+   Make sure the original name of every file you plan to use appears with
+   an OK result. An unlisted or renamed file can be skipped. Stop on any
+   error, missing result, unexpected key or mismatch.
+
+5. Follow the setup guide as an ordinary user. Back up saves separately.
+   Installation and runtime setup require different packages.
+
+https://astral-launcher-win.pages.dev/linux-setup.txt
+https://github.com/iGoldenNinja/ASTRAL-Launcher/tree/linux-v1.2.1

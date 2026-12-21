@@ -1,0 +1,1074 @@
+"""ASTRAL Linux desktop. I/O and engine tasks run outside the GTK event loop."""
+from __future__ import annotations
+from pathlib import Path
+from datetime import datetime
+import os
+import sys
+import threading
+import time
+
+from . import VERSION, ENGINES, VODKA, PENGVIN, REVISION
+from . import channel, core, engines, hardware, install, jobs, mods, payload, saves, proton, preflight
+from .style import (Gtk, Gdk, GdkPixbuf, Pango, font, css, style, pad, box, expand, label,
+                    wrap, icon, button, card, heading, Coast)
+from gi.repository import GLib, Gio
+
+PAGES = ("Home","Settings","Mods","Saves","Updates")
+NAMES = {"default":"Automatic", "auto":"Display default", "title":"Game default", "proton":"Existing Proton", "managed":"ASTRAL setup",
+         "wine":"Wine 64-bit", "off":"Off", "fsr":"FSR", "dlss":"DLSS", "xess":"XeSS",
+         "fsr3":"FSR 3", "fsr4":"FSR 4", "first":"First uses", "smart":"Smart", "all":"All",
+         "full":"Full", "fast":"Fast", "balanced":"Balanced", "quality":"Quality", "performance":"Performance"}
+
+
+def shown(key):
+    if key.isdigit():
+        return key+" FPS"
+    return NAMES.get(key, key.replace("x"," × "))
+
+
+def startup_error(message):
+    dialog = Gtk.MessageDialog(message_type=Gtk.MessageType.WARNING, buttons=Gtk.ButtonsType.CLOSE,
+                               text="ASTRAL couldn’t start")
+    dialog.format_secondary_text(message)
+    dialog.run()
+    dialog.destroy()
+
+
+class Window(Gtk.Window):
+    def __init__(self, paths, fd, note=""):
+        super().__init__(title="ASTRAL · Linux "+VERSION)
+        self.set_default_size(1110,655)
+        self.set_size_request(910,534)
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.paths, self.fd = paths, fd
+        self.cfg = core.load(paths)
+        self.vault = saves.Vault(paths)
+        self.vault.recover()
+        self.machine = None
+        self.page = "Home"
+        self.busy = self.fetching = False
+        self.task = self.candidate = self.pop = None
+        self.statuses = {}
+        self.closed = False
+        self.provider = Gtk.CssProvider()
+        self.widgets = {}
+        self.nav = {}
+        style(self,"astral")
+        self._theme()
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(),self.provider,
+                                                 Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION+30)
+        self.set_icon_from_file(str(payload.verified("assets/horizon-star.svg")))
+        self._header()
+        self.base = box(vertical=True)
+        self.add(self.base)
+        self.banner = Gtk.Revealer()
+        self.banner.set_transition_type(Gtk.RevealerTransitionType.SLIDE_DOWN)
+        self.banner.set_transition_duration(120)
+        self.base.add(self.banner)
+        self.body = box(vertical=True)
+        expand(self.base,self.body)
+        self.connect("delete-event",self.close_request)
+        self.connect("destroy",self._destroy)
+        self.connect("key-press-event",self.keypress)
+        self.show_page("Home")
+        self.show_all()
+        if note:
+            self.message(note,error=True)
+        self.refresh()
+        GLib.idle_add(self.start_checks)
+
+    @property
+    def night(self):
+        return self.cfg["theme"]=="night"
+
+    @property
+    def engine(self):
+        return self.cfg["engine"]
+
+    def _theme(self):
+        Gtk.Settings.get_default().set_property("gtk-application-prefer-dark-theme",self.night)
+        self.provider.load_from_data(css(self.night).encode())
+
+    def _header(self):
+        header = style(Gtk.HeaderBar(),"astral-top")
+        header.set_show_close_button(True)
+        header.set_decoration_layout(":minimize,maximize,close")
+        self.set_titlebar(header)
+        star = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(core.ROOT/"assets/horizon-star.svg"),40,40,True)
+        brand = box(Gtk.Image.new_from_pixbuf(star),
+                    box(label("ASTRAL","wordmark"),label(f"LINUX   /   {VERSION}","version"),vertical=True,gap=2),gap=12)
+        brand.set_valign(Gtk.Align.CENTER)
+        header.pack_start(brand)
+        nav = box(gap=5)
+        for page in PAGES:
+            item = button(page,lambda p=page:self.show_settings(0) if p=="Settings" else self.show_page(p),"nav")
+            self.nav[page] = item
+            nav.add(item)
+        header.set_custom_title(nav)
+        self.theme_toggle = button("",self.switch_theme,"mode",hint="Change theme")
+        self.set_theme_image()
+        header.pack_end(self.theme_toggle)
+
+    def set_theme_image(self):
+        w = self.theme_toggle
+        w.get_child().destroy()
+        w.add(icon("weather-clear-night" if self.night else "weather-clear",21, True))
+        hint = "Use day mode" if self.night else "Use night mode"
+        w.set_tooltip_text(hint)
+        w.get_accessible().set_name(hint)
+        w.show_all()
+
+    def switch_theme(self):
+        if self.change("theme","day" if self.night else "night"):
+            self._theme()
+            self.set_theme_image()
+            self.redraw()
+
+    def close_request(self,*_):
+        if self.busy:
+            if getattr(self,"progress_label",None):
+                self.progress_label.set_text("Close your game or finish the current operation before quitting.")
+            return True
+        return False
+
+    def _destroy(self,*_):
+        self.closed = True
+        Gtk.StyleContext.remove_provider_for_screen(Gdk.Screen.get_default(),self.provider)
+        if Gtk.main_level():
+            Gtk.main_quit()
+
+    def keypress(self,_,event):
+        if event.keyval == Gdk.KEY_Escape:
+            if self.pop:
+                self.pop.popdown()
+                self.pop = None
+            elif self.banner.get_reveal_child() and not self.busy:
+                self.dismiss()
+            else:
+                self.show_page("Home")
+            return True
+        if event.state & Gdk.ModifierType.CONTROL_MASK and Gdk.KEY_1 <= event.keyval <= Gdk.KEY_5:
+            self.show_page(PAGES[event.keyval-Gdk.KEY_1])
+            return True
+        return False
+
+    def change(self,key,value):
+        try:
+            cfg = core.checked({**self.cfg,key:value})
+            core.save(self.paths,cfg)
+            self.cfg = cfg
+            return True
+        except (core.Problem,OSError) as exc:
+            self.message(str(exc),error=True)
+            return False
+
+    def show_page(self,page,offset=0.0):
+        if self.pop:
+            self.pop.popdown()
+            self.pop=None
+        self.page = page
+        for name,w in self.nav.items():
+            ctx = w.get_style_context()
+            (ctx.add_class if name==page else ctx.remove_class)("active")
+        self.widgets = {}
+        self.scroll = None
+        try:
+            content = getattr(self,page.lower()+"_page")()
+        except (core.Problem, OSError, ValueError) as e:
+            content = pad(card("Unable to display "+page,str(e),
+                               button("Retry",self.redraw),button("Local log",self.console)),32,25)
+            content.set_valign(Gtk.Align.START)
+        if page!="Home":
+            viewport = style(Gtk.Viewport(),"viewport")
+            viewport.set_shadow_type(Gtk.ShadowType.NONE)
+            viewport.add(pad(content,38,28))
+            self.scroll = scr = Gtk.ScrolledWindow()
+            scr.set_policy(Gtk.PolicyType.NEVER,Gtk.PolicyType.AUTOMATIC)
+            scr.add(viewport)
+            content = scr
+            if offset:
+                def restore():
+                    if self.scroll is scr:
+                        scr.get_vadjustment().set_value(offset)
+                    return False
+                GLib.idle_add(restore)
+        for old in self.body.get_children():
+            old.destroy()
+        expand(self.body,content)
+        self.body.show_all()
+
+    def redraw(self):
+        if not self.closed:
+            self.show_page(self.page,self.scroll.get_vadjustment().get_value() if self.scroll else 0)
+        return False
+
+    def message(self, text, error=False, action=None, title="", spinner=False):
+        if self.closed:
+            return False
+        if self.banner.get_child():
+            self.banner.get_child().destroy()
+        b = style(box(gap=12),"alert","error" if error else "")
+        if spinner:
+            spin = Gtk.Spinner()
+            spin.start()
+            b.add(spin)
+        else:
+            b.add(icon("dialog-warning" if error else "dialog-information",18))
+        expand(b,wrap(text,"",80))
+        if action:
+            b.add(button(title,action,"action"))
+        if not spinner:
+            b.add(button("",self.dismiss,"ghost","window-close","Dismiss"))
+        self.banner.add(b)
+        self.banner.show_all()
+        self.banner.set_reveal_child(True)
+        return False
+
+    def dismiss(self):
+        if not self.busy:
+            self.banner.set_reveal_child(False)
+
+    def confirm(self, title, details, action):
+        dlg = Gtk.MessageDialog(transient_for=self, modal=True, destroy_with_parent=True,
+                                message_type=Gtk.MessageType.QUESTION, buttons=Gtk.ButtonsType.NONE,text=title)
+        dlg.format_secondary_text(details)
+        dlg.add_button("Cancel",Gtk.ResponseType.CANCEL)
+        dlg.add_button(action,Gtk.ResponseType.OK)
+        dlg.set_default_response(Gtk.ResponseType.CANCEL)
+        result = dlg.run()
+        dlg.destroy()
+        return result == Gtk.ResponseType.OK
+
+    def _background(self, work, done):
+        def invoke():
+            try:
+                data = work()
+                GLib.idle_add(finish,data,None)
+            except Exception as exc:
+                GLib.idle_add(finish,None,str(exc)[:680])
+        def finish(value,error):
+            if not self.closed:
+                done(value,error)
+            return False
+        threading.Thread(target=invoke,daemon=True).start()
+
+    def refresh(self):
+        if getattr(self,"probing",False):
+            return
+        self.probing=True
+        def done(value,error):
+            self.probing=False
+            if error:
+                self.message(error,error=True)
+                return
+            self.machine=value
+            if self.page in ("Settings","Home","Mods"):
+                self.redraw()
+            if not self.cfg["hint_seen"] and self.page=="Home":
+                self.show_hint()
+        self._background(hardware.probe,done)
+
+    def show_hint(self):
+        popup = Gtk.Popover.new(self.nav["Mods"])
+        popup.set_modal(False)
+        popup.set_position(Gtk.PositionType.BOTTOM)
+        def close():
+            popup.popdown()
+            self.pop=None
+        def go():
+            close()
+            self.show_page("Mods")
+        row = box(button("Check out Mods → for our new trainer menu",go,"ghost"),
+                  button("",close,"ghost","window-close","Dismiss"),gap=3)
+        popup.add(pad(row,5,3))
+        popup.show_all()
+        popup.popup()
+        self.pop=popup
+        self.change("hint_seen",True)
+
+    def choose_engine(self,key):
+        if self.busy or self.engine==key:
+            return
+        if key=="pengvin" and (not self.machine or self.machine.reason(key)):
+            self.message("PengVIn needs an AMD RDNA 2, 3 or 4 card on Linux.",True)
+            return
+        if self.change("engine",key):
+            self.dismiss()
+            self.redraw()
+
+
+    def choices(self):
+        row = box(gap=16)
+        row.set_homogeneous(True)
+        for key,name in ENGINES.items():
+            picked = self.engine==key
+            pg = key=="pengvin"
+            reason = self.machine.reason(key) if self.machine else "Checking hardware…"
+            locked = pg and bool(reason)
+            subtitle = "Experimental  "+VODKA+"   ·   AMD & NVIDIA"
+            if pg:
+                subtitle = "Requires AMD RDNA 2, 3 or 4" if locked else "Native  "+PENGVIN+"   ·   "+self.machine.choose(key).label
+            glyph = "changes-prevent" if locked else "object-select" if picked else "go-next"
+            item = style(Gtk.Button(),"engine","selected" if picked and not locked else "")
+            caption = label(subtitle,"note")
+            caption.set_max_width_chars(41)
+            caption.set_ellipsize(Pango.EllipsizeMode.END)
+            inside = box(gap=10)
+            expand(inside,box(label(name,"name"),caption,vertical=True,gap=3))
+            inside.add(icon(glyph,21,picked and not locked))
+            item.add(inside)
+            item.set_tooltip_text(reason if locked else "Select "+name)
+            item.set_sensitive(not self.busy and not locked)
+            item.get_accessible().set_name(name+" · "+subtitle)
+            item.connect("clicked",lambda _,k=key:self.choose_engine(k))
+            expand(row,item)
+            self.widgets[key]=item
+        return row
+
+    def home_page(self):
+        root=box(vertical=True)
+        hero=Gtk.Overlay()
+        expand(root,hero)
+        hero.add(Coast(self.night))
+        data = box(vertical=True,gap=7)
+        data.set_halign(Gtk.Align.START)
+        data.set_valign(Gtk.Align.CENTER)
+        data.set_margin_start(50)
+        data.set_margin_top(12)
+        data.set_margin_bottom(12)
+        active=self.engine
+        data.add(label("ACTIVE ENGINE","eyebrow"))
+        badge=label(PENGVIN if active=="pengvin" else VODKA,"badge")
+        badge.set_valign(Gtk.Align.CENTER)
+        data.add(box(label(ENGINES[active],"hero-title"),badge,gap=18))
+        action,detail=engines.next_step(self.paths,self.cfg,self.machine)
+        if self.busy:
+            action,detail="busy","A task is running"
+        status=wrap(detail,"status",33)
+        status.set_size_request(308,-1)
+        dot=label("●","mark")
+        dot.set_valign(Gtk.Align.START)
+        data.add(box(dot,status,gap=10))
+        playable=action=="play"
+        title={"play":"Play","probe":"Check setup","busy":"In progress"}.get(action,"Set up" if not self.cfg["game"] else "Finish setup")
+        main=button(title,lambda:self.run_engine("play") if playable else self.show_settings(0),
+                    "action primary play","media-playback-start" if playable else "go-next",size=23)
+        main.set_halign(Gtk.Align.START)
+        main.set_sensitive(not self.busy)
+        main.set_margin_top(17)
+        data.add(main)
+        self.widgets["main"]=main
+        hero.add_overlay(data)
+        hero.set_overlay_pass_through(data,False)
+        rail=style(box(vertical=True), "rail")
+        rail.add(pad(self.choices(),32,15))
+        root.add(rail)
+        stats=box(gap=0)
+        stats.set_homogeneous(True)
+        for i,(glyph,name,value,target) in enumerate((
+            ("video-display","Resolution",shown(self.cfg["resolution"]),"Settings"),
+            ("preferences-system-time","Frame cap",shown(self.cfg["fps"]),"Settings"),
+            ("view-grid","Upscaler",shown(self.cfg[active+"_scale"]),"Settings"),
+            ("input-gaming","Trainer","Enabled" if self.cfg["trainer"] else "Disabled","Mods"))):
+            b=style(Gtk.Button(),"stat")
+            inside=box(icon(glyph,26,True),box(label(name,"stat-name"),label(value,"stat-value"),vertical=True,gap=3),gap=13)
+            inside.set_halign(Gtk.Align.CENTER)
+            b.add(inside)
+            b.get_accessible().set_name(name+" · "+value)
+            b.connect("clicked",lambda _,dest=target:self.show_settings(1) if dest=="Settings" else self.show_page(dest))
+            cell=box()
+            if i:
+                cell.add(pad(style(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL),"rule"),0,13))
+            expand(cell,b)
+            expand(stats,cell)
+        root.add(style(box(pad(stats,5,7),vertical=True),"rail"))
+        return root
+
+    def page_title(self,title,info,action=None):
+        row=box(gap=14)
+        expand(row,box(label(title,"title"),wrap(info,"muted",72),vertical=True,gap=5))
+        if action:
+            row.add(action)
+        row.set_margin_bottom(5)
+        return row
+
+    def group(self,txt):
+        w = label(txt.upper(),"group")
+        w.set_margin_top(13)
+        return w
+
+    def toggle(self,key,callback=None):
+        w=Gtk.Switch(active=self.cfg[key],valign=Gtk.Align.CENTER)
+        w.get_accessible().set_name(key.replace("_"," "))
+        w.connect("notify::active",lambda a,_:(callback or (lambda val:self.change(key,val)))(a.get_active()))
+        w.set_sensitive(not self.busy)
+        self.widgets[key]=w
+        return w
+
+    def combo(self,key,redraw=False):
+        c=Gtk.ComboBoxText()
+        c.set_valign(Gtk.Align.CENTER)
+        c.set_size_request(170,-1)
+        for val in core.CHOICES[key]:
+            c.append(val,shown(val))
+        c.set_active_id(self.cfg[key])
+        c.get_accessible().set_name(key.replace("_"," "))
+        def choose(w):
+            if w.get_active_id() and self.change(key,w.get_active_id()) and redraw:
+                GLib.idle_add(self.redraw)
+        c.connect("changed",choose)
+        c.set_sensitive(not self.busy)
+        self.widgets[key]=c
+        return c
+
+    def act(self,text,cb,glyph="",primary=False):
+        w=button(text,cb,"action primary" if primary else "action",glyph)
+        w.set_sensitive(not self.busy)
+        return w
+
+    def pick(self,title,folder=True):
+        mode=Gtk.FileChooserAction.SELECT_FOLDER if folder else Gtk.FileChooserAction.OPEN
+        dlg=Gtk.FileChooserNative.new(title,self,mode,"Choose","Cancel")
+        dlg.set_local_only(True)
+        choice=dlg.get_filename() if dlg.run()==Gtk.ResponseType.ACCEPT else None
+        dlg.destroy()
+        return Path(choice) if choice else None
+
+    def locate(self,key,title,hint,folder=True):
+        def setto(val):
+            if self.change(key,str(val)):
+                self.dismiss()
+                self.redraw()
+        def choose():
+            selected=self.pick(title,folder)
+            if selected:
+                setto(selected)
+        return card(title,self.cfg[key] or hint,
+                    self.act("Reset",lambda:setto("")) if self.cfg[key] else None,
+                    self.act("Browse",choose,"folder-open",key=="game" and not self.cfg[key]))
+
+
+    def show_settings(self,section=0):
+        self.section=section
+        self.show_page("Settings")
+
+    def settings_page(self):
+        v=box(vertical=True,gap=12)
+        v.add(self.page_title("Settings","Your display choices follow you between engines. Runtime setup stays separate.",
+                              self.act("Local log",self.console,"utilities-terminal")))
+        section=getattr(self,"section",0)
+        row=box(gap=10)
+        for ix,title in enumerate(("Setup","Picture","Shaders","System")):
+            w=button(title,lambda i=ix:self.show_settings(i),"action primary" if section==ix else "action")
+            self.widgets["sub"+str(ix)]=w
+            row.add(w)
+        v.add(row)
+        if section==0:
+            self.setup_cards(v)
+        elif section==1:
+            self.picture_cards(v)
+        elif section==2:
+            self.shader_cards(v)
+        else:
+            self.system_cards(v)
+        return v
+
+    def setup_cards(self,v):
+        v.add(self.group("Game & engine"))
+        v.add(self.choices())
+        v.add(self.locate("game","Game folder","Put game_scarlett_master.exe beside the RPF files. You can also select the folder above game/."))
+        mode,reason=engines.next_step(self.paths,self.cfg,self.machine)
+        if self.cfg["game"] and mode!="play":
+            v.add(wrap(reason,"accent",85))
+        if self.engine=="vodka":
+            v.add(self.group("VODKA   /   Experimental"))
+            v.add(card("Compatibility layer","Choose Proton with umu or an existing Wine installation.",self.combo("runner",True)))
+            if self.cfg["runner"]=="managed":
+                installed=proton.ready(self.paths)
+                v.add(card("GE-Proton 11-17 and umu 1.4.4",
+                    "Local compatibility tools are ready." if installed else "One-time 571 MiB download. Made available only to this Linux user.",
+                    label("Installed","chip") if installed else self.act("Set up Proton",self.setup_proton,"folder-download",True)))
+            elif self.cfg["runner"]=="proton":
+                v.add(self.locate("proton","Proton folder","Find GE-Proton or Proton Experimental automatically. Install umu-launcher first."))
+            else:
+                v.add(self.locate("wine","Wine executable","Use wine from your PATH, or choose your 64-bit Wine binary.",False))
+            if self.cfg["runner"]!="managed":
+                v.add(self.locate("prefix" if self.cfg["runner"]=="wine" else "proton_prefix","Wine prefix",
+                    "A dedicated prefix will be created for Proton." if self.cfg["runner"]=="proton" else
+                    "Choose a dedicated 64-bit Wine prefix with vkd3d-proton, DXVK and a Z: mapping."))
+            compiler=engines.compiler_ready(self.paths,self.cfg)
+            v.add(card("Microsoft shader compiler",
+                       "Verified for the selected runtime." if compiler else "Required for testing and playing. Uses curl and cabextract.",
+                       label("Verified","chip") if compiler else
+                       self.act("Set up compiler",lambda:self.run_engine("compiler"),"folder-download")))
+            runtime_issue=engines.runner_problem(self.paths,self.cfg) or ("" if compiler else "Choose Set up compiler above first.")
+            test=self.act("Test runtime",lambda:self.run_engine("runtime"),"system-run")
+            self.widgets["runtime"]=test
+            test.set_sensitive(not self.busy and not runtime_issue)
+            v.add(card("Test the runtime", runtime_issue or
+                "Start VODKA in configuration mode and verify save and cache paths. No game files are needed.",test))
+        else:
+            v.add(self.group("PengVIn   /   Native AMD"))
+            exists=preflight.radv_ready(self.paths)
+            if not exists:
+                missing=preflight.missing()
+                v.add(card("Build requirements",
+                           "Missing tools · "+", ".join(missing) if missing else
+                           "Check your development libraries before building Mesa for this CPU.",
+                           self.act("View requirements",self.radv_guide,"help-browser")))
+            v.add(card("Local RADV driver",
+                       "Installed in ASTRAL’s data folder." if exists else
+                       "Build PengVIn’s patched Mesa driver for this computer. Your system driver stays in place.",
+                       self.act("Check build" if exists else "Build RADV",lambda:self.run_engine("mesa"),"system-run",not exists)))
+            if self.machine and not self.machine.reason("pengvin") and self.machine.choose("pengvin").generation==4:
+                v.add(card("Optional FSR 4","Request PengVIn’s FSR 4 runtime for your RDNA 4 device.",
+                           self.act("Set up FSR 4",lambda:self.run_engine("fsr4"))))
+        v.add(self.group("Before you play"))
+        v.add(card("Run a local check","Validate files and runner options without starting the game. No title code runs.",
+                   self.act("Check setup",lambda:self.run_engine("check"),"emblem-ok"),
+                   self.act("Play",lambda:self.run_engine("play"),"media-playback-start",True)))
+        v.add(card("Automatic update checks","Check both engines and ASTRAL on startup. Every install requires your approval.",
+                   self.toggle("auto_checks",self.auto_check)))
+        v.add(card("Setup guide","Read the included Linux instructions offline.",
+                   self.act("Read guide",self.guide,"help-browser")))
+
+    def picture_cards(self,v):
+        v.add(self.group("Shared picture settings"))
+        v.add(card("Resolution","Set the game’s output size.",self.combo("resolution")))
+        v.add(card("Frame cap","Select a target. Actual frame rate depends on your hardware and scene.",self.combo("fps")))
+        v.add(card("Fullscreen","Use borderless fullscreen when supported.",self.toggle("fullscreen")))
+        v.add(card("VSync","Request display synchronization.",self.toggle("vsync")))
+        v.add(card("Performance overlay","Use the engine’s own overlay. PengVIn starts it at the top right.",self.toggle("hud")))
+        v.add(self.group(ENGINES[self.engine]+"   /   Scaling"))
+        key=self.engine+"_scale"
+        v.add(card("Upscaler","Availability depends on the hardware and installed runtime libraries.",self.combo(key,True)))
+        if self.cfg[key] not in ("default","title","off"):
+            v.add(card("Render quality","Applies when supported by the selected upscaler.",self.combo("quality")))
+            if self.engine=="vodka":
+                v.add(self.locate("graphics","Optional graphics libraries","Choose your trusted x64 "+shown(self.cfg[key])+" runtime folder. The launcher does not include these libraries."))
+
+    def shader_cards(self,v):
+        count=len(core.cpus())
+        limit=min(self.cfg["workers"] or count,count)
+        v.add(self.group("Shader preparation"))
+        top=style(box(vertical=True,gap=13),"card")
+        name=label("", "chip")
+        def caption(n):
+            name.set_text(f"{n} of {count} logical CPUs" if n<count else f"All {count} logical CPUs")
+        caption(limit)
+        row=box(gap=12)
+        expand(row,heading("CPU limit","Applies to the manual preparation below. Gameplay can still use every available CPU."))
+        row.add(name)
+        top.add(row)
+        slider=Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL,1,max(2,count),1)
+        slider.set_draw_value(False)
+        slider.set_digits(0)
+        slider.set_value(limit)
+        slider.set_sensitive(count>1 and not self.busy)
+        slider.get_accessible().set_name("Logical CPUs for manual shader preparation")
+        def move(w):
+            n=int(round(w.get_value()))
+            caption(n)
+            self.change("workers",n if n<count else 0)
+        slider.connect("value-changed",move)
+        self.widgets["workers"]=slider
+        top.add(slider)
+        v.add(top)
+        if self.engine=="vodka":
+            v.add(card("VODKA preparation","Fast covers less work up front. Full prepares the largest set.",self.combo("preparation")))
+        else:
+            v.add(card("PengVIn on launch","Smart lets the engine choose. Manual preparation below compiles all shaders except in First uses mode.",self.combo("precompile")))
+        v.add(card("Prepare shaders","Each engine reuses its own compatible cache across launches and app updates.",
+                   self.act("Prepare",lambda:self.run_engine("prepare"),"media-playback-start",True)))
+        v.add(wrap("The first launch can still compile additional shaders. Switching engines does not mix Windows and native Vulkan caches.","note",93))
+
+    def system_cards(self,v):
+        v.add(self.group("Detected on this computer"))
+        if self.machine:
+            machine=self.machine
+            v.add(card(machine.cpu,f"{machine.threads} available logical CPUs   ·   {machine.ram} GiB RAM   ·   "
+                       +("x86-64-v3 detected" if machine.cpu_ok else "CPU requirements not met"),
+                       self.act("Refresh",self.refresh,"view-refresh")))
+            for g in machine.gpus:
+                v.add(card(g.label,"Vulkan "+g.api+"   ·   PCI "+g.pci,glyph="video-display"))
+            if machine.issue:
+                v.add(wrap(machine.issue,"accent",80))
+            for key,name in ENGINES.items():
+                reason=machine.reason(key)
+                v.add(card(name,reason or "Eligible graphics device. Game and driver compatibility still need a play test.",
+                           label("Unavailable" if reason else "Eligible","chip")))
+        else:
+            v.add(card("Checking graphics devices","Detection uses vulkaninfo locally.",self.act("Refresh",self.refresh)))
+        v.add(self.group("Launcher"))
+        if install.managed_copy(self.paths):
+            v.add(card("Application menu","Use the original launcher shortcut. It follows updates and rollbacks."))
+        else:
+            v.add(card("Application menu","Add this ASTRAL folder to the application menu for your Linux user only.",
+                       self.act("Add shortcut",self.add_shortcut)))
+        v.add(card("Local activity","Read recent setup and game output. Logs can include your file paths.",
+                   self.act("View log",self.console),self.act("Open folder",lambda:self.open_dir(self.paths.state))))
+
+
+    def mods_page(self):
+        v=box(vertical=True,gap=12)
+        v.add(self.page_title("Mods","Changes take effect on your next launch. Only add native code you trust.",
+                              self.act("Trainer guide",self.trainer_guide,"help-browser")))
+        enabled=self.cfg["trainer"]
+        toggle=self.act("Disable" if enabled else "Enable",self.set_trainer,"",not enabled)
+        self.widgets["trainer"]=toggle
+        trainer=style(box(vertical=True,gap=12),"card highlight")
+        row=box(gap=12)
+        row.add(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(
+                str(core.ROOT/"assets/horizon-star.svg"),43,43,True)))
+        expand(row,heading("ASTRAL Trainer","Story mode 1.0.2.1   ·   F4 or RB / R1 + D-pad Down"))
+        row.add(label("Enabled" if enabled else "Disabled","chip"))
+        row.add(toggle)
+        trainer.add(row)
+        trainer.add(wrap("One switch covers both engines. PengVIn uses a native preview with a smaller set of actions. "
+                         "Save edits can persist after you disable the trainer.","muted",96))
+        v.add(trainer)
+        v.add(self.group("Mod library"))
+        v.add(self.choices())
+        records=mods.entries(self.paths,self.engine)
+        if enabled and any(r["enabled"] for r in records):
+            v.add(wrap("The trainer needs its own session. Turn off other mods or disable the trainer to play.","accent",90))
+        pg=self.engine=="pengvin"
+        drop=Gtk.EventBox()
+        frame=style(box(gap=13),"drop")
+        frame.add(icon("folder-download",28,True))
+        expand(frame,heading("Drop a "+("PengVIn package or .so" if pg else "VODKA .asi or .dll")+" here",
+                             "Each import starts disabled. The original file stays in place."))
+        if pg:
+            frame.add(self.act("Folder",lambda:self.pick_mod(True)))
+        frame.add(self.act("Choose file",lambda:self.pick_mod(False)))
+        drop.add(frame)
+        drop.drag_dest_set(Gtk.DestDefaults.ALL,[],Gdk.DragAction.COPY)
+        drop.drag_dest_add_uri_targets()
+        drop.connect("drag-data-received",self.drop_mod)
+        drop.set_sensitive(not self.busy)
+        v.add(drop)
+        self.widgets["drop"]=drop
+        for row in records:
+            key=row["id"]
+            on=row["enabled"]
+            v.add(card(key,row["file"]+"   ·   "+("Enabled" if on else "Disabled"),
+                       self.act("Disable" if on else "Enable",lambda k=key,b=on:self.toggle_mod(k,not b)),
+                       self.act("Remove",lambda k=key:self.remove_mod(k))))
+        if not records:
+            v.add(wrap("No additional "+ENGINES[self.engine]+" mods have been imported.","note",80))
+        return v
+
+    def set_trainer(self):
+        if self.cfg["trainer"]:
+            if self.change("trainer",False):
+                self.redraw()
+                self.message("Trainer disabled for both engines on next launch.")
+            return
+        try:
+            mods.policy(self.engine)
+            core.require(not any(r["enabled"] for r in mods.entries(self.paths,self.engine)),
+                         "Disable the other mods for this engine before enabling the trainer.")
+        except core.Problem as exc:
+            self.message(str(exc),True)
+            return
+        if not self.confirm("Enable the trainer for both engines?",
+                "The trainer runs native code during single-player story sessions on the matching game version. "
+                "This Linux preview has not been tested in live gameplay. Some PengVIn actions are unavailable. "
+                "Use a separate save slot. ASTRAL checks the executable before loading the trainer and backs up existing progress.",
+                "Enable"):
+            return
+        if self.change("trainer",True):
+            self.redraw()
+            self.message("Trainer enabled. ASTRAL will check the story executable before the next game starts.")
+
+    def drop_mod(self,widget,context,x,y,selection,info,stamp):
+        try:
+            uris=selection.get_uris() or []
+            core.require(len(uris)==1,"Drop one mod at a time.")
+            path=Gio.File.new_for_uri(uris[0]).get_path()
+            core.require(path,"Choose a local file or package folder.")
+            self.import_mod(Path(path))
+        except (core.Problem,GLib.Error,ValueError) as exc:
+            self.message(str(exc),True)
+
+    def pick_mod(self,folder):
+        selected=self.pick("Choose a mod",folder)
+        if selected:
+            self.import_mod(selected)
+
+    def import_mod(self,path):
+        if self.busy:
+            return
+        key=self.engine
+        self.perform("Importing mod…",lambda:mods.add(self.paths,key,path)+" imported and disabled.")
+
+    def toggle_mod(self,key,on):
+        if on and self.cfg["trainer"]:
+            self.message("Disable the trainer first so another native mod cannot load beside it.",True)
+            return
+        if on and not self.confirm("Enable "+key+"?",
+                "A native mod has the same file and network access as your Linux user. Enable only a trusted file. "
+                "Its settings and compatibility are the mod author’s responsibility.","Enable"):
+            return
+        engine=self.engine
+        def operation():
+            mods.enable(self.paths,engine,key,on)
+            return key+(" enabled." if on else " disabled.")
+        self.perform("Checking mod files…",operation)
+
+    def remove_mod(self,key):
+        if self.confirm("Remove "+key+"?","ASTRAL moves its copy into removed-mods. Your original is untouched.","Remove"):
+            try:
+                mods.remove(self.paths,self.engine,key)
+                self.redraw()
+                self.message("Removed "+key+" from the active library.")
+            except (core.Problem,OSError) as e:
+                self.message(str(e),True)
+
+    def saves_page(self):
+        v=box(vertical=True,gap=12)
+        v.add(self.page_title("Shared saves","VODKA and PengVIn use one local save folder. Importing replaces the shared set for both.",
+                              self.act("Import folder",self.import_saves,"folder-open",True)))
+        v.add(card("Game progress","Only one ASTRAL session can use this library at a time. A clean exit alone doesn’t prove a save finished.",
+                   self.act("Open folder",lambda:self.open_dir(self.paths.shared)),
+                   self.act("Back up now",self.backup,"document-save")))
+        holder=box(vertical=True,gap=12)
+        self.widgets["save_view"]=holder
+        v.add(holder)
+        if self.busy:
+            holder.add(wrap("Your save list will refresh when the current operation finishes.","muted",95))
+            return v
+        holder.add(wrap("Checking shared progress and recovery points…","muted",97))
+        # Validate the exact bytes asynchronously. Only the newest live page receives
+        # the result. A corrupt save must not hide its independent recovery options.
+        def load():
+            try:
+                info,issue=saves.inspect(self.vault.root,True),None
+            except (OSError,core.Problem) as e:
+                info,issue=None,str(e)
+            try:
+                rows,backup_issue=self.vault.history_list(),None
+            except (OSError,core.Problem) as e:
+                rows,backup_issue=[],str(e)
+            return info,issue,rows,backup_issue
+        def done(data,error):
+            if self.widgets.get("save_view") is not holder or self.busy:
+                return
+            for child in holder.get_children():
+                child.destroy()
+            if error:
+                holder.add(wrap("Unable to check saves. "+error,"accent",80))
+            else:
+                self.render_saves(holder,*data)
+            holder.show_all()
+        self._background(load,done)
+        return v
+
+    def render_saves(self,v,info,issue,rows,backup_issue):
+        v.add(self.group("Current progress"))
+        if issue:
+            v.add(wrap("Save check needs attention. "+issue,"accent",85))
+        elif not info.slots:
+            v.add(wrap("No complete game saves yet. Import a copy or create a new story save.","muted",93))
+        else:
+            v.add(wrap(f"{saves.count_label(len(info.slots))}   ·   {saves.size_label(info.size)}   ·   "
+                       "Slot labels come from local manifests.","note",90))
+            for name,display,version in info.slots[:32]:
+                text=" ".join(display.split())
+                slot=" ".join(name.split())[:70]
+                v.add(card(text[:56] or slot,slot if text else "Local save",label("v"+str(version),"chip")))
+            if len(info.slots)>32:
+                v.add(wrap("Showing the first 32 entries. Backups include the full set.","muted",90))
+        v.add(self.group("Recovery points"))
+        v.add(card("Recovery folder","First recovery copy plus up to eight newer backups, within 2 GiB. Identical copies are skipped.",
+                   self.act("Open backups",lambda:self.open_dir(self.paths.backups))))
+        if backup_issue:
+            v.add(wrap("Recovery records need attention. "+backup_issue,"accent",85))
+            return
+        for record in rows:
+            try:
+                moment=datetime.strptime(record["id"][:15],"%Y%m%d-%H%M%S")
+                stamp=moment.strftime("%d %b %Y   ·   %H:%M:%S UTC")
+            except ValueError:
+                stamp=record["id"]
+            detail=f"{record['label']}   ·   {saves.count_label(record['slots'])}   ·   {saves.size_label(record['size'])}"
+            v.add(card(stamp,detail,self.act("Restore",lambda r=record:self.restore(r))))
+        if not rows:
+            v.add(wrap("Your first recovery point is created when you back up or launch with existing saves."))
+
+    def backup(self):
+        def operation():
+            result=self.vault.backup("Manual backup")
+            return ("Recovery point verified · "+result["id"]) if result else "No progress to back up yet."
+        self.perform("Checking shared saves…",operation)
+
+    def import_saves(self):
+        source=self.pick("Select 7952987A, saves, or the data folder above it")
+        if not source:
+            return
+        if self.confirm("Replace the shared save set?",
+                str(source)+"\n\nASTRAL will validate the folder, back up your current progress and copy the selected saves. "
+                "Both engines will use this copy. Keep your original until you have confirmed the correct slot in game.",
+                "Back up & import"):
+            def operation():
+                data=self.vault.import_from(source)
+                return f"Imported and verified {saves.count_label(len(data.slots))}. Confirm your slot in game."
+            self.perform("Validating and copying saves…",operation)
+
+    def restore(self,record):
+        if not self.confirm("Restore this recovery point?",
+                record["label"]+"\n"+record["id"]+"\n\nThis replaces shared progress for both engines. ASTRAL will retain your current progress first. "
+                "Damaged progress is moved to a separate recovery folder.","Restore"):
+            return
+        def operation():
+            data=self.vault.restore(record["id"])
+            return f"Restored {saves.count_label(len(data.slots))}."
+        self.perform("Restoring game progress…",operation)
+
+
+    def updates_page(self):
+        root=box(vertical=True,gap=12)
+        check=self.act("Checking…" if self.fetching else "Check now",self.scan,"view-refresh",True)
+        check.set_sensitive(not self.fetching and not self.busy)
+        self.widgets["check"]=check
+        root.add(self.page_title("Updates","Check public sources without an account. Nothing installs until you approve.",check))
+        root.add(card("Check when ASTRAL opens","At most once every 12 hours. Contacts the ASTRAL site, GitHub and two public Radicle nodes.",
+                      self.toggle("auto_checks",self.auto_check)))
+        root.add(self.group("Linux channel"))
+        if self.candidate:
+            m=channel.decode(self.candidate)
+            root.add(card("ASTRAL "+m["version"]+" is available","  ·  ".join(m["notes"]),
+                          self.act("Review update",self.update_prompt,"folder-download",True),cls="highlight"))
+        entries=(("launcher","ASTRAL "+VERSION,"Linux preview · separate from the Windows feed"),
+                 ("vodka","VODKA "+VODKA,"Experimental · GitHub"),
+                 ("pengvin","PengVIn "+PENGVIN,"Linux native · Radicle main "+REVISION[:8]))
+        for k,name,where in entries:
+            result=self.statuses.get(k,"Checking…" if self.fetching else "Not checked")
+            root.add(card(name,where,wrap(result,"note",40)))
+        root.add(wrap("When a verified Linux update is ready, one package updates the launcher, both engines and their trainer files together. "
+                      "Upstream notices do not install development code. Your saves, mods and settings stay separate.","muted",102))
+        ptr=install.pointers(self.paths)
+        if ptr["current"]:
+            root.add(card("Selected version "+ptr["current"],"Restart from the original application shortcut to use this selection.",
+                          self.act("Previous version",self.rollback,"edit-undo")))
+        return root
+
+    def start_checks(self):
+        if self.closed or not self.cfg["auto_checks"]:
+            return False
+        try:
+            pending=self.paths.state/"pending.json"
+            if pending.is_file():
+                try:
+                    notice=core.read_bytes(pending,32768)
+                    planned=channel.decode(notice)
+                    if channel.version(planned["version"])>channel.version(VERSION) and install.pointers(self.paths)["current"]!=planned["version"]:
+                        self.candidate=notice
+                        if not self.busy:
+                            self.message("A verified Linux release is available.",action=self.update_prompt,title="Review update")
+                    else:
+                        pending.unlink()
+                except (core.Problem,OSError):
+                    pass
+            stamp=(self.paths.state/"last-check").stat().st_mtime
+            if 0 <= time.time()-stamp < 43200:
+                return False
+        except OSError:
+            pass
+        self.scan(True)
+        return False
+
+    def auto_check(self,on):
+        if self.change("auto_checks",on) and on:
+            self.start_checks()
+
+    def scan(self,automatic=False):
+        if self.fetching:
+            return
+        self.fetching=True
+        if self.page=="Updates":
+            GLib.idle_add(self.redraw)
+        def done(result,error):
+            self.fetching=False
+            if error:
+                if not automatic:
+                    self.message(error,True)
+            else:
+                self.statuses,self.candidate=result
+                try:
+                    core.atomic(self.paths.state/"last-check",b"checked\n")
+                    pending=self.paths.state/"pending.json"
+                    if self.candidate:
+                        core.atomic(pending,self.candidate)
+                    elif self.statuses.get("launcher","").startswith("Up to date"):
+                        pending.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                if self.candidate and not self.busy:
+                    self.message("A verified Linux release is available.",action=self.update_prompt,title="Review update")
+            if self.page=="Updates":
+                self.redraw()
+        self._background(channel.scan,done)
+
+    def update_prompt(self):
+        if not self.candidate or self.busy:
+            return
+        signed=self.candidate
+        try:
+            m=channel.decode(signed)
+        except core.Problem as e:
+            self.message(str(e),True)
+            return
+        description=(f"Linux {VERSION} → {m['version']}   ·   {m['size']/core.MIB:.1f} MiB\n"
+                     f"VODKA {m['vodka']}   ·   PengVIn {m['pengvin']}\n\n"+"\n".join(m["notes"])+"\n\n"
+                     "Download from GitHub, verify and stage for next start. Your working copy and local data stay in place.")
+        if not self.confirm("Install this Linux update?",description,"Download & stage"):
+            return
+        def operation():
+            self.vault.backup("Before launcher update")
+            v=install.stage(self.paths,signed,self.progress)
+            self.candidate=None
+            (self.paths.state/"pending.json").unlink(missing_ok=True)
+            return "Verified "+v+". Close and reopen ASTRAL from the original folder."
+        self.perform("Preparing the update…",operation)
+
+    def rollback(self):
+        if self.confirm("Return to the previous launcher?","Both engines will read your current shared saves. "
+                        "A recovery point will be made first. Restart from your original launcher folder.","Select previous"):
+            def operation():
+                self.vault.backup("Before rollback")
+                v=install.undo(self.paths)
+                return "Restart from the original shortcut to use "+(v or "the original build")+"."
+            self.perform("Verifying the previous selection…",operation)
+
+    def open_dir(self,path):
+        try:
+            core.private(path)
+            Gio.AppInfo.launch_default_for_uri(path.as_uri(),None)
+        except (GLib.Error,OSError,core.Problem) as e:
+            self.message(str(e),True)
+
+    def add_shortcut(self):
+        try:
+            install.desktop(self.paths)
+            self.message("ASTRAL added to your application menu. Keep this folder in place.")
+        except (OSError,core.Problem) as e:
+            self.message(str(e),True)
+
+    def text_view(self,title,contents):
+        dlg=Gtk.Dialog(title=title,transient_for=self,modal=True,destroy_with_parent=True)
+        dlg.set_default_size(790,550)
+        dlg.add_button("Close",Gtk.ResponseType.CLOSE)
+        text=Gtk.TextView(editable=False,cursor_visible=False,monospace=True,wrap_mode=Gtk.WrapMode.WORD_CHAR)
+        text.set_left_margin(20)
+        text.set_right_margin(20)
+        text.set_top_margin(16)
+        text.set_bottom_margin(16)
+        text.get_buffer().set_text(contents)
+        sc=Gtk.ScrolledWindow()
+        sc.add(text)
+        expand(dlg.get_content_area(),sc)
+        dlg.show_all()
+        dlg.run()
+        dlg.destroy()
+
+    def guide(self):
+        path=core.ROOT/"FIRST-STEPS.md"
+        self.text_view("ASTRAL · First steps",core.read_bytes(path).decode() if path.is_file() else "Read FIRST-STEPS.md in the launcher folder.")
+
+    def radv_guide(self):
+        missing=preflight.missing()
+        status="The basic tools are on your path." if not missing else "Missing tools · "+", ".join(missing)
+        self.text_view("PengVIn · Build requirements",
+            "Build the local driver once on this computer. The build needs internet access, "
+            "a compiler and at least 6 GiB free. Your system driver stays in place.\n\n"+status+
+            "\n\nUbuntu 24.04 · Review this command before copying it to a terminal. "
+            "It installs the build tools and development libraries.\n\n"+preflight.UBUNTU+
+            "\n\nOn other distributions use the corresponding system packages. "
+            "Return to Settings → Setup and choose Build RADV. Look in Local log if the build reports missing libraries.")
+
+    def trainer_guide(self):
+        try:
+            path=payload.verified("payload/trainer/Trainer.md")
+            self.text_view("ASTRAL · Trainer controls","Linux preview\n\nUse the Mods switch once for both engines. "
+                "PengVIn runs a smaller native edition. Commands marked unavailable require Windows game services. "
+                "The following guide covers the full VODKA edition.\n\n"+core.read_bytes(path).decode())
+        except (core.Problem,OSError) as exc:
+            self.message(str(exc),True)
+
+    def console(self):
+        try:
+            self.text_view("ASTRAL · Local log",jobs.tail(self.paths) or "No completed tasks yet.")
+        except (core.Problem,OSError) as exc:
+            self.message(str(exc),True)
+
+    def setup_proton(self):
+        if not self.busy and self.confirm("Set up Proton for VODKA?",
+                "Download 571 MiB from the official GE-Proton and umu GitHub releases. "
+                "ASTRAL will verify both downloads and install them under your user data folder. "
+                "Keep at least 5 GiB free. The first game launch can also download Steam Runtime through umu.",
+                "Download & set up"):
+            self.perform("Preparing the local runner…",lambda:proton.setup(self.paths,self.progress))
+
+    def run_engine(self,action):
+        if self.busy:
+            return
+        prompts={
+            "compiler":("Set up the Microsoft compiler?","VODKA will download the Windows SDK cabinet from Microsoft, "
+                        "verify the cabinet and DLL and install d3dcompiler_47.dll locally. Continue only if you can use the SDK under its terms.","Download"),
+            "runtime":("Test your VODKA runtime?",
+                       "ASTRAL will run VODKA in configuration mode without the game or any mods. "
+                       "Proton may download the Steam Runtime and create a new prefix. Allow several minutes on the first run.",
+                       "Run test"),
+            "mesa":("Build a local AMD driver?","PengVIn will fetch pinned Mesa source, apply its own patch and compile in your ASTRAL data folder. "
+                    "It may download Python build tools and use several gigabytes of storage. No system driver is replaced.","Start build"),
+            "fsr4":("Download the optional FSR 4 runtime?","PengVIn will fetch files into the local dependency folder. Continue only if you can use this runtime.","Download"),
+        }
+        if action in prompts and not self.confirm(*prompts[action]):
+            return
+        labels={"play":"Starting "+ENGINES[self.engine]+"…","check":"Checking setup…","prepare":"Preparing shaders…",
+                "runtime":"Testing VODKA without the game…","compiler":"Installing the compiler…","mesa":"Building local RADV…","fsr4":"Setting up FSR 4…"}
+        if action=="play":
+            try:
+                core.game_folder(self.cfg["game"],self.engine)
+            except (core.Problem,OSError) as exc:
+                self.message(str(exc),True,lambda:self.show_settings(0),"Settings")
+                return
+        self.task=jobs.Task(self.paths,self.cfg,self.fd,self.progress)
+        task=self.task
+        self.perform(labels[action],lambda:task.run(action),action=="prepare")
+
+    def progress(self,text):
+        def deliver():
+            if self.busy and not self.closed:
+                self.progress_label.set_text(text[:126])
+            return False
+        GLib.idle_add(deliver)
+
+    def perform(self,title,work,cancel=False):
+        if self.busy:
+            return
+        self.busy=True
+        self.redraw()
+        self.message(title,action=self.task.cancel.set if cancel else None,title="Cancel",spinner=True)
+        self.progress_label=self.banner.get_child().get_children()[1]
+        def done(value,error):
+            self.busy=False
+            self.progress_label=None
+            self.task=None
+            self.redraw()
+            if error:
+                self.message(error,True,self.console,"Local log")
+            else:
+                self.message(str(value))
+        self._background(work,done)
+
+
+def run(paths,fd,note=""):
+    if Gdk.Screen.get_default() is None:
+        raise core.Problem("Open ASTRAL in a graphical desktop session.")
+    GLib.set_prgname("ASTRAL")
+    GLib.set_application_name("ASTRAL")
+    font()
+    window=Window(paths,fd,note)
+    Gtk.main()

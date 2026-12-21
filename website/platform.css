@@ -1,0 +1,93 @@
+header .bar { flex-wrap: wrap; }
+.platforms {
+  display: flex;
+  padding: .2rem;
+  gap: .2rem;
+  border-radius: .83rem;
+  background: var(--tint);
+  border: 1px solid var(--line);
+}
+.platforms a {
+  flex: 1 0 auto;
+  justify-content: center;
+  border-radius: .6rem;
+  padding: .5rem 1rem;
+  color: var(--text);
+  font-size: .91rem;
+}
+.platforms a[aria-current] {
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 .08rem .35rem #24004125;
+}
+.platforms a:hover { color: var(--link); }
+.linux .hero { min-height: clamp(27rem, 36vw, 37rem); }
+.field-note {
+  margin-top: 1.1rem;
+  font-size: .9rem;
+  color: var(--hero-text);
+  max-width: 29rem;
+  text-wrap: pretty;
+}
+.linux .actions a { min-width: 12rem; }
+.engines { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; margin-bottom: 2.5rem; }
+.engines article {
+  border: 1px solid var(--line);
+  border-radius: 1.1rem;
+  padding: clamp(1.2rem, 2.4vw, 2rem);
+  background: var(--surface);
+}
+.engine-type {
+  font-size: .76rem;
+  font-weight: 740;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  color: var(--link);
+}
+.engines h3 { font-size: 1.3rem; margin: .5rem 0 .8rem; }
+.engines h3::before { content: none; }
+.engines p:last-of-type, .verify p { font-size: .96rem; color: var(--text); line-height: 1.65; }
+.linux-setup > h2 { margin-bottom: 1.8rem; }
+.linux-setup code { overflow-wrap: anywhere; }
+.linux-setup ol { grid-template-columns: repeat(3, minmax(0,1fr)); }
+.verify { padding: 2.3rem 0; background: var(--surface); border-top: 1px solid var(--line); }
+.verify p { margin-top: .95rem; max-width: 72ch; }
+.verify p a { display: inline; }
+.file-links { display: flex; flex-wrap: wrap; gap: .7rem 1.5rem; margin: 1rem 0; font-size: .94rem; }
+@media (min-width: 48.01rem) {
+  .linux .hero {
+    background-image:
+      linear-gradient(90deg, rgb(var(--sky) / .98), rgb(var(--sky) / .88) min(36rem, 41%), transparent 68%),
+      var(--art);
+  }
+}
+@media (max-width: 62rem) and (min-width: 48.01rem) {
+  .linux .hero { background-image: linear-gradient(90deg, rgb(var(--sky) / .98), rgb(var(--sky) / .9) 50%, transparent 85%), var(--art); }
+  .field-note { max-width: 25rem; }
+}
+@media (max-width: 54rem) {
+  header .bar { gap: .5rem; padding: .75rem 0; }
+  .platforms { order: 3; width: 100%; }
+  .platforms a { flex: 1; }
+}
+@media (max-width: 48rem) {
+  .engines, .linux-setup ol { grid-template-columns: minmax(0,1fr); }
+  .engines { gap: .9rem; }
+  .field-note { max-width: 34rem; }
+  .linux .hero { min-height: 0; }
+}
+@media (max-width: 36rem) {
+  .field-note { font-size: .84rem; }
+  .linux .meta { gap: .55rem; }
+  .linux .actions a { min-height: 3.35rem; }
+}
+@media (max-width: 23rem) {
+  #theme[aria-checked=false] .day, #theme[aria-checked=true] .night { display: block; }
+  header .bar { gap: .3rem; }
+  nav a { font-size: .82rem; }
+  header .wordmark { font-size: .9rem; letter-spacing: .15em; }
+  .linux .meta { gap: .43rem; }
+}
+@media (max-width: 19rem) {
+  header .bar { justify-content: center; }
+}

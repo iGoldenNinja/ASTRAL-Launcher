@@ -1,0 +1,30 @@
+{
+  "linux": {
+    "ASTRAL-Linux-1.2.1-source-kit.tar.gz": "a9790ea0d3fc58d3a74eadeea299b777fe9c50ef6ba7a935a32d5e1d38bff7c3",
+    "ASTRAL-Linux-1.2.1-x86_64.tar.gz": "2736a8559207049665ad24e99fd92c8064b24fb50dc762d2d08e014d8d8b7c2e",
+    "SHA256SUMS": "f53ae58b27695d10b88c17250a9980199cc7dcaa2bfeb6d16c570f18b2c76fa6",
+    "SHA256SUMS.sig": "58c834b58c5a705be824af5c96d78c78418f3e2db934ce3e12a5f2335ee2e14e",
+    "astral-launcher-linux_1.2.1-1_amd64.deb": "69dddd40234abbb4f8d496f99e9cedf21f2a9a3124e3fe79896901282637fce4",
+    "linux-x86_64.json": "5b062012989be14a0e437e62b9242b25aba7faffa0738b37a885c865daa3352d"
+  },
+  "windows": {
+    "SETUP.txt": "f605c210252e09e705ac3cce829dd48097bac2f7454dc9a5eac07a4b6efa4ae1",
+    "SHA256SUMS.txt": "0528cf075b1cc7cf2db10569eec5f9d9fef789c4e262d423b2d4f514fda626b5",
+    "VERIFICATION.txt": "25fafdae207c0c7e17bd0392c4ddc4add9921724c21c5d15761e4d5e3bbd268f",
+    "WINDOWS-CONTENTS.sha256": "2cfd36663c308a17e002f9785b25fcec71f7a902b7dd596962ef66b8cc2f8fce",
+    "_headers": "47b36b1b7b98e8c11877e45a1b9366f34a53f62bb7105e9be3325d426d21958d",
+    "_redirects": "09006a793260ea0db4167abd482b17055e21b5750716b24ca491a3a77350c55e",
+    "assets/Inter-OFL.txt": "3b0a5fca3d17942cde889069889dedbbbd075e9b599968c82a95f4d944e9b345",
+    "assets/horizon-day.png": "baab844afaa0c45a5b45206f6dd0c85e4b42d79ec2f9c8246a9ed89a6f6dd417",
+    "assets/horizon-night.png": "473b94cda4311c44e026fd7befd2f7bf7cfb1c61017ca33f943f697b0d05d1c9",
+    "assets/horizon-star.svg": "f68ae5d26e6e8c6651abccf32b06e602c036cc4f9e31eecf6bb01aca5577fa47",
+    "assets/inter-latin.woff2": "3100e775e8616cd2611beecfa23a4263d7037586789b43f035236a2e6fbd4c62",
+    "history.css": "b9214bd065141fe4fd41167a1d841d44c47fce555437b6fa5dbd789210cea8ad",
+    "history.html": "7daf873a4016463c53988e6c173d45aeb9a2b6fa7350b08ac4df9e34226936e6",
+    "history.json": "75f597df3aecc95e3a5411f9f795887bdf5dfa37047f95e40d9208d09deb407a",
+    "index.html": "78679a96b3087f86c778b22f79fed3c698492b5413ebe878e5f68b55906076ad",
+    "style.css": "a5bda3456e4141d11b84607d95eaf23f631acd0247731857f2f999237e34293b",
+    "theme.js": "8314dd2c0f2ceb85787da5c17932d51419fdab1babdf9e0f937f5f91c814376d",
+    "updates/stable.json": "98c4d15baae407065c8d6fe053816fbf47a79afe3930cce19b33cc63be59519c"
+  }
+}

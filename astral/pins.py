@@ -1,0 +1,28 @@
+"""Frozen component digests for this release."""
+PINS = {
+    "assets/Inter-Latin.ttf": "03492ce7cbb5ca54283b27bc7fd32b91e7f086cdf127d471670ed1d782784300",
+    "assets/Inter-OFL.txt": "3b0a5fca3d17942cde889069889dedbbbd075e9b599968c82a95f4d944e9b345",
+    "assets/horizon-day.png": "baab844afaa0c45a5b45206f6dd0c85e4b42d79ec2f9c8246a9ed89a6f6dd417",
+    "assets/horizon-night.png": "473b94cda4311c44e026fd7befd2f7bf7cfb1c61017ca33f943f697b0d05d1c9",
+    "assets/horizon-star.svg": "f68ae5d26e6e8c6651abccf32b06e602c036cc4f9e31eecf6bb01aca5577fa47",
+    "assets/inter-latin.woff2": "3100e775e8616cd2611beecfa23a4263d7037586789b43f035236a2e6fbd4c62",
+    "payload/pengvin/Astral/Astral/Astral.ico": "e32e1ef9ff42db2b4b2605757f3e389398dd5fd915516ee1ab32a03004e047b4",
+    "payload/pengvin/Astral/Astral/Day.png": "7225b372a596a33b07bcecd2d1058d9adf497ba82d493d228ee201269a8e3db0",
+    "payload/pengvin/Astral/Astral/Night.png": "014b8ea926de2ff06ac9a5d7ac8a8d34a1bca2c55a4bc11280e9f37140ed0017",
+    "payload/pengvin/Astral/libastral.so": "9acbb00bc904654b5638f515f6448734c9b9d4cdb31a19e3c122af66858c7103",
+    "payload/pengvin/Astral/mod.toml": "11f14838b41db4f6fd697595d98026c73d7861095c1a26e855fc59be2b1c764b",
+    "payload/pengvin/pengvin": "887d0788a1f2d6d44050e82e0c01f55b91173620213ed443110639736cc65d5e",
+    "payload/trainer/Trainer.md": "24f98f6b6297d248c587db4162375e6eca2b3decca1cf12857ef7bf0d53df555",
+    "payload/trainer/mods/Astral.asi": "0f85c66d3e2fd881da269f11342e49477b6cd447103d221243ccd04efcb20044",
+    "payload/trainer/mods/Astral/Astral.ico": "e32e1ef9ff42db2b4b2605757f3e389398dd5fd915516ee1ab32a03004e047b4",
+    "payload/trainer/mods/Astral/Day.png": "7225b372a596a33b07bcecd2d1058d9adf497ba82d493d228ee201269a8e3db0",
+    "payload/trainer/mods/Astral/Night.png": "014b8ea926de2ff06ac9a5d7ac8a8d34a1bca2c55a4bc11280e9f37140ed0017",
+    "payload/trainer/mods/ViceHook.dll": "da4a5764db08ca018e5f50c747fec3d836994f03fd14404fa42aca9a755d5ad4",
+    "payload/trainer/mods/ViceHook.ini": "25be5b7bfdf2b88b7b3ba41e222f64e96a77fddaae6b590cbb889d3f7e2b081e",
+    "payload/trainer/notices/CREDITS.md": "e84c77685bf92e9e993abe539fc4cd64c340976b2a2f6b2faf9e4b2472b2ad5b",
+    "payload/trainer/notices/Kerosene-LICENSE": "7aa46a957c97c7dd5bf8da2c3a3acf56afd113a0a40a91ddfe8ef0fee9a4f90a",
+    "payload/trainer/notices/Stash-Bag-LICENSE": "01b126a82c41ab2a0debaf44098d2c78c11ec12666c2066702e24d429914816f",
+    "payload/trainer/notices/ViceHook/LICENSE": "fe15bbb2017be99571f485bf0c811f8aab5ea858ab18d776c45d077245838cfb",
+    "payload/trainer/notices/ViceHook/NOTICE.md": "9abe4bd8b4924e838dd43582a05581760c42d617ac3e5cdd3250afa29f646f8c",
+    "payload/vodka-linux-x86_64.tar.gz": "d0257c337cb826c4de482ebf53587add5b371c05710fbf974bf7ad2a38286e48"
+}
