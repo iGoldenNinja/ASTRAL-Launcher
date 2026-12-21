@@ -216,6 +216,30 @@ impl RouteClock {
     }
 }
 
+#[test]
+fn route_clock_counts_only_consecutive_active_polls_after_start() {
+    let s = Duration::from_secs;
+    let mut route = RouteClock {
+        start: Some(s(70)),
+        roam: None,
+        elapsed: Duration::ZERO,
+        previous: Duration::ZERO,
+        next_report: Duration::ZERO,
+        in_world: false,
+        timed_ordered: true,
+    };
+    // Startup still reaches the menu during loading.
+    assert_eq!(route.tick(s(14), false), s(14));
+    assert_eq!(route.tick(s(75), false), s(70));
+    assert_eq!(route.tick(s(80), true), s(70));
+    assert_eq!(route.tick(s(91), true), s(81));
+    // Focus, F10, or leaving the world suspends the clock, including the
+    // interval ending on the first active poll after the interruption.
+    assert_eq!(route.tick(s(95), false), s(81));
+    assert_eq!(route.tick(s(121), true), s(81));
+    assert_eq!(route.tick(s(123), true), s(83));
+}
+
 /// The host's input with the script's pad on host slot 0.
 struct Scripted {
     host: Box<dyn Source>,
@@ -297,13 +321,13 @@ impl Scripted {
 }
 
 impl Source for Scripted {
-    fn pad(&mut self, slot: usize) -> Option<PadState> {
+    fn pad(&mut self, slot: usize) -> Option<(PadState, u32)> {
         self.host.pad(slot)
     }
     fn pad_is_playstation(&self, slot: usize) -> bool {
         self.host.pad_is_playstation(slot)
     }
-    fn apply_script(&mut self, slot_zero: &mut Option<PadState>) {
+    fn apply_script(&mut self, slot_zero: &mut Option<PadState>) -> bool {
         let now = Instant::now();
         let age = now.saturating_duration_since(self.started);
         let focused = self.route.as_ref().is_none_or(|r| {
@@ -313,6 +337,7 @@ impl Source for Scripted {
         self.advance(now, elapsed);
         let host = slot_zero.unwrap_or_default();
         let mut pad = self.over(host);
+        let mut script_b = self.buttons & B != 0;
         if let Some(route) = &mut self.route {
             let in_world = route.in_world;
             let report = age >= route.next_report;
@@ -332,6 +357,7 @@ impl Source for Scripted {
             }
             if in_world && route.start.is_some_and(|start| elapsed < start) {
                 pad.buttons = host.buttons;
+                script_b = false;
             }
             if let Some(roam) = &mut route.roam {
                 use super::roam::Mode;
@@ -347,6 +373,8 @@ impl Source for Scripted {
                 let active = !self.pending.is_empty();
                 let overlay = roam.overlay(now, mode, active, intent, host);
                 pad = mode.filter(overlay.unwrap_or(pad), host);
+                // F10 handles script Back separately from physical B, even on overlap.
+                script_b &= mode == Mode::Car && overlay.is_none();
                 if report {
                     tracing::info!(
                         route_ms = elapsed.as_millis() as u64, focused, ?mode,
@@ -366,6 +394,7 @@ impl Source for Scripted {
             }
         }
         *slot_zero = Some(pad);
+        script_b
     }
     fn keys(&mut self) -> Vec<super::KeyState> {
         self.host.keys()

@@ -40,7 +40,7 @@ The site uses the reviewed HTML template and a fixed list of static assets from 
 
 1. Start from the public `main` tip and prepare **one** reviewed release commit on top of it. Do not push a branch containing internal candidate commits. Inspect the commit message, source, site, licenses and complete ZIP contents for private data. Update the version and build checks consistently. Keep the local `security/<version>-rc` ref used by the kit verifier on this final commit.
 2. Prepare final public documentation and packaging **before** review. Remove private review language from the public README, BUILD, SETUP and VERIFICATION files. Run `tools/package_candidate.py` as described in BUILD.md with `--public-ready` to stage the final unsigned bytes locally. This flag alone cannot publish anything. The workflow accepts only `public release, unsigned` for publication. It rejects metadata claiming a signed build until executable signature verification is implemented. Private kits cannot be published. Regenerate the complete kit and preview after all changes. Start your Markdown release notes with the exact contents of `preview/MIGRATION-NOTICE.md` and append the changes beneath the warning before obtaining review. This starter file stays outside both upload directories. Keep all private reviewer correspondence outside the source, kit and staging paths.
-3. Obtain independent clearance covering this exact revision, Windows ZIP, source ZIP, release notes and update method. The maintainer must authenticate the reviewer and evidence through a trusted channel. An operator-supplied JSON record tracks that decision and protects against an accidental change of bytes. The tool cannot authenticate the reviewer. No endorsement or branding rights follow from a technical review.
+3. For an external review, obtain independent clearance covering this exact revision, Windows ZIP, source ZIP, release notes and update method. The maintainer must authenticate the reviewer and evidence through a trusted channel. An operator-supplied JSON record tracks that decision and protects against an accidental change of bytes. The tool cannot authenticate the reviewer. No endorsement or branding rights follow from a technical review.
 4. Record the decision outside the repository. Replace the placeholders with the authenticated results only. Use full lowercase SHA-256 digests, including the exact bytes and line endings of the public release notes. Any changed artifact requires a new review.
 
 ~~~json
@@ -56,7 +56,15 @@ The site uses the reviewed HTML template and a fixed list of static assets from 
 }
 ~~~
 
-Both decision fields must read `PASS`. If either decision is missing, conditional or on hold, keep the release private.
+Both decision fields must read PASS for the external review path. Never supply an external decision on behalf of a reviewer.
+
+## Manual project owner decision for 1.2.0
+
+When an external assessment is unavailable, the project owner may explicitly approve the exact unsigned 1.2.0 release. This decision is distinct from any third-party assessment or endorsement. Keep the decision and reference outside the repository. Provide the package hashes, candidate commit, test results, release notes, known limitations and site manifest digest. Record the scope and wording of the owner’s explicit distribution decision. If that decision is conditional on specific final changes, verify those exact changes first and bind the resulting artifacts once. Distinguish an operator-recorded digest from an owner signature.
+
+Use the six fields from release.owner_binding(info, assets, site, notes), including site_manifest_sha256. Add only owner_decision set to APPROVE_PUBLIC_RELEASE, scope set to github-website-stable and approval_reference identifying the owner's decision. The digest covers the sorted website SHA-256 manifest including the feed and all staged content. Any byte change requires a new decision. The JSON records a decision and is unsigned. Check the original communication before use.
+
+For this route replace the --review option below with --owner-approval and the path to the owner decision JSON. The CLI rejects combined records. The exact-file, public status, forward-only, migration and staged rollout checks still apply.
 
 ## Publish only after explicit authorization
 

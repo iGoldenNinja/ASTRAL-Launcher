@@ -1,6 +1,16 @@
 // Traditional Chinese launcher translations.
 // Adapted from the Simplified Chinese catalog with OpenCC and Taiwan-specific wording.
 export default {
+  "6 + 6 at 40 FPS": "6 + 6，40 FPS",
+  "40 FPS is set by ASTRAL CPU scheduling in Advanced.": "進階設定中的 ASTRAL CPU 排程已將幀率限制為 40 FPS。",
+  "Both 6 + 6 modes use six rendering and six translation workers. Choose 40 FPS for more CPU headroom. Standard restores your saved cap and worker count. Shader preparation is separate.": "兩種 6 + 6 模式均使用 6 個渲染執行緒和 6 個指令轉譯執行緒。選擇 40 FPS 可減輕 CPU 負載。切換回標準模式會還原已儲存的幀率上限和執行緒數。著色器準備可另行設定。",
+  "Standard": "標準",
+  "6 render + 6 translate": "6 個算繪執行緒 + 6 個轉譯執行緒",
+  "Sharing shaders": "正在共用著色器",
+  "Share compatible shaders": "共用相容的著色器",
+  "Reuse verified shader and pipeline files between ASTRAL and VODKA 0.8 on this PC. First use can take a moment. Turning this off stops new sharing and keeps existing files.": "在這台電腦的 ASTRAL 和 VODKA 0.8 之間重複使用已驗證的著色器與管線檔案。首次使用可能需要一些時間。關閉後會停止共用新檔案，並保留現有檔案。",
+  "ASTRAL CPU scheduling": "ASTRAL CPU 排程",
+  "Standard uses your rendering thread count. Try six workers for rendering and six for command translation to improve frame pacing. Shader preparation has a separate CPU limit.": "標準模式會保留所選的算繪執行緒數。可嘗試為算繪和指令轉譯各分配 6 個執行緒，讓畫格間隔更穩定。著色器準備作業有獨立的 CPU 使用限制。",
   "Astral Night": "星夜",
   "Midnight, lavender and periwinkle": "午夜藍、薰衣草紫和長春花藍",
   "Home": "首頁",
@@ -17,8 +27,8 @@ export default {
   "Import story saves": "匯入劇情存檔",
   "No saves found automatically. Pick the folder containing your saves or its parent data folder.": "自動搜尋找不到存檔。請選擇存檔所在的資料夾或其上一層的資料目錄。",
   "Select your saves or data folder": "選擇存檔資料夾或資料目錄",
-  "ASTRAL is an independent fork of VODKA 0.7.0.": "ASTRAL 是 VODKA 0.7.0 的獨立分支。",
-  "ASTRAL is a fork of VODKA 0.7.0 tuned for the RTX 5080.": "ASTRAL 是 VODKA 0.7.0 的分支，已針對 RTX 5080 進行最佳化。",
+  "ASTRAL is an independent fork of VODKA 0.8.0.": "ASTRAL 是 VODKA 0.8.0 的獨立分支。",
+  "ASTRAL is a fork of VODKA 0.8.0 tuned for the RTX 5080.": "ASTRAL 是 VODKA 0.8.0 的分支，已針對 RTX 5080 進行最佳化。",
   "Astral": "Astral",
   "Orchid, lavender and periwinkle": "蘭紫、薰衣草紫與長春花藍",
   "Aircraft Pitch Forward": "機頭下俯",

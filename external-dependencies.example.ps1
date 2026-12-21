@@ -1,7 +1,7 @@
 # Dot-source in a fresh x64 MSVC PowerShell developer shell at the kit root.
 $env:RUSTUP_TOOLCHAIN = '1.98.1-x86_64-pc-windows-msvc'
-$env:VODKA_BUILD_ID = 'ASTRAL-1.1.5'
-$env:ASTRAL_TEST_APP = $null
+$env:VODKA_BUILD_ID = 'ASTRAL-1.2.0'
+$env:ASTRAL_TEST_APP = $env:ASTRAL_RELEASE_TEST = $null
 $env:RUSTFLAGS = $null
 $env:LARP_OPUS_SRC = $null
 $env:LARP_DEFLATE_SRC = $null

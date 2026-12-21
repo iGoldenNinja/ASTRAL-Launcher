@@ -34,8 +34,8 @@
       <div class="wrap">
         <p class="version">@LABEL@ @VERSION@ <span aria-hidden="true"></span> Windows x64</p>
         <h1 id="release">ASTRAL Launcher</h1>
-        <p class="intro">Switch between ASTRAL, VODKA and LARP with one set of saves and graphics settings.</p>
-        <p class="intro"><br><strong>Clean install required</strong><br>@MIGRATION@</p>
+        <p class="intro">ASTRAL now runs on VODKA 0.8.0 with the RTX 5080 crash mitigation and optional 40 FPS CPU scheduling. Switch builds with shared settings and saves.</p>
+        <p class="intro"><br><strong>Clean install required from 1.1.2 or an unofficial build</strong><br>@MIGRATION@</p>
         <div class="actions">
           <a class="download" href="./ASTRAL-@VERSION@-Windows.zip" download>
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg>
@@ -46,7 +46,7 @@
             Browse on GitHub
           </a>
         </div>
-        <p class="meta">Unsigned executables <span aria-hidden="true">·</span> <a href="./SHA256SUMS.txt">SHA-256 checksums</a> <span aria-hidden="true">·</span> <a href="./WINDOWS-CONTENTS.sha256">Files in the ZIP</a></p>
+        <p class="meta">Unsigned executables <span aria-hidden="true">·</span> <a href="./SHA256SUMS.txt">SHA-256 checksums</a> <span aria-hidden="true">·</span> <a href="./WINDOWS-CONTENTS.sha256">Files in the ZIP</a> <span aria-hidden="true">·</span> <a href="./history">Release history and rollback</a></p>
       </div>
     </section>
     <section class="requirements" aria-labelledby="needs">
@@ -60,7 +60,7 @@
             <div>x86-64-v3 CPU<small>Including AVX2</small></div>
           </li>
           <li><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5v15m0-13h19a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H2m5 0v2h8v-2M6 10v4m3-4v4"/><circle cx="16" cy="12" r="2.8"/></svg>
-            <div>DirectX 12 GPU<small>Compatible driver required</small></div>
+            <div>DirectX 12 GPU<small>Hardware ray tracing and a compatible driver</small></div>
           </li>
           <li><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 7a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2ZM2 10h20"/></svg>
             <div>Your own game files<small>No game files included</small></div>
@@ -88,6 +88,10 @@
         </li>
       </ol>
       <div class="tip">
+        <p><strong>Before updating</strong> · Keep a separate save backup. Save in-game and wait for the icon to disappear before closing. If shutdown takes too long, check your latest slot before continuing.</p>
+        <p>Standard scheduling stays on by default. Try <strong>Settings → Advanced → ASTRAL CPU scheduling → 6 + 6 at 40 FPS</strong> for lower CPU load at the cost of peak FPS. Results vary by scene and PC. Frame generation is separate.</p>
+        <p>Switch builds without reloading Home. ASTRAL 1.2 and VODKA 0.8 can reuse compatible shaders on this PC. The first transfer takes time. Older 1.1.5 shaders may need a fresh pass. Change this in <strong>Settings → Advanced → Share compatible shaders</strong>.</p>
+        <p>ASTRAL leaves NVIDIA application profiles unchanged. <a href="https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/v@VERSION@">Read the changes and known issues</a>.</p>
         <p>ASTRAL estimates hardware performance on your PC. You can limit CPU use during shader preparation to keep other apps responsive.</p>
         <p>ASTRAL checks for updates in the background. No GitHub account is required. Open <strong>Updates &amp; saves → Build updates</strong> to review a release. Downloads start only after you approve.</p>
       </div>

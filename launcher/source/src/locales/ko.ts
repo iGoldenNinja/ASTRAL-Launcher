@@ -1,6 +1,16 @@
 // Full Korean (ko) launcher translations for VODKA.
 // English source text is the fallback and the lookup key. Keep numbered placeholders ({0}, {1}, ...) intact.
 export default {
+  "6 + 6 at 40 FPS": "6 + 6 및 40 FPS",
+  "40 FPS is set by ASTRAL CPU scheduling in Advanced.": "고급 설정의 ASTRAL CPU 스케줄링에서 40 FPS로 제한했습니다.",
+  "Both 6 + 6 modes use six rendering and six translation workers. Choose 40 FPS for more CPU headroom. Standard restores your saved cap and worker count. Shader preparation is separate.": "두 6 + 6 모드 모두 렌더링 스레드 6개와 명령 변환 스레드 6개를 사용합니다. CPU 부하를 줄이려면 40 FPS를 선택하세요. 표준 모드로 돌아가면 저장한 프레임 제한과 스레드 수가 복원됩니다. 셰이더 준비는 별도로 설정합니다.",
+  "Standard": "표준",
+  "6 render + 6 translate": "렌더링 6개 + 변환 6개",
+  "Sharing shaders": "셰이더 공유 중",
+  "Share compatible shaders": "호환되는 셰이더 공유",
+  "Reuse verified shader and pipeline files between ASTRAL and VODKA 0.8 on this PC. First use can take a moment. Turning this off stops new sharing and keeps existing files.": "이 PC에서 ASTRAL과 VODKA 0.8이 검증된 셰이더 및 파이프라인 파일을 재사용합니다. 처음에는 시간이 걸릴 수 있습니다. 끄면 새 파일 공유를 중지하고 기존 파일은 유지합니다.",
+  "ASTRAL CPU scheduling": "ASTRAL CPU 스케줄링",
+  "Standard uses your rendering thread count. Try six workers for rendering and six for command translation to improve frame pacing. Shader preparation has a separate CPU limit.": "표준 모드는 설정한 렌더링 스레드 수를 유지합니다. 프레임 간격을 고르게 하려면 렌더링과 명령 변환에 각각 6개의 스레드를 사용해 보세요. 셰이더 준비에는 별도의 CPU 제한이 적용됩니다.",
   "Astral Night": "아스트랄 나이트",
   "Midnight, lavender and periwinkle": "미드나이트 블루, 라벤더, 페리윙클",
   "Home": "홈",
@@ -17,8 +27,8 @@ export default {
   "Import story saves": "스토리 모드 세이브 가져오기",
   "No saves found automatically. Pick the folder containing your saves or its parent data folder.": "자동 검색으로 세이브 파일을 찾지 못했습니다. 세이브 파일이 있는 폴더나 그 상위 데이터 폴더를 선택하세요.",
   "Select your saves or data folder": "세이브 폴더 또는 데이터 폴더 선택",
-  "ASTRAL is an independent fork of VODKA 0.7.0.": "ASTRAL은 VODKA 0.7.0에서 파생된 독립 버전입니다.",
-  "ASTRAL is a fork of VODKA 0.7.0 tuned for the RTX 5080.": "ASTRAL은 VODKA 0.7.0에서 파생된 버전으로 RTX 5080에 최적화되어 있습니다.",
+  "ASTRAL is an independent fork of VODKA 0.8.0.": "ASTRAL은 VODKA 0.8.0에서 파생된 독립 버전입니다.",
+  "ASTRAL is a fork of VODKA 0.8.0 tuned for the RTX 5080.": "ASTRAL은 VODKA 0.8.0에서 파생된 버전으로 RTX 5080에 최적화되어 있습니다.",
   "Astral": "Astral",
   "Orchid, lavender and periwinkle": "오키드, 라벤더, 페리윙클",
   "Aircraft Pitch Forward": "기수 내리기",

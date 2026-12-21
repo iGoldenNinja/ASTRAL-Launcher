@@ -75,6 +75,15 @@ mod ds_input {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AstralCpu {
+    #[default]
+    Standard,
+    SixPlusSix,
+    Smooth40,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct LaunchOptions {
@@ -91,6 +100,8 @@ pub struct LaunchOptions {
     pub rt: String,
     pub mip_bias: Option<f32>,
     pub subrender_workers: u8,
+    pub share_shaders: bool,
+    pub astral_cpu: AstralCpu,
     pub lazy_pipelines: bool,
     pub prepare_mode: String,
     pub perf_overlay: bool,
@@ -131,6 +142,8 @@ impl Default for LaunchOptions {
             rt: "hardware".into(),
             mip_bias: None,
             subrender_workers: 8,
+            share_shaders: true,
+            astral_cpu: AstralCpu::Standard,
             lazy_pipelines: false,
             prepare_mode: "full".into(),
             perf_overlay: false,

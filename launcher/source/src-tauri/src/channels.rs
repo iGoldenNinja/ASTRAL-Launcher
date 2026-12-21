@@ -9,7 +9,7 @@ use std::{fs,path::{Path,PathBuf},sync::Mutex};
 use tauri::{AppHandle,State,Emitter,async_runtime};
 
 pub(crate) fn defaults(id:&str)->Result<&'static str>{
-    match id { "fork"=>Ok("1.1.5"),"vodka"=>Ok("0.7.0"),"larp"=>Ok("1.3.1"),_=>bail!("Unrecognized build") }
+    match id { "fork"=>Ok(env!("CARGO_PKG_VERSION")),"vodka"=>Ok("0.7.0"),"larp"=>Ok("1.3.1"),_=>bail!("Unrecognized build") }
 }
 
 fn root(base:&Path)->Result<&Path>{base.parent().context("Missing launcher parent folder")}
@@ -476,6 +476,11 @@ mod tests {
         assert!(old.larp_exe.is_file());
         assert_eq!(fs::read(source.join("SDL3.dll")).unwrap(),b"library");
         assert!(!base.join("portable-start").exists());
+    }
+
+    #[test]
+    fn fork_and_launcher_ship_at_the_same_version() {
+        assert_eq!(defaults("fork").unwrap(), env!("CARGO_PKG_VERSION"));
     }
 
     #[test]

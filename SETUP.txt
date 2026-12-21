@@ -1,12 +1,21 @@
-ASTRAL Launcher 1.1.5 for Windows x64
+ASTRAL Launcher 1.2.0 for Windows x64
 One launcher for ASTRAL, VODKA and LARP
 
 Switch builds with shared graphics settings and a shared copy of your story
 saves. Check your PC locally and choose how many physical cores to use when
-preparing shaders. ASTRAL is an independent fork of VODKA 0.7.0. This release
+preparing shaders. ASTRAL is an independent fork of VODKA 0.8.0. This release
 includes the ASTRAL runtime and the F10 menu. It contains no game or save data.
 
-Clean installation required
+Updating from public ASTRAL 1.1.4 or 1.1.5
+
+Back up your saves separately. With the game closed, use Updates & saves
+> Build updates > Check now. Review ASTRAL 1.2.0. Choose Download & install
+and reopen ASTRAL to use the updated launcher. Confirm your selected build
+and save location. Prepare shaders again if prompted. The first run may
+take longer. The update installs a new ASTRAL runtime alongside older ones.
+It leaves separately installed VODKA and LARP builds in place.
+
+Clean installation required from 1.1.2 or an unofficial build
 
 If you used 1.1.2 or an earlier test build, skip its updater. It may
 report a missing ZIP because that package name has been retired. Keep the
@@ -21,7 +30,8 @@ Use Windows 10 or 11 x64, an x86-64-v3 CPU with AVX2, a current graphics
 driver and Microsoft Edge WebView2 Runtime. If WebView2 is missing, obtain
 the Evergreen Runtime from Microsoft at https://developer.microsoft.com/microsoft-edge/webview2/
 The runtime needs Direct3D 12 with enhanced barriers, Shader Model 6.6,
-Resource Binding Tier 3 and 32-lane waves. NVIDIA RTX is the main test target.
+Resource Binding Tier 3 and 32-lane waves. Use an RTX or Radeon RX 6000
+series or newer with hardware ray tracing and at least 8 GB of VRAM. NVIDIA RTX is the main test target.
 Radeon support is experimental. A local RX 9070 XT estimate does not verify
 your driver or the game. Other GPUs and virtual GPUs may lack required features. Local ratings are
 estimates based on CPU capabilities, model names and memory, not FPS guarantees.
@@ -30,7 +40,7 @@ Both executable files are unsigned. Check the release source and compare
 the ZIP's SHA-256 with SHA256SUMS.txt before opening it. For example, in
 PowerShell in your downloads folder, run
 
-  Get-FileHash .\ASTRAL-1.1.5-Windows.zip -Algorithm SHA256
+  Get-FileHash .\ASTRAL-1.2.0-Windows.zip -Algorithm SHA256
 
 For GitHub downloads use astral-portable-v2-win64.zip in the command
 and compare the result with the matching line in GitHub's SHA256SUMS.txt.
@@ -63,6 +73,14 @@ First launch
    the matching graphics features. Native mods and MFG-Unlocker default off.
 4. To bring progress across, follow the save steps below before playing.
    Select Play when ready. Press F10 in ASTRAL to open its in-game settings.
+
+Save before closing
+
+Save in-game and wait for the saving icon to disappear before closing the
+window. Avoid using Stop to finish a normal session. The game can miss its
+shutdown deadline even when the process exits successfully. The launcher
+warns if the engine reports this condition. Check your latest slot before
+playing again and keep a separate copy before restoring any progress.
 
 Save import and switching builds
 
@@ -128,6 +146,50 @@ each newer release it requires the same version, ZIP size and SHA-256 from
 iGoldenNinja/ASTRAL-Launcher on GitHub. An unavailable or mismatched source
 blocks the update. The check sends no hardware inventory, saves, game path
 or account tokens.
+
+Returning to an earlier release
+
+Open Updates & saves > Build updates > Release history or visit
+https://astral-launcher-win.pages.dev/history. Compare the full SHA-256
+before extraction. Close the game and launcher. Keep the current installation
+and your independent backup. Extract the chosen release in a different,
+empty NTFS directory. Install essentials and use a copy of a save made
+before the upgrade. Verify the exact slot loads before playing. Saves are
+not guaranteed to work across versions. For the return trip, reopen the
+preserved installation. Never overwrite it with a different version.
+Disable startup checks if you want to stay on a specific version.
+
+Switch builds and reuse shaders
+
+Choose a build on Home. ASTRAL checks the selected runtime and paths in
+place. Build upgrades keep the existing cache directories in this install.
+
+Settings > Advanced > Share compatible shaders is on by default. On Play
+or Prepare Shaders, the launcher links missing, compatible files between
+ASTRAL 1.2.x and VODKA 0.8.x under caches/shared-shaders/v1 on this PC.
+Large caches can take a minute or more to check the first time. Stop
+cancels the launch. The next attempt resumes without replacing files.
+
+This needs the default cache folders on the same local NTFS volume. LARP,
+custom cache paths and preparation records stay separate. Turning sharing
+off stops new transfers and keeps existing files. Cache links share disk
+storage. Do not edit them or transfer caches from other PCs.
+
+Older ASTRAL 1.1.5 translations use a different format. A compatible
+VODKA 0.8 cache may supply some or all of the matching files. Otherwise
+prepare shaders again. A new driver, graphics setting or engine change
+can require some work to repeat. A clean install uses fresh folders.
+
+Lower CPU usage during ASTRAL gameplay
+
+Use Settings > Advanced > ASTRAL CPU scheduling. Standard is the default.
+Both 6 + 6 choices request six render and six translation workers. The
+40 FPS option temporarily caps the rendered frame rate before frame
+generation. The other option keeps your saved frame limit. Standard
+restores your stored worker count and cap. Try the 40 FPS option for
+CPU headroom at the cost of peak frame rate. Results vary by hardware
+and scene. This setting is separate from shader preparation and leaves
+the other builds alone. ASTRAL does not edit the NVIDIA driver profile.
 
 Keep other apps responsive
 

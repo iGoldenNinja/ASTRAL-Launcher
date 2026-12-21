@@ -55,13 +55,13 @@ pub(crate) fn identify(base: &Path, c:&Config) -> Result<String> {
     Ok(item.id.clone())
 }
 
-pub(crate) fn switch(base:&Path,id:&str) -> Result<()> {
+pub(crate) fn switch(base:&Path,id:&str) -> Result<Config> {
     let mut config=Config::load(base)?;
     let old=identify(base,&config)?;
     let mut profiles=builds(base)?;
     let selected=profiles.iter().find(|p|p.id==id).context("Unknown build")?.clone();
     ensure!(selected.paths.larp_exe.is_file(), "Cannot find {}", selected.paths.larp_exe.display());
-    if id==old{return Ok(())}
+    if id==old{return Ok(config)}
     // Only the outgoing profile's paths can change. Launch settings stay shared.
     profiles.iter_mut().find(|p|p.id==old).context("Build not registered")?.paths=config.paths.clone();
     let mut paths=selected.paths;
@@ -70,7 +70,8 @@ pub(crate) fn switch(base:&Path,id:&str) -> Result<()> {
     config.paths=paths;
     config.validate()?;
     settings::atomic_write(&base.join("builds.json"),&serde_json::to_vec_pretty(&profiles)?)?;
-    config.save(base)
+    config.save(base)?;
+    Ok(config)
 }
 
 #[derive(Serialize)]
@@ -96,7 +97,7 @@ pub(crate) fn astral_builds(state:State<'_,Launcher>)->Reply<Vec<Item>>{
 }
 
 #[tauri::command]
-pub(crate) fn astral_select(state:State<'_,Launcher>,id:String)->Reply<()> {
+pub(crate) fn astral_select(state:State<'_,Launcher>,id:String)->Reply<Config> {
     let _op=state.operations.try_lock().map_err(|_|"An operation is running".to_string())?;
     let _settings=crate::settings_write(&state.settings_io)?;
     reply((||{
@@ -200,8 +201,10 @@ mod tests{
         c.launch.resolution="2560x1440".to_string();
         c.save(base).unwrap();
         for id in ["fork","vodka","larp","fork"]{
-            switch(base,id).unwrap();
+            let selected=switch(base,id).unwrap();
             let updated=Config::load(base).unwrap();
+            assert_eq!(selected.paths, updated.paths);
+            assert_eq!(selected.launch, updated.launch);
             assert_eq!(updated.launch.resolution,"2560x1440");
             assert_eq!(identify(base,&updated).unwrap(),id);
             assert_eq!(updated.paths.data_dir,base.join("profiles").join(id).join("data"));

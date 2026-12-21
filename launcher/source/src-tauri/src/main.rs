@@ -4,6 +4,7 @@ mod channels;
 mod launcher_swap;
 mod releases;
 mod shared_saves;
+mod shared_shaders;
 mod astral;
 mod astral_larp;
 mod astral_session;
@@ -66,7 +67,7 @@ fn bootstrap(state: State<'_, Launcher>) -> Bootstrap {
         Err(error) => (Config::initial(&state.base), Some(format!("{error:#}"))),
     };
     Bootstrap {
-        app_version: "1.1.5".to_owned(),
+        app_version: env!("CARGO_PKG_VERSION").to_owned(),
         system_language: config::system_language(),
         config,
         config_path: state.base.join("launcher-config.json"),
@@ -309,6 +310,7 @@ async fn install_update(
 const COMMUNITY_LINKS: &[(&str, &str)] = &[
     ("fluxer", "https://fluxer.gg/KWtkSeP9"),
     ("kofi", "https://ko-fi.com/skuza"),
+    ("astral-history", "https://astral-launcher-win.pages.dev/history"),
     ("larpcity-releases", "https://github.com/larpcity/larp/releases"),
     ("nvidia-driver", "https://www.nvidia.com/en-us/geforce/drivers/"),
 ];

@@ -175,7 +175,7 @@ fn cdn(url: &Url) -> bool {
 
 fn client(timeout: u64) -> Result<Client> {
     Client::builder()
-        .user_agent("ASTRAL-Launcher/1.1")
+        .user_agent("ASTRAL-Launcher/1.2")
         .https_only(true)
         .connect_timeout(Duration::from_secs(6))
         .timeout(Duration::from_secs(timeout))

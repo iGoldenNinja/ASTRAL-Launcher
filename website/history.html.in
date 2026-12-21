@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Release history and rollback · ASTRAL</title>
+  <link rel="icon" href="./assets/horizon-star.svg">
+  <script src="./theme.js"></script>
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./history.css">
+</head>
+<body>
+@HEADER@
+  <main class="wrap archive">
+    <a href="./">← Back to the launcher</a>
+    <h1>Release history</h1>
+    <p>Choose a Windows x64 version and compare its full SHA-256 with your download. The links go to the original GitHub releases. These packages are unsigned. Each requires your own game files.</p>
+    <div class="steps">
+      <p><strong>Going back to an earlier version?</strong> Close the game and launcher. Keep the working installation intact and make a separate backup of your saves. Extract the chosen ZIP to a new, empty NTFS folder and run <strong>Install essentials</strong>. Never copy old DLLs.</p>
+      <p>Import a copy of a save from before your upgrade. Confirm the exact slot loads and saves again before playing. Newer saves may be incompatible with older versions. An in-place downgrade is unsupported.</p>
+      <p>Startup checks only offer newer versions. Decline the offer or turn off checks to stay on your choice. To return, close this copy and reopen your preserved installation.</p>
+    </div>
+@CARDS@
+    <p class="detail">Each SHA-256 covers the complete ZIP. Compare the Windows hash using <code>Get-FileHash -Algorithm SHA256 .\your-download.zip</code> <a href="./history.json">Version data</a> · <a href="./SETUP.txt">Setup guide</a></p>
+  </main>
+</body>
+</html>

@@ -1,4 +1,4 @@
-ASTRAL Launcher 1.1.5 for Windows x64
+ASTRAL Launcher 1.2.0 for Windows x64
 
 Both ASTRAL.exe and vodka.exe are unsigned. Use the Windows ZIP and
 checksums from the same release. The GitHub and website ZIP names differ.
@@ -41,6 +41,48 @@ Checks you can repeat in a disposable environment
 6. Check the fixed website feed and exact GitHub digest and size match.
    Inspect startup consent, offline handling, mismatches, stale offers,
    public build records, cancellation and the launcher's replacement path.
+
+7. Test Standard, both 6 + 6 options and the return to Standard. Confirm
+   shader preparation and stock launches retain their original arguments.
+   Use a copied save. Check that the slot you saved is the one that reloads.
+8. Use Release history to verify the original download and hash before
+   extracting into a separate folder. Keep the old installation intact.
+
+9. With copied profiles, switch ASTRAL to VODKA and back. Check the
+   selected build, Home background and runtime path after each switch.
+   Cancel a first shader transfer, resume, then launch again. Check
+   launcher.log for files added, changed buckets and rejected entries.
+   Repeat with sharing off. Confirm the original saves stay intact.
+
+What was tested
+
+A disposable cache test on one PC linked 24,330 VSH5 files and 86,491
+VICBLOB1 files from VODKA 0.8.1. The ASTRAL CPU-side shader decoder
+and pipeline integrity checks accepted those files. Actual GPU cache
+hits depend on the graphics driver, device and game state. Browser tests
+with simulated launcher commands found no blank frames while switching.
+
+The earlier 0.8.0 test engine completed 108 gameplay runs on an RTX 5080
+and Ryzen 9 5900X without the target crash. The first-use guard was active.
+This does not establish that the crash is impossible. The guard was never
+disabled in an attempt to reproduce it. The final package differs in
+release identity, the engine JSON dependency and launcher behavior.
+
+All 108 window-close runs missed the suspension deadline. No pending-save
+timeout was recorded. Two single-autosave copies reopened in gameplay.
+These observations cannot confirm the last action or exact manual slot.
+Keep a separate backup and allow saves to complete before closing.
+Some test runs reported dropped indirect operations. Rendering may vary.
+
+The 40 FPS limit selected a 25 ms interval in all 31 timed runs requesting
+it. This trades peak FPS for CPU headroom. Performance and visual results
+on other hardware remain unverified. Windows Sandbox, full network behavior
+and in-place downgrade are outside the verified scope.
+
+The 183 replacement shader files come directly from the pinned VODKA
+0.8.0 Windows ZIP. All 86 metadata files matched a local compile. All
+97 DXIL files differed from local compiler output. Verify them against
+the upstream archive using the hash in BUILD-INFO.json.
 
 Limits
 

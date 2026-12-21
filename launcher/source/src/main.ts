@@ -109,7 +109,7 @@ let switching=false
 const buildDetails = {
   larp: ['LARP','1.3.1','Legacy controls', '<path d="M12 3 2 9l10 6 10-6-10-6ZM2 14l10 6 10-6"/>'],
   vodka: ['VODKA','0.7.0','Original build','<path d="M12 2.5 21 8v9l-9 5-9-5V8l9-5.5ZM3 8l9 5 9-5M12 13v9"/>'],
-  fork: ['ASTRAL','1.1.5','VODKA fork · ASTRAL F10','<path d="M6 8v8m12-8c0 6-12 2-12 8"/><circle cx="6" cy="5.5" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="18.5" r="2.5"/>']
+  fork: ['ASTRAL','1.2.0','VODKA 0.8.0 fork','<path d="M6 8v8m12-8c0 6-12 2-12 8"/><circle cx="6" cy="5.5" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="18.5" r="2.5"/>']
 } as const
 function edition():Edition {return builds.find(b=>b.active)?.id ?? 'fork'}
 function releaseLabel(id:Edition):string {
@@ -131,27 +131,91 @@ function buildTiles():string {
        <span>${b.installed?detail:b.id==='fork'?'Check installation':'Install from GitHub'}</span></span><i></i></button>`
   }).join('')}</div>`
 }
-async function changeBuild(id:string|undefined) {
-  if(!id || id===edition() || switching || updateInstalling || isBusyProcess() || runtimeBusy || modsBusy) return
+// Keep the window, theme, event listeners and decoded coastline mounted.
+// A completed native selection returns the exact config committed on disk.
+async function changeBuild(id:string|undefined, refresh=false):Promise<void> {
+  const next = builds.find(b=>b.id===id)
+  if(!next?.installed || (!refresh && id===edition()) || switching || updateInstalling ||
+    isBusyProcess() || runtimeBusy || modsBusy || setupBusy || externalGame) return
   switching=true
-  document.body.inert=true
+  const canvas=el('canvas')
+  if(canvas){canvas.inert=true;canvas.setAttribute('aria-busy','true')}
   try {
     await flushPendingWrites()
     if(lastSaveFailure) throw lastSaveFailure.error
-    await invoke('astral_select',{id})
-    window.location.reload()
+    const selected=await invoke<Config>('astral_select',{id:next.id})
+    ++updateRevision
+    ++runtimeRequest
+    ++settingsRequest
+    ++bindingsRevision
+    ++modsRequest
+    ++saveSourcesRequest
+    let runtimeError:unknown
+    const [checked,installed]=await Promise.all([
+      inspectPaths(selected.paths),
+      next.id==='larp'?Promise.resolve([] as Package[]):
+        invoke<Package[]>('runtime_status',{larpExe:selected.paths.larpExe})
+          .catch(error=>{runtimeError=error;return [] as Package[]}),
+    ])
+    // Commit in one turn. The previous screen stays usable visually while
+    // checks are in flight. Library and Home retain the same build array.
+    for(const build of builds)build.active=build.id===next.id
+    config=selected
+    boot.config=selected
+    document.documentElement.dataset.build=next.id
+    pathStates=checked
+    packages=installed
+    runtimesChecked=runtimeError===undefined
+    runtimeLoading=false
+    runtimeProgress=undefined
+    ready=pathsReady('play',pathStates)&&!essentialsPending().length
+    cacheEdit=undefined
+    cacheWrite=undefined
+    process=undefined
+    shaderResult=undefined
+    shaderStats=new ShaderStats()
+    telemetry={startedAt:null,fps:null,frameMs:null}
+    mods=undefined
+    setupResults={}
+    setupChecks=[]
+    setupLoading=false
+    saveSources=null
+    savesExtra=null
+    saveSourcesNotice=undefined
+    externalGame=null
+    setNotice(runtimeError,runtimeError!==undefined)
+    closePanels(false)
+    if(tab==='Play' && ready && el('pane')?.querySelector('.h-coast')){
+      // Replace the controls only, never the background paint layer.
+      const view=document.createElement('template')
+      view.innerHTML=renderPlay()
+      const pane=el('pane')!
+      for(const selector of ['.h-launch','#h-builds','.h-live','#h-quick','.h-strip']){
+        const old=pane.querySelector(selector), replacement=view.content.querySelector(selector)
+        if(!old || !replacement){renderPane();break}
+        old.replaceWith(replacement)
+      }
+    } else renderPane()
+    updateFactsBar()
+    updateSetupBadge()
+    void refreshSettings()
+    void refreshBindings()
+    void refreshSetup()
+    if(tab==='Mods' && next.id!=='larp')void refreshMods()
   } catch(e) {
-    document.body.inert=false
-    switching=false
     setNotice(e,true)
+  } finally {
+    switching=false
+    if(canvas){canvas.inert=false;canvas.removeAttribute('aria-busy')}
     updateChrome()
+    if(tab==='Play')el('h-build-button')?.focus({preventScroll:true})
   }
 }
 async function checkExternal() {
   if (process?.active || starting || switching) return
   try {
     const current=await invoke<string|null>('astral_external')
-    if (current!==externalGame && !process?.active) {
+    if (!switching && current!==externalGame && !process?.active) {
       externalGame=current
       updateChrome()
     }
@@ -484,6 +548,9 @@ function dlssFgStackState(): {
 
 /** Contextual dimming rules inspired by Downhill Revived (`when` + `offHint`). */
 function getFieldDimState(key: string): { disabled: boolean; offHint?: string } {
+  if (key === 'frame_rate' && config.launch.astralCpu === 'smooth40' && edition() === 'fork') {
+    return { disabled: true, offHint: t('40 FPS is set by ASTRAL CPU scheduling in Advanced.') }
+  }
   if (config.launch.dsInput === 'sdl' && ['dsTriggers', 'dsTriggerStrength', 'dsLightbar'].includes(key)) {
     return { disabled: true }
   }
@@ -855,7 +922,9 @@ function updateTopbarLiveChip(): void {
     chip.hidden = false
     const label = el('topbar-live-label')
     if (label) {
-      if (process.kind === 'play') {
+      if (process.message === 'Sharing shaders') {
+        label.textContent = t('Sharing shaders')
+      } else if (process.kind === 'play') {
         const elapsed = telemetry.startedAt ? formatDuration(Date.now() - telemetry.startedAt) : '00:00'
         const fpsPart = telemetry.fps != null ? ` · ${telemetry.fps.toFixed(0)} FPS` : ''
         label.textContent = t('Running {0}{1}', elapsed, fpsPart)
@@ -932,7 +1001,10 @@ function updateChrome(): void {
       statusText.textContent = t('Stopping…')
     } else if (process?.active) {
       statusDot.classList.add('live')
-      if (process.kind === 'play') {
+      if (process.message === 'Sharing shaders' && process.total) {
+        const percent = Math.min(99, Math.floor(100 * (process.done ?? 0) / process.total))
+        statusText.textContent = t('Sharing shaders') + ' · ' + percent + '%'
+      } else if (process.kind === 'play') {
         const elapsed = telemetry.startedAt ? formatDuration(Date.now() - telemetry.startedAt) : '00:00'
         statusText.textContent = t('Running · {0}', elapsed)
       } else if (process.kind === 'shaders') {
@@ -956,6 +1028,9 @@ function updateChrome(): void {
     } else if (externalGame) {
       statusDot.classList.add('warn')
       statusText.textContent='Game open outside ASTRAL'
+    } else if (process?.saveWarning) {
+      statusDot.classList.add('warn')
+      statusText.textContent = 'Check latest save'
     } else if (process?.failed) {
       statusDot.classList.add('danger')
       statusText.textContent = process.startupError === 'gameFiles' ? t('Check game folder') : t('Last run failed')
@@ -1158,7 +1233,7 @@ function updateHeroButtons(): void {
 function updateHeroLiveReadout(): void {
   const box = el('hero-telemetry')
   if (!box) return
-  const show = !!process?.active && process.kind === 'play'
+  const show = !!process?.active && process.kind === 'play' && process.message !== 'Sharing shaders'
   box.hidden = !show
   for (const item of document.querySelectorAll<HTMLButtonElement>('[data-action="astral-picture"]')) {
     item.disabled=isBusyProcess() || item.getAttribute('aria-pressed')==='true'
@@ -1215,7 +1290,9 @@ function updateShaderDrawer(): void {
   const pct = hasDeterminate ? Math.min(100, Math.round((Math.min(done, total) / total) * 100)) : null
 
   if (msgEl) {
-    if (hasDeterminate) {
+    if (process.message === 'Sharing shaders') {
+      msgEl.textContent = t('Sharing shaders')
+    } else if (hasDeterminate) {
       msgEl.textContent = t('Translating shaders · {0} / {1}', done.toLocaleString(getLanguage()), total.toLocaleString(getLanguage()))
     } else if (!process.message || /^preparing shaders$/i.test(process.message.trim()) || /^starting/i.test(process.message.trim())) {
       msgEl.textContent = t('Scanning game shader archives (~1–2 min on first pass)…')
@@ -1339,12 +1416,12 @@ function renderMfgBannerOnPlay(): string {
         <div class="mfg-inline-info">
           <span class="dot ${enabled ? 'ok' : 'hollow'}"></span>
           <span>
-            <strong>MFG-Unlocker v1.7.3</strong>
+            <strong>${config.launch.mfgUnlocker ? 'Custom MFG-Unlocker' : 'MFG-Unlocker v1.7.3'}</strong>
             <span class="mfg-inline-sub">${
               enabled
                 ? usingDlssFg
-                  ? t('Active · DLSS Frame Gen unlocked for RTX 20/30/40')
-                  : t('Ready · unlocks DLSS Frame Gen (2×–4×) on RTX 20/30/40')
+                  ? 'Requested for the next launch. Check in-game for support.'
+                  : 'Configured. Select DLSS frame generation to try it.'
                 : t('Installed but turned off')
             }</span>
           </span>
@@ -1365,13 +1442,13 @@ function renderMfgBannerOnPlay(): string {
       <div class="mfg-inline-info">
         <span class="dot warn"></span>
         <span>
-          <strong>${tx('Unlock Native DLSS Frame Generation')}</strong>
-          <span class="mfg-inline-sub">${tx('Install Streamline + built-in MFG-Unlocker (RTX 20/30/40) — much cleaner than FSR FG.')}</span>
+          <strong>Optional DLSS frame generation</strong>
+          <span class="mfg-inline-sub">Streamline and MFG-Unlocker for RTX 20, 30 and 40 series. Compatibility varies.</span>
         </span>
       </div>
       <div class="mfg-inline-actions">
         <button type="button" class="btn sm primary" data-action="install-dlss-fg">
-          ${icons.download}<span>${tx('Install & Unlock')}</span>
+          ${icons.download}<span>${tx('Install')}</span>
         </button>
       </div>
     </div>`
@@ -1439,6 +1516,7 @@ async function setPictureProfile(id?:string) {
 }
 
 function renderQuickGraphicsInner(): string {
+  const rate = getFieldDimState('frame_rate')
   const up = settingValue('upscaler')
   const fg = settingValue('frame_generation')
   const fgOff = fg === 'default' || fg === 'off'
@@ -1485,8 +1563,8 @@ function renderQuickGraphicsInner(): string {
       )}
       ${row('frames',
         t('FPS cap'),
-        t('Highest frame rate the game runs at.'),
-        renderSegmentedHtml('setting', 'frame_rate', settingValue('frame_rate'), segmentedTitleControls.frame_rate),
+        rate.offHint ?? t('Highest frame rate the game runs at.'),
+        renderSegmentedHtml('setting', 'frame_rate', rate.disabled ? '40' : settingValue('frame_rate'), segmentedTitleControls.frame_rate, rate.disabled),
       )}
     </div>
     ${renderXessBannerOnPlay()}
@@ -1734,9 +1812,10 @@ function renderPlay(): string {
 
 function renderTitleSettingRow(def: Definition): string {
   const isRes = def.launchOnly && def.key === 'resolution'
-  const current = isRes ? config.launch.resolution : displayChoice(def.key)
-  const modified = isRes ? isLaunchModified('resolution') : isTitleModified(def.key)
   const dim = getFieldDimState(def.key)
+  const capped = def.key === 'frame_rate' && dim.disabled
+  const current = isRes ? config.launch.resolution : capped ? '40' : displayChoice(def.key)
+  const modified = isRes ? isLaunchModified('resolution') : !capped && isTitleModified(def.key)
   const id = 'setting-' + def.key
   const desc = dim.disabled && dim.offHint ? dim.offHint
     : def.key === 'upscaler_mode' && isSeriesS() && !nativeAvailable()
@@ -1813,6 +1892,9 @@ function launchChoiceLabel(label: string): string {
 }
 
 function renderLaunchFieldRow(field: LaunchFieldMeta): string {
+  if (field.key === 'shareShaders' && edition() === 'larp') return ''
+  if (field.key === 'astralCpu' && edition() !== 'fork') return ''
+  if (field.key === 'subrenderWorkers' && edition() === 'fork' && ['sixPlusSix', 'smooth40'].includes(config.launch.astralCpu)) return ''
   const id = field.control === 'dll' ? 'path-mfgUnlocker' : 'option-' + field.key
   const val = config.launch[field.key]
   const modified = isLaunchModified(field.key)
@@ -1835,6 +1917,7 @@ function renderLaunchFieldRow(field: LaunchFieldMeta): string {
   }
 
   if (field.key === 'useMfgUnlocker' && nativeMfg() && !config.launch.useMfgUnlocker) return ''
+  if (field.key === 'useMfgUnlocker') desc = 'Requests the optional frame generation unlocker. Check support in-game.'
   if (field.key === 'useMfgUnlocker' && !dim.disabled) {
     const stack = dlssFgStackState()
     if (stack.checked) {
@@ -2677,11 +2760,11 @@ function drawSettingsTabContent(): void {
               <div class="setting-label-row">
                 <span class="setting-label">${tx('NVIDIA Driver Shader Profile')}</span>
               </div>
-              <p class="setting-desc">${tx('Changes NVIDIA driver settings. May ask for administrator approval.')}</p>
+              <p class="setting-desc">${edition()==='fork' ? 'ASTRAL leaves your NVIDIA driver profile unchanged.' : tx('Changes NVIDIA driver settings. May ask for administrator approval.')}</p>
             </div>
-            <div class="setting-control-cell">
+            ${edition()==='fork' ? '' : `<div class="setting-control-cell">
               <button type="button" class="btn sm" data-process="profile">${icons.spark}<span>${tx('Apply NV Profile')}</span></button>
-            </div>
+            </div>`}
           </div>` : ''}
         </div>
       </div>`)
@@ -3350,36 +3433,44 @@ function wireConsoleScroll(): void {
  * Backend Data Sync & IPC Actions
  * ============================================================================ */
 
-async function refreshReady(): Promise<void> {
+async function inspectPaths(paths:Paths):Promise<Record<keyof Paths,PathCheckState>> {
+  const checked={...pathStates}
   const allKeys: (keyof Paths)[] = ['gameDir', 'larpExe', 'dataDir', 'cacheDir', 'bindings', 'shaderReplace']
-  const snapshot = allKeys.map(k => config.paths[k])
+  const snapshot = allKeys.map(k => paths[k])
 
   const results = await Promise.allSettled(
     allKeys.map((key, i) => invoke<void>('check_path', { key, path: snapshot[i] })),
   )
 
-  if (allKeys.some((k, i) => config.paths[k] !== snapshot[i])) return
-
-  const wasReady = ready
   allKeys.forEach((key, i) => {
     const field = pathFields.find(f => f.key === key)!
     const raw = snapshot[i]
     const res = results[i]
     if (res.status === 'fulfilled') {
       if (field.optional && !raw) {
-        pathStates[key] = { state: 'optional', detail: key === 'shaderReplace' ? 'Auto' : 'Optional' }
+        checked[key] = { state: 'optional', detail: key === 'shaderReplace' ? 'Auto' : 'Optional' }
       } else {
-        pathStates[key] = { state: 'ok', detail: field.optional ? 'Active' : 'Ready' }
+        checked[key] = { state: 'ok', detail: field.optional ? 'Active' : 'Ready' }
       }
     } else {
       const reason = String(res.reason ?? 'Invalid path')
-      pathStates[key] = {
+      checked[key] = {
         state: raw ? 'error' : 'missing',
         detail: raw ? reason : 'Not set',
       }
     }
   })
 
+  return checked
+}
+
+async function refreshReady(): Promise<void> {
+  const current=config
+  const snapshot={...current.paths}
+  const checked=await inspectPaths(snapshot)
+  if(current!==config || (Object.keys(snapshot) as (keyof Paths)[]).some(k=>config.paths[k]!==snapshot[k]))return
+  const wasReady=ready
+  pathStates=checked
   ready = pathsReady('play', pathStates) && !essentialsPending().length
   if (tab === 'Play' && (wasReady !== ready || !ready)) {
     renderPane()
@@ -3936,19 +4027,23 @@ async function refreshSaveSources(): Promise<void> {
 async function refreshPcChecks(): Promise<void> {
   if (setupLoading) return
   setupLoading = true
+  const requestConfig = config
   if (tab === 'Setup') renderPane()
   try {
-    setupChecks = await invoke<SetupCheck[]>('pc_checks', {
+    const result = await invoke<SetupCheck[]>('pc_checks', {
       config,
       console: config.launch.console,
       texture: settingValue('texture_detail'),
     })
+    if (config===requestConfig) setupChecks=result
   } catch (error) {
-    setNotice(error, true)
+    if (config===requestConfig) setNotice(error, true)
   } finally {
-    setupLoading = false
-    if (tab === 'Setup') renderPane()
-    updateSetupBadge()
+    if (config===requestConfig) {
+      setupLoading = false
+      if (tab === 'Setup') renderPane()
+      updateSetupBadge()
+    }
   }
 }
 
@@ -4027,12 +4122,12 @@ function renderSetupRow(check: SetupCheck): string {
           <h2 class="runtime-title">${tx(check.title)}</h2>
           <span class="runtime-tag setup-tag-${esc(check.status)}">${esc(label)}</span>
         </div>
-        <p class="runtime-detail">${esc(backendText(check.detail))}</p>
+        <p class="runtime-detail">${check.id==='nvprofile' && edition()==='fork' ? 'ASTRAL leaves your NVIDIA driver profile unchanged.' : esc(backendText(check.detail))}</p>
         ${result ? `<p class="runtime-files-note">${esc(backendText(result))}</p>` : ''}
       </div>
       <div class="runtime-actions" role="group" aria-label="${tx(check.title)}">
         ${
-          check.fix
+          check.fix && !(check.id==='nvprofile' && edition()==='fork')
             ? `<button type="button" class="btn sm ${check.status === 'bad' ? 'primary' : ''}" data-action="setup-fix" data-fix="${esc(check.id)}"${busy || setupBusy ? ' disabled' : ''} title="${esc(flags)}">
                 ${busy ? icons.refresh : icons.check}<span>${esc(busy ? t('Applying…') : t(check.fix))}</span>
               </button>`
@@ -5166,7 +5261,7 @@ function mountShell(): void {
   app.innerHTML = `
     <div class="app-frame" id="app-frame">
       <header class="h-header" data-tauri-drag-region>
-        <div class="h-brand" data-tauri-drag-region aria-label="ASTRAL Launcher 1.1">
+        <div class="h-brand" data-tauri-drag-region aria-label="ASTRAL Launcher 1.2.0">
           <i aria-hidden="true" data-tauri-drag-region></i>
           <span data-tauri-drag-region>ASTRAL</span>
         </div>
@@ -5196,7 +5291,7 @@ function mountShell(): void {
             ${shaderLimitControl('preset')}
             <button type="button" data-process="shaders" disabled>${icons.shaders}<span>${tx('Prepare Shaders')}</span></button>
             <div id="play-facts"></div>
-            <p><b>ASTRAL Launcher 1.1.5</b><br>${tx('ASTRAL is an independent fork of VODKA 0.7.0.')}</p>
+            <p><b>ASTRAL Launcher 1.2.0</b><br>${tx('ASTRAL is an independent fork of VODKA 0.8.0.')}</p>
           </section>
         </div>
         <div class="win-controls" role="group" aria-label="${tx('Window controls')}">
@@ -5270,6 +5365,7 @@ async function main(): Promise<void> {
   await prepareLibrary({
     builds,
     importSaves:()=>void runAction('show-saves'),
+    refresh:()=>changeBuild(edition(),true),
     blocked:()=>!!(switching || isBusyProcess() || runtimeBusy || modsBusy || updateInstalling || setupBusy || externalGame),
     flush:async()=>{await flushPendingWrites(); if(lastSaveFailure)throw lastSaveFailure.error},
   })
@@ -5281,9 +5377,10 @@ async function main(): Promise<void> {
   await Promise.all([
     listen<ProcessStatus>('process-status', ({ payload }) => {
       const wasActive = !!process?.active
+      const finishedSharing = process?.message === 'Sharing shaders' && payload.message !== 'Sharing shaders'
       process = payload
       if (tab === 'Mods' && wasActive !== process.active) renderPane()
-      if (process.active && !wasActive) resetLiveMetrics(process.kind)
+      if (process.active && (!wasActive || finishedSharing)) resetLiveMetrics(process.kind)
       if (!process.active) {
         stopping = false
         if (process.kind === 'shaders') shaderResult = { interrupted: process.cancelled || process.failed }
@@ -5292,7 +5389,7 @@ async function main(): Promise<void> {
           const refined = refineFailureNotice(process)
           setNotice(refined.text, true, refined.actions)
         } else {
-          setNotice(process.message, process.failed)
+          setNotice(process.message, process.failed || process.saveWarning)
         }
         if (process.kind === 'play') void refreshSettings()
       }

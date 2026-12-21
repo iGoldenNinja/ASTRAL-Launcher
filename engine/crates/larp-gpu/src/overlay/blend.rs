@@ -1,183 +1,259 @@
-//! Settings blend pass adapted from LarpCity 1.2.3, crates/larp-gpu/src/overlay.rs (GPL-3.0).
-//! A single draw, with a clamped read from the menu's immutable upload buffer.
+//! Host-only overlay composition. No translated shaders or title pipeline cache.
+
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use windows::Win32::Foundation::RECT;
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
-use windows::core::s;
 
-use crate::host::{Host, transition};
+use super::fit::Fit;
 
 const SOURCE: &str = r#"
-#define RS "RootConstants(num32BitConstants=8, b0), SRV(t0)"
-cbuffer Set : register(b0) { uint left; uint top; uint pitch; uint linear_light; uint wide; uint high; uint pq; float paper_white; };
-ByteAddressBuffer picture : register(t0);
-static const float PQ_M1 = 0.1593017578125, PQ_M2 = 78.84375;
-static const float PQ_C1 = 0.8359375, PQ_C2 = 18.8515625, PQ_C3 = 18.6875;
-static const float3x3 BT709_TO_BT2020 = {
-0.6274039, 0.3292830, 0.0433131,
-0.0690973, 0.9195404, 0.0113623,
-0.0163914, 0.0880133, 0.8955953,
+Texture2D<float4> panel : register(t0);
+cbuffer Params : register(b0) {
+    int2 origin;
+    float paper_white_nits;
+    uint linear_output;
 };
-[RootSignature(RS)]
 float4 corner(uint i : SV_VertexID) : SV_Position {
-return float4(float(i & 1) * 4.0 - 1.0, float(i >> 1) * 4.0 - 1.0, 0.0, 1.0);
+    return float4((i & 1) * 4.0 - 1.0, 1.0 - (i >> 1) * 4.0, 0.0, 1.0);
 }
-[RootSignature(RS)]
-float4 shade(float4 at : SV_Position) : SV_Target {
-// Kept inside the picture: helper lanes past its edge must not read
-// outside the buffer (a root view has no bounds check).
-uint2 p = uint2(clamp(int2(at.xy) - int2(left, top), int2(0, 0), int2(wide, high) - 1));
-uint word = picture.Load(p.y * pitch + p.x * 4);
-float4 c = float4(word & 255, (word >> 8) & 255, (word >> 16) & 255, word >> 24) / 255.0;
-if (linear_light != 0) {
-    float3 lo = c.rgb / 12.92;
-    float3 hi = pow((c.rgb + 0.055) / 1.055, 2.4);
-    c.rgb = lerp(hi, lo, step(c.rgb, 0.04045));
+float3 linear_to_pq(float3 nits) {
+    float3 y = saturate(nits / 10000.0);
+    float3 p = pow(y, 0.1593017578125);
+    return pow((0.8359375 + 18.8515625 * p) / (1.0 + 18.6875 * p), 78.84375);
 }
-if (pq != 0) {
-    c.rgb = mul(BT709_TO_BT2020, pow(c.rgb, 2.2)) * (paper_white / 10000.0);
-    float3 q = pow(saturate(c.rgb), PQ_M1);
-    c.rgb = pow((PQ_C1 + PQ_C2 * q) / (1 + PQ_C3 * q), PQ_M2);
-}
-return c;
+float4 texel(float4 at : SV_Position) : SV_Target {
+    float4 col = panel.Load(int3(int2(at.xy) - origin, 0));
+    // Convert straight display RGB, then premultiply in the target's space.
+    float3 straight = saturate(col.rgb / max(col.a, 1e-4));
+    if (paper_white_nits > 0.0) {
+        float3 lin709 = pow(saturate(straight), 2.2);
+        float3 lin2020 = float3(
+            0.6274039 * lin709.r + 0.3292830 * lin709.g + 0.0433131 * lin709.b,
+            0.0690973 * lin709.r + 0.9195404 * lin709.g + 0.0113623 * lin709.b,
+            0.0163914 * lin709.r + 0.0880133 * lin709.g + 0.8955953 * lin709.b
+        );
+        col.rgb = linear_to_pq(lin2020 * paper_white_nits) * col.a;
+    } else if (linear_output != 0) {
+        float3 linear709 = (straight <= 0.04045) ? straight / 12.92 : pow((straight + 0.055) / 1.055, 2.4);
+        col.rgb = linear709 * col.a;
+    }
+    return col;
 }
 "#;
 
-struct Pass {
+// One immutable descriptor per live texture, including pooled and retiring
+// textures. Never overwrite an in-flight view, even after a long queue stall.
+pub(super) struct Pass {
+    views: ID3D12DescriptorHeap,
+    free: AtomicU64,
+    step: u32,
     root: ID3D12RootSignature,
-    vs: Vec<u8>,
-    ps: Vec<u8>,
     made: Mutex<Vec<(i32, Option<ID3D12PipelineState>)>>,
 }
-// SAFETY: D3D12 objects are free-threaded.
-unsafe impl Send for Pass {}
-// SAFETY: as above.
-unsafe impl Sync for Pass {}
 
-fn pass(host: &Host) -> Option<&'static Pass> {
+pub(super) struct View<'a> {
+    pass: &'a Pass,
+    slot: u32,
+}
+
+impl Drop for View<'_> {
+    fn drop(&mut self) {
+        self.pass.free.fetch_or(1 << self.slot, Ordering::Release);
+    }
+}
+
+pub(super) fn pass(device: &ID3D12Device) -> Option<&'static Pass> {
     static PASS: OnceLock<Option<Pass>> = OnceLock::new();
-    PASS.get_or_init(|| {
-        let made = || -> windows::core::Result<Pass> {
-            let vs = crate::host::compile(SOURCE, s!("corner"), s!("vs_5_1"))?;
-            let ps = crate::host::compile(SOURCE, s!("shade"), s!("ps_5_1"))?;
-            // SAFETY: the root signature is inside the pixel shader.
-            let root: ID3D12RootSignature = unsafe { host.device.CreateRootSignature(0, &ps[..])? };
-            Ok(Pass { root, vs, ps, made: Mutex::default() })
-        };
-        made().inspect_err(|e| tracing::warn!(error = %e, "overlay: no blend pass, the menu is drawn solid")).ok()
+    PASS.get_or_init(|| match Pass::new(device) {
+        Ok(pass) => Some(pass),
+        Err(e) => {
+            tracing::warn!(error = %e, "overlay: could not create the blend pass");
+            None
+        }
     })
     .as_ref()
 }
 
-fn pipeline(host: &Host, pass: &Pass, format: DXGI_FORMAT) -> Option<ID3D12PipelineState> {
-    let mut made = pass.made.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some((_, p)) = made.iter().find(|m| m.0 == format.0) {
-        return p.clone();
-    }
-    let code = |bytes: &[u8]| D3D12_SHADER_BYTECODE { pShaderBytecode: bytes.as_ptr().cast(), BytecodeLength: bytes.len() };
-    let mut blend = D3D12_BLEND_DESC::default();
-    blend.RenderTarget[0] = D3D12_RENDER_TARGET_BLEND_DESC {
-        BlendEnable: true.into(),
-        SrcBlend: D3D12_BLEND_SRC_ALPHA,
-        DestBlend: D3D12_BLEND_INV_SRC_ALPHA,
-        BlendOp: D3D12_BLEND_OP_ADD,
-        SrcBlendAlpha: D3D12_BLEND_ZERO,
-        DestBlendAlpha: D3D12_BLEND_ONE,
-        BlendOpAlpha: D3D12_BLEND_OP_ADD,
-        RenderTargetWriteMask: 0x7,
-        ..Default::default()
-    };
-    let mut formats = [DXGI_FORMAT(0); 8];
-    formats[0] = format;
-    // SAFETY: the description points at live data and never releases its pointer.
-    let p = unsafe {
-        let desc = D3D12_GRAPHICS_PIPELINE_STATE_DESC {
-            pRootSignature: std::mem::transmute_copy(&pass.root),
-            VS: code(&pass.vs[..]),
-            PS: code(&pass.ps[..]),
-            BlendState: blend,
-            SampleMask: u32::MAX,
-            RasterizerState: D3D12_RASTERIZER_DESC {
-                FillMode: D3D12_FILL_MODE_SOLID,
-                CullMode: D3D12_CULL_MODE_NONE,
-                DepthClipEnable: true.into(),
-                ..Default::default()
+impl Pass {
+    fn new(device: &ID3D12Device) -> windows::core::Result<Pass> {
+        let kind = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+        let range = D3D12_DESCRIPTOR_RANGE {
+            RangeType: D3D12_DESCRIPTOR_RANGE_TYPE_SRV,
+            NumDescriptors: 1,
+            BaseShaderRegister: 0,
+            RegisterSpace: 0,
+            OffsetInDescriptorsFromTableStart: D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND,
+        };
+        let params = [
+            D3D12_ROOT_PARAMETER {
+                ParameterType: D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
+                Anonymous: D3D12_ROOT_PARAMETER_0 {
+                    DescriptorTable: D3D12_ROOT_DESCRIPTOR_TABLE { NumDescriptorRanges: 1, pDescriptorRanges: &range },
+                },
+                ShaderVisibility: D3D12_SHADER_VISIBILITY_PIXEL,
             },
-            PrimitiveTopologyType: D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE,
-            NumRenderTargets: 1,
-            RTVFormats: formats,
-            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            D3D12_ROOT_PARAMETER {
+                ParameterType: D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS,
+                Anonymous: D3D12_ROOT_PARAMETER_0 {
+                    Constants: D3D12_ROOT_CONSTANTS {
+                        ShaderRegister: 0,
+                        RegisterSpace: 0,
+                        Num32BitValues: 4,
+                    },
+                },
+                ShaderVisibility: D3D12_SHADER_VISIBILITY_PIXEL,
+            },
+        ];
+        let desc = D3D12_ROOT_SIGNATURE_DESC {
+            NumParameters: params.len() as u32,
+            pParameters: params.as_ptr(),
             ..Default::default()
         };
-        host.device.CreateGraphicsPipelineState::<ID3D12PipelineState>(&desc)
+        // SAFETY: the description points at the live parameters and range.
+        // The blob's bytes are used before it is dropped; plain
+        // heap creation and queries.
+        unsafe {
+            let mut blob: Option<windows::Win32::Graphics::Direct3D::ID3DBlob> = None;
+            D3D12SerializeRootSignature(&desc, D3D_ROOT_SIGNATURE_VERSION_1, &mut blob, None)?;
+            let blob = blob.ok_or_else(windows::core::Error::empty)?;
+            let bytes = std::slice::from_raw_parts(blob.GetBufferPointer().cast::<u8>(), blob.GetBufferSize());
+            let root: ID3D12RootSignature = device.CreateRootSignature(0, bytes)?;
+            let views: ID3D12DescriptorHeap = device.CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
+                Type: kind,
+                NumDescriptors: u64::BITS,
+                Flags: D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
+                NodeMask: 0,
+            })?;
+            Ok(Pass {
+                free: AtomicU64::new(u64::MAX),
+                step: device.GetDescriptorHandleIncrementSize(kind),
+                views,
+                root,
+                made: Mutex::default(),
+            })
+        }
     }
-    .inspect_err(|e| tracing::warn!(error = %e, format = format.0, "overlay: no blend pipeline for this format"))
-    .ok();
-    made.push((format.0, p.clone()));
-    p
+
+    pub fn view(&self, device: &ID3D12Device, texture: &ID3D12Resource) -> Option<View<'_>> {
+        let mask = self.free.fetch_update(Ordering::AcqRel, Ordering::Acquire, |free| {
+            (free != 0).then(|| free & (free - 1))
+        }).ok()?;
+        let slot = mask.trailing_zeros();
+        // SAFETY: this slot is exclusively held until the last reference
+        // retires. A typed, single-mip RGBA texture needs no custom view.
+        unsafe {
+            let mut cpu = self.views.GetCPUDescriptorHandleForHeapStart();
+            cpu.ptr += (slot * self.step) as usize;
+            device.CreateShaderResourceView(texture, None, cpu);
+            crate::shows::wrote(cpu, Some(texture), "as an overlay panel");
+        }
+        Some(View { pass: self, slot })
+    }
+
+    pub fn pipeline(&self, device: &ID3D12Device, format: DXGI_FORMAT) -> Option<ID3D12PipelineState> {
+        let mut made = self.made.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, pipeline)) = made.iter().find(|m| m.0 == format.0) {
+            return pipeline.clone();
+        }
+        if format == DXGI_FORMAT_R10G10B10A2_UNORM && crate::hdr::hdr_active() {
+            let nits = crate::hdr::paper_white();
+            tracing::debug!(nits, white_pq10 = crate::hdr::pq_word([255; 3], nits) & 1023,
+                "overlay: reference white for HDR10 composition");
+        }
+        let pipeline = match self.make(device, format) {
+            Ok(pipeline) => Some(pipeline),
+            Err(e) => {
+                tracing::warn!(error = %e, format = format.0, "overlay: could not create a blend pipeline");
+                None
+            }
+        };
+        made.push((format.0, pipeline.clone()));
+        pipeline
+    }
+
+    fn make(&self, device: &ID3D12Device, format: DXGI_FORMAT) -> windows::core::Result<ID3D12PipelineState> {
+        use windows::core::s;
+        let vs = crate::host::compile(SOURCE, s!("corner"), s!("vs_5_1"))?;
+        let ps = crate::host::compile(SOURCE, s!("texel"), s!("ps_5_1"))?;
+        let code = |bytes: &[u8]| D3D12_SHADER_BYTECODE { pShaderBytecode: bytes.as_ptr().cast(), BytecodeLength: bytes.len() };
+        let mut blending = D3D12_BLEND_DESC::default();
+        blending.RenderTarget[0] = D3D12_RENDER_TARGET_BLEND_DESC {
+            BlendEnable: true.into(),
+            SrcBlend: D3D12_BLEND_ONE,
+            DestBlend: D3D12_BLEND_INV_SRC_ALPHA,
+            BlendOp: D3D12_BLEND_OP_ADD,
+            SrcBlendAlpha: D3D12_BLEND_ONE,
+            DestBlendAlpha: D3D12_BLEND_INV_SRC_ALPHA,
+            BlendOpAlpha: D3D12_BLEND_OP_ADD,
+            LogicOp: D3D12_LOGIC_OP_NOOP,
+            RenderTargetWriteMask: D3D12_COLOR_WRITE_ENABLE_ALL.0 as u8,
+            ..Default::default()
+        };
+        let mut targets = [DXGI_FORMAT_UNKNOWN; 8];
+        targets[0] = format;
+        // SAFETY: the description points at live data through the call.
+        unsafe {
+            let desc = D3D12_GRAPHICS_PIPELINE_STATE_DESC {
+                pRootSignature: std::mem::transmute_copy(&self.root),
+                VS: code(&vs[..]),
+                PS: code(&ps[..]),
+                BlendState: blending,
+                SampleMask: u32::MAX,
+                RasterizerState: D3D12_RASTERIZER_DESC {
+                    FillMode: D3D12_FILL_MODE_SOLID,
+                    CullMode: D3D12_CULL_MODE_NONE,
+                    DepthClipEnable: true.into(),
+                    ..Default::default()
+                },
+                PrimitiveTopologyType: D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE,
+                NumRenderTargets: 1,
+                RTVFormats: targets,
+                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                ..Default::default()
+            };
+            device.CreateGraphicsPipelineState(&desc)
+        }
+    }
+
+    pub fn begin(&self, list: &ID3D12GraphicsCommandList, target: D3D12_CPU_DESCRIPTOR_HANDLE, pipeline: &ID3D12PipelineState) {
+        // SAFETY: open present list, back in RENDER_TARGET. Pass objects
+        // and pipeline live for the process, as for the display planes.
+        unsafe {
+            list.SetDescriptorHeaps(&[Some(self.views.clone())]);
+            list.SetGraphicsRootSignature(&self.root);
+            list.SetPipelineState(pipeline);
+            list.OMSetRenderTargets(1, Some(&target), false, None);
+            list.IASetPrimitiveTopology(windows::Win32::Graphics::Direct3D::D3D_PRIMITIVE_TOPOLOGY(4));
+        }
+    }
 }
 
-fn takes(format: DXGI_FORMAT) -> bool {
-    [DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R10G10B10A2_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT]
-        .contains(&format)
+impl View<'_> {
+    pub fn draw(&self, list: &ID3D12GraphicsCommandList, fit: Fit, size: (u32, u32), format: DXGI_FORMAT, white: f32) {
+        let (x, y) = (fit.x, fit.y);
+        let (w, h) = size;
+        let constants = [x, y, white.to_bits(), u32::from(format == DXGI_FORMAT_R16G16B16A16_FLOAT)];
+        // SAFETY: begin bound the heap and target. The panel's texture is
+        // shader-readable and the caller retains its view through retirement.
+        unsafe {
+            let mut gpu = self.pass.views.GetGPUDescriptorHandleForHeapStart();
+            gpu.ptr += u64::from(self.slot * self.pass.step);
+            list.SetGraphicsRootDescriptorTable(0, gpu);
+            list.SetGraphicsRoot32BitConstants(1, constants.len() as u32, constants.as_ptr().cast(), 0);
+            list.RSSetViewports(&[D3D12_VIEWPORT {
+                TopLeftX: x as f32, TopLeftY: y as f32, Width: w as f32, Height: h as f32,
+                MinDepth: 0.0, MaxDepth: 1.0,
+            }]);
+            list.RSSetScissorRects(&[RECT {
+                left: x as i32, top: y as i32, right: (x + w) as i32, bottom: (y + h) as i32,
+            }]);
+            list.DrawInstanced(3, 1, 0, 0);
+        }
+    }
 }
 
-/// Whether a picture can be blended over a back buffer of `format`.
-pub(super) fn ready(host: &Host, format: DXGI_FORMAT) -> bool {
-    takes(format) && pass(host).is_some_and(|p| pipeline(host, p, format).is_some())
-}
-
-/// Records `picture` (RGBA rows `pitch` bytes apart, `size` pixels)
-/// blended over `back` (a copy destination, left so) at `at`.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn draw(
-    host: &Host,
-    list: &ID3D12GraphicsCommandList,
-    back: &ID3D12Resource,
-    format: DXGI_FORMAT,
-    (width, height): (u32, u32),
-    picture: &ID3D12Resource,
-    pitch: u32,
-    at: (u32, u32),
-    size: (u32, u32),
-) -> bool {
-    if !takes(format) || at.0 >= width || at.1 >= height {
-        return false;
-    }
-    let Some(pass) = pass(host) else { return false };
-    let Some(pipeline) = pipeline(host, pass, format) else { return false };
-    let rtv = host.rtv(0, Some(back), None);
-    let linear = u32::from(format == DXGI_FORMAT_R16G16B16A16_FLOAT);
-    let pq = u32::from(format == DXGI_FORMAT_R10G10B10A2_UNORM && crate::hdr::hdr_active());
-    let words = [at.0, at.1, pitch, linear, size.0.max(1), size.1.max(1), pq, crate::hdr::paper_white().to_bits()];
-    let rect = RECT {
-        left: at.0 as i32,
-        top: at.1 as i32,
-        right: (at.0 + size.0).min(width) as i32,
-        bottom: (at.1 + size.1).min(height) as i32,
-    };
-    // SAFETY: an open list; live resources; the pass lives as long as the process.
-    unsafe {
-        list.ResourceBarrier(&[transition(back, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_RENDER_TARGET)]);
-        list.SetGraphicsRootSignature(&pass.root);
-        list.SetPipelineState(&pipeline);
-        list.SetGraphicsRoot32BitConstants(0, words.len() as u32, words.as_ptr().cast(), 0);
-        list.SetGraphicsRootShaderResourceView(1, picture.GetGPUVirtualAddress());
-        list.OMSetRenderTargets(1, Some(&rtv), false, None);
-        list.RSSetViewports(&[D3D12_VIEWPORT {
-            TopLeftX: 0.0,
-            TopLeftY: 0.0,
-            Width: width as f32,
-            Height: height as f32,
-            MinDepth: 0.0,
-            MaxDepth: 1.0,
-        }]);
-        list.RSSetScissorRects(&[rect]);
-        list.IASetPrimitiveTopology(windows::Win32::Graphics::Direct3D::D3D_PRIMITIVE_TOPOLOGY(4));
-        list.DrawInstanced(3, 1, 0, 0);
-        list.ResourceBarrier(&[transition(back, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_DEST)]);
-    }
-    true
-}
+#[cfg(test)]
+mod tests;

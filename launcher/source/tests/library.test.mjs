@@ -131,6 +131,7 @@ async function updateHarness({checks=true,due=true,installed=true,offline=false,
     invoke:async(cmd,input)=>{
       calls.push({cmd,...input})
       if(cmd==='library_info')return info
+      if(cmd==='open_link')return
       if(cmd==='scan_channel'){
         if(offline)throw Error('offline')
         return input.id==='fork'?release:{...release,id:input.id,newer:false}
@@ -151,6 +152,16 @@ async function updateHarness({checks=true,due=true,installed=true,offline=false,
   await new Promise(resolve=>setImmediate(resolve))
   return {lib,calls,dialog,badge,notifications,release,click:dataset=>handlers.click({target:new Element(dataset)})}
 }
+
+test('Release history opens the fixed website only on demand and never installs',async()=>{
+  const {lib,calls,dialog,click}=await updateHarness({checks:false})
+  lib.openLibrary()
+  assert.match(dialog.innerHTML,/manual rollback/)
+  assert.ok(!calls.some(c=>c.cmd==='open_link'))
+  await click({history:''})
+  assert.deepEqual(calls.filter(c=>c.cmd==='open_link'),[{cmd:'open_link',name:'astral-history'}])
+  assert.ok(!calls.some(c=>c.cmd==='install_channel'||c.cmd==='scan_channel'))
+})
 
 test('A startup offer stays quiet until the player approves the exact ASTRAL release',async()=>{
   const {lib,calls,dialog,badge,notifications,release,click}=await updateHarness()

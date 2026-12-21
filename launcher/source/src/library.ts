@@ -16,7 +16,7 @@ type BackupInventory={
 type Release={id:ID;version:string;filename:string;newer:boolean;url:string;sha256:string;size:number}
 type Transfer={id:ID;received:number;size:number}
 type Action={kind:'download';release:Release}|{kind:'save';action:ID|'on'|'off'}
-type Model={importSaves:()=>void;builds:Item[];blocked:()=>boolean;flush:()=>Promise<void>}
+type Model={importSaves:()=>void;refresh?:()=>Promise<void>;builds:Item[];blocked:()=>boolean;flush:()=>Promise<void>}
 let model:Model
 let info:Info
 let dialog:HTMLDialogElement
@@ -72,6 +72,9 @@ function versions():string{
       <div class="lib-line"><strong id="lib-start-label">Check for updates at startup</strong>
         <button type="button" class="lib-toggle" role="switch" aria-labelledby="lib-start-label" aria-checked="${info.startupChecks}" data-startup ${working?'disabled':''}></button></div>
       <small>ASTRAL checks its website and verifies new versions with GitHub. VODKA and LARP check GitHub directly. No sign-in required. You choose when to install.</small>
+      <div class="lib-line"><strong>Earlier versions</strong>
+        <button type="button" class="btn sm" data-history>Release history ↗</button></div>
+      <small>For a manual rollback, back up your saves first. Download and check the chosen ZIP, then extract it in a separate empty folder. Startup checks never install an update automatically.</small>
     </section>`
 }
 async function loadBackups():Promise<void>{
@@ -139,7 +142,7 @@ function paint():void{
   updateNotice()
   if(!dialog.open)return
   const expanded=dialog.querySelector<HTMLDetailsElement>('#lib-backups details')?.open
-  dialog.innerHTML=`<header><div><b>Updates & saves</b><small>ASTRAL Launcher 1.1.5</small></div>
+  dialog.innerHTML=`<header><div><b>Updates & saves</b><small>ASTRAL Launcher 1.2.0</small></div>
     <button aria-label="Close" type="button" class="lib-x" data-dismiss ${working?'disabled':''}>${close}</button></header>
     <main>${prompt?`<section class="lib-review">${review(prompt)}<progress hidden></progress></section>`:`
       <div class="lib-tabs">
@@ -216,7 +219,12 @@ export async function prepareLibrary(options:Model):Promise<void>{
   dialog.setAttribute('aria-label','Updates and saves')
   document.body.append(dialog)
   dialog.addEventListener('cancel',e=>{if(working)e.preventDefault()})
-  dialog.addEventListener('close',()=>{if(refreshOnClose)window.location.reload();else updateNotice()})
+  dialog.addEventListener('close',()=>{
+    const refresh=refreshOnClose
+    refreshOnClose=false
+    if(refresh)void model.refresh?.()
+    updateNotice()
+  })
   dialog.addEventListener('click',async e=>{
     const button=e.target instanceof Element?e.target.closest('button'):null
     if(!button||working)return
@@ -224,6 +232,7 @@ export async function prepareLibrary(options:Model):Promise<void>{
     try{
       if('import' in d){dialog.close();model.importSaves();return}
       if('dismiss' in d){dialog.close();return}
+      if('history' in d){await invoke('open_link',{name:'astral-history'});return}
       if('scan' in d){await scan();return}
       if('startup' in d){
         working=true

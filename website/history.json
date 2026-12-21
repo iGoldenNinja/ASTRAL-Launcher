@@ -1,0 +1,23 @@
+[
+  {
+    "version": "1.1.5",
+    "windows_sha256": "dfdba87d7359a64aaa31cea7f2cdd9cbc6df6db9418d59f263a905d9a78103d9",
+    "source_sha256": "12624bd15ab7136df1a15bd3eceb653da7a2fad019a7aa681fde82f28f59d611",
+    "notes": "Version-only update of 1.1.4. The last stable release before the move to the 0.8.0 engine.",
+    "compatibility": "Use a separate folder and a copy of your pre-upgrade saves. Turn off startup checks to stay on this version."
+  },
+  {
+    "version": "1.1.4",
+    "windows_sha256": "2d5d9beb00dcb4f3e33cc0f4a07903e05dd007165a033d1e62fae54acb7ee703",
+    "source_sha256": "40271c6be0057a8775f95a9b014d076d6c1ea12ddd61322d2fb4272f5aed66f6",
+    "notes": "Introduced the current opt-in launcher update channel, checked runtime carryover and bounded shared-save backups.",
+    "compatibility": "Use a separate folder. Install essentials again and test a copy of the original save before resuming play."
+  },
+  {
+    "version": "1.1.2",
+    "windows_sha256": "06f2e4dbbc426c2723153a84f2c086bb83669d4aa6a4aef00dcc40b531a59b8f",
+    "source_sha256": "e5bedccbe9392a3ba8e34bef7eb7467a827b951079eebc01f2d396cd961c4fe5",
+    "notes": "Original public build. Retained for historical access only. Its retired updater can carry old DLLs between versions.",
+    "compatibility": "Avoid the built-in updater. To leave this version, use a fresh installation in a new empty folder. Import only a copy of your saves."
+  }
+]

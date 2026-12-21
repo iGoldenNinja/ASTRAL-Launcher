@@ -243,6 +243,19 @@ export const launchFields: LaunchFieldMeta[] = [
     control: 'toggle',
   },
   {
+    key: 'shareShaders',
+    label: 'Share compatible shaders',
+    description: 'Reuse verified shader and pipeline files between ASTRAL and VODKA 0.8 on this PC. First use can take a moment. Turning this off stops new sharing and keeps existing files.',
+    control: 'toggle',
+  },
+  {
+    key: 'astralCpu',
+    label: 'ASTRAL CPU scheduling',
+    description: 'Both 6 + 6 modes use six rendering and six translation workers. Choose 40 FPS for more CPU headroom. Standard restores your saved cap and worker count. Shader preparation is separate.',
+    control: 'select',
+    choices: [['standard', 'Standard'], ['sixPlusSix', '6 render + 6 translate'], ['smooth40', '6 + 6 at 40 FPS']],
+  },
+  {
     key: 'subrenderWorkers',
     label: 'Rendering threads',
     description: 'CPU threads used for rendering. Choose 5 to 8.',
@@ -508,6 +521,8 @@ export const advancedEngineFields: string[] = [
   'prepareMode',
   'lazyPipelines',
   'gpuCrashDiagnostics',
+  'shareShaders',
+  'astralCpu',
   'subrenderWorkers',
   'mipBias',
   'streamBudget',

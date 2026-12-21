@@ -21,6 +21,50 @@ registerHooks({
 const { backendText } = await import('../src/backend-text.ts')
 const { esc, renderChoices, renderSwitch } = await import('../src/ui.ts')
 const read = file => readFileSync(new URL(file, import.meta.url), 'utf8')
+test('ASTRAL CPU scheduling is reversible and leaves other builds and manual counts alone', async () => {
+  const main = ts.createSourceFile('main.ts', read('../src/main.ts'), ts.ScriptTarget.Latest, true)
+  const names = ['renderLaunchFieldRow', 'handleLaunchInput', 'setLaunchOptionValue', 'getFieldDimState']
+  const functions = main.statements.filter(node => ts.isFunctionDeclaration(node) && names.includes(node.name?.text))
+  let channel = 'fork'
+  const launch = { astralCpu: 'standard', subrenderWorkers: 7 }
+  const events = []
+  const state = {
+    config: { launch }, launchFields, edition: () => channel, icons: {},
+    isLaunchModified: () => false, isNvidiaGpu: () => true, settingValue: () => '60',
+    tx: s => s, t: s => s, esc, launchChoiceLabel: s => s, HTMLInputElement: class {},
+    saveConfig: async s => { events.push(s) }, refreshSettingsViewPreservingFocus: () => {},
+  }
+  const code = functions.map(node => node.getText(main)).join('\n')
+  runInNewContext(ts.transpile(code, { target: ts.ScriptTarget.ES2022 }), state)
+  const render = key => state.renderLaunchFieldRow(launchFields.find(item => item.key === key))
+  const change = value => state.handleLaunchInput({ value, reportValidity: () => true }, 'astralCpu')
+  assert.equal(advancedEngineFields.filter(key => key === 'astralCpu').length, 1)
+  assert.match(render('astralCpu'), /<option value="standard" selected>/)
+  assert.match(render('subrenderWorkers'), /<option value="7" selected>/)
+  change('sixPlusSix')
+  assert.equal(launch.astralCpu, 'sixPlusSix')
+  assert.match(render('astralCpu'), /<option value="sixPlusSix" selected>/)
+  assert.equal(render('subrenderWorkers'), '')
+  assert.equal(state.getFieldDimState('frame_rate').disabled, false)
+  change('smooth40')
+  assert.equal(launch.astralCpu, 'smooth40')
+  assert.match(render('astralCpu'), /<option value="smooth40" selected>/)
+  assert.equal(render('subrenderWorkers'), '')
+  assert.equal(state.getFieldDimState('frame_rate').disabled, true)
+  assert.match(state.getFieldDimState('frame_rate').offHint, /40 FPS/)
+  assert.equal(state.getFieldDimState('frame_generation').disabled, false)
+  for (channel of ['vodka', 'larp']) {
+    assert.equal(render('astralCpu'), '')
+    assert.match(render('subrenderWorkers'), /<option value="7" selected>/)
+    assert.equal(state.getFieldDimState('frame_rate').disabled, false)
+  }
+  channel = 'fork'
+  change('standard')
+  assert.equal(launch.subrenderWorkers, 7)
+  assert.equal(state.getFieldDimState('frame_rate').disabled, false)
+  assert.match(render('subrenderWorkers'), /<option value="7" selected>/)
+  assert.equal(events.length, 3)
+})
 const languages = LAUNCHER_LANGUAGES.map(([code]) => code).filter(code => !['en', 'auto'].includes(code))
 globalThis.document = { documentElement: {} }
 

@@ -1,4 +1,4 @@
-//! Opt-in experiment for the NVIDIA SetPipelineState failure on indirect draws.
+//! ASTRAL mitigation for the NVIDIA SetPipelineState failure on indirect draws.
 //! Neither mode controls D3D12 or driver background work.
 use std::sync::RwLock;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering::*};
@@ -26,7 +26,7 @@ static MAX_NS: AtomicU64 = AtomicU64::new(0);
 
 fn select(nvidia: bool, option: Option<&str>) -> u8 {
     match (nvidia, option) {
-        (true, Some("first")) => FIRST,
+        (true, None | Some("first")) => FIRST,
         (true, Some("cross")) => CROSS,
         _ => OFF,
     }
@@ -115,7 +115,7 @@ mod tests {
         for option in [None, Some("first"), Some("cross"), Some("1")] {
             assert_eq!(select(false, option), OFF);
         }
-        assert_eq!(select(true, None), OFF);
+        assert_eq!(select(true, None), FIRST);
         assert_eq!(select(true, Some("on")), OFF);
     }
 

@@ -1,17 +1,24 @@
 # ASTRAL source acknowledgments
 
-ASTRAL is a fork of [VODKA 0.7.0](https://github.com/skuza-oss/vodka/releases/tag/v0.7.0)
+ASTRAL is a fork of [VODKA 0.8.0](https://github.com/skuza-oss/vodka/releases/tag/v0.8.0)
 by skuza and contributors. The engine and launcher retain the upstream GNU
 General Public License. The engine workspace specifies GPL-3.0-or-later.
 See LICENSE, engine/README.md, engine/LICENSE and launcher/LICENSE.
 
-## F10 settings menu
+## Engine and launcher
 
-The layout, input hints, help and drawing code in
-engine/crates/larp-hle/src/settings/menu/look.rs adapt the LarpCity v1.3.1
-settings painter. The blend pass in engine/crates/larp-gpu/src/overlay/blend.rs
-comes from LarpCity 1.2.3 and is also present in v1.3.1. ASTRAL integrates the
-painter with its own settings, controls and rendering path.
+The runtime follows the [0.8.0 engine source](https://github.com/skuza-oss/vodka/tree/7fc1ea06e380a0159d895c24743615d24f23bcdc).
+The replacement shaders and associated licenses come from that release's
+Windows package. ASTRAL adds its NVIDIA indirect pipeline guard, leaves the
+driver profile unchanged and applies ASTRAL styling to the 0.8.0 F10 overlay.
+The separate launcher builds on ASTRAL 1.1.5.
+
+## LarpCity attribution
+
+Previous ASTRAL settings work used the LarpCity v1.3.1 menu and overlay.
+This release uses the 0.8.0 overlay implementation in
+engine/crates/larp-overlay. The historical reference sources and notices
+remain available under licenses/LarpCity-1.3.1.
 
 [LarpCity v1.3.1](https://github.com/larpcity/larp/tree/01a5913403c77f5f86823079791e963f92998daf)
 declares GPL-3.0-or-later. The upstream license, contributor acknowledgments

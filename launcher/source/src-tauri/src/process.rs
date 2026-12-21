@@ -46,6 +46,7 @@ struct Status {
     failed: bool,
     cancelled: bool,
     startup_error: Option<StartupError>,
+    save_warning: bool,
 }
 
 #[derive(Serialize, Clone)]
@@ -660,6 +661,67 @@ fn prepare_args(mode: &str) -> &'static [&'static str] {
     }
 }
 
+fn append_preparation(child: &mut Command, config: &Config, root: &Path, id: &str) {
+    let paths = &config.paths;
+    let launch = &config.launch;
+    child.arg("prepare-shaders").arg(&paths.game_dir);
+    if id == "fork" {
+        // 0.8.0 keys offline pipelines by console, and reads screen effects
+        // from the selected profile. Older stock engines lack this option.
+        child.args(["--console", &launch.console]);
+        if paths.data_dir.is_absolute() {
+            child.env("LARP_DATA_DIR", &paths.data_dir);
+        }
+        // Match the playback manifest for Balanced. Do not perform any of
+        // Play's binding, save, overlay or third-party plug-in setup here.
+        if launch.prepare_mode == "balanced" {
+            child.env("LARP_RT", "hardware")
+                .env("LARP_ULTRAWIDE", if launch.ultrawide { "1" } else { "0" });
+            if let Some(path) = resolve_runtime_dir(root, &paths.game_dir, "streamline", "sl.interposer.dll") {
+                child.env("LARP_STREAMLINE_DIR", path);
+            }
+            if launch.resolution != DEFAULT {
+                child.env("LARP_RESOLUTION", &launch.resolution);
+            }
+            if launch.disable_native_mods {
+                child.env(NATIVE_MODS_OVERRIDE, "1");
+            } else if let Ok(Some(dir)) = crate::mods::extra_dir(config) {
+                child.env("LARP_MODS_DIR", dir);
+            }
+            if let Some(bias) = launch.mip_bias {
+                child.env("LARP_MIP_BIAS", bias.to_string());
+            }
+        }
+    }
+    child.args(prepare_args(&launch.prepare_mode));
+}
+
+#[test]
+fn astral_preparation_uses_the_selected_console_without_changing_stock_cli() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut c = Config::default();
+    c.paths.game_dir = temp.path().join("title");
+    c.paths.data_dir = temp.path().join("local");
+    c.launch.console = "series-s".into();
+    c.launch.prepare_mode = "balanced".into();
+    c.launch.resolution = "2560x1440".into();
+    c.launch.disable_native_mods = true;
+    let mut private = Command::new("test-only");
+    append_preparation(&mut private, &c, temp.path(), "fork");
+    crate::astral::runner_mode(&mut private, "fork", temp.path());
+    let args: Vec<_> = private.get_args().skip(2).map(|s|s.to_str().unwrap()).collect();
+    assert_eq!(args, ["--console", "series-s", "--prepare-mode", "balanced"]);
+    for (k, v) in [("LARP_DATA_DIR", c.paths.data_dir.to_str().unwrap()),
+                   ("LARP_RT", "hardware"), ("LARP_RESOLUTION","2560x1440"),
+                   ("VODKA_NV_INDIRECT_GUARD","first"), (NATIVE_MODS_OVERRIDE,"1")] {
+        assert!(private.get_envs().any(|(key,value)| key == k && value.and_then(|x| x.to_str()) == Some(v)));
+    }
+    let mut stock = Command::new("test-only");
+    append_preparation(&mut stock, &c, temp.path(), "vodka");
+    assert!(!stock.get_args().any(|s| s == "--console"));
+    assert!(!c.paths.data_dir.exists());
+}
+
 fn unsupported_preparation(lower: &str) -> bool {
     (lower.contains("--prepare-mode") && lower.contains("unexpected argument"))
         || (lower.contains("prepare-shaders")
@@ -748,10 +810,28 @@ struct Diagnostics {
     packs: [Option<(Instant, u64, u64)>; 2],
     stderr_lines: u64,
     packs_breakpoint: Option<Instant>,
+    suspend_late: bool,
+    save_timeout: bool,
 }
 
 impl Diagnostics {
+    // A zero exit code alone gives no evidence of a completed save.
+    fn save_warning(&self, kind: Kind) -> Option<&'static str> {
+        if kind != Kind::Play {
+            None
+        } else if self.save_timeout {
+            Some("A save was still pending at exit. Keep your backup and check the latest slot before playing again.")
+        } else if self.suspend_late {
+            Some("The game closed before suspension finished. Check your latest save before continuing. Save in-game and wait for the save icon to disappear before closing.")
+        } else {
+            None
+        }
+    }
+
     fn observe(&mut self, line: &Line, lower: &str) {
+        self.suspend_late |= lower.contains("title: ending (did not finish suspending in time)");
+        self.save_timeout |= lower.contains("game save: shutdown grace expired")
+            || lower.contains("game save: console close timed out waiting for pending updates");
         if let Some(at) = lower.find("panicked at ") {
             self.panic = Some(line.text[at..].trim().to_owned());
         }
@@ -937,6 +1017,66 @@ impl Output {
 #[path = "ingame.rs"]
 mod ingame;
 
+// Scheduling is a child-process option. Do not edit shared graphics settings,
+// hardware profiles, shader preparation limits, or the manual renderer value.
+fn apply_astral_cpu(child: &mut Command, id: &str, kind: Kind, mode: config::AstralCpu) {
+    child.env_remove("ASTRAL_FRAME_SMT").env_remove("ASTRAL_LAB_PACK");
+    if id != "fork" || kind != Kind::Play {
+        return;
+    }
+    match mode {
+        config::AstralCpu::Standard => {}
+        config::AstralCpu::SixPlusSix | config::AstralCpu::Smooth40 => {
+            child.env("LARP_SUBRENDER_WORKERS", "6").env("LARP_THIN_THREADS", "6");
+            // Only this child gets the cap. The shared library retains the
+            // chosen FPS, and the game marks the override fixed in F10.
+            if mode == config::AstralCpu::Smooth40 {
+                child.env("LARP_FRAME_RATE", "40");
+            }
+        }
+    }
+}
+
+#[test]
+fn astral_cpu_is_opt_in_and_unchanged_on_stock_and_preparation_commands() {
+    use config::AstralCpu::{SixPlusSix, Smooth40, Standard};
+    let legacy: config::LaunchOptions = serde_json::from_str(r#"{"subrenderWorkers":7}"#).unwrap();
+    assert_eq!(legacy.astral_cpu, Standard);
+    assert_eq!(legacy.subrender_workers, 7);
+    assert!(serde_json::from_str::<config::LaunchOptions>(r#"{"astralCpu":"experimental"}"#).is_err());
+    let chosen: config::LaunchOptions = serde_json::from_str(r#"{"astralCpu":"sixPlusSix","subrenderWorkers":7}"#).unwrap();
+    assert_eq!(chosen.astral_cpu, SixPlusSix);
+    assert_eq!(serde_json::to_value(&chosen).unwrap()["astralCpu"], "sixPlusSix");
+    let steady: config::LaunchOptions = serde_json::from_str(r#"{"astralCpu":"smooth40","subrenderWorkers":7}"#).unwrap();
+    assert_eq!(steady.astral_cpu, Smooth40);
+    assert_eq!(serde_json::to_value(&steady).unwrap()["astralCpu"], "smooth40");
+    assert_eq!(steady.subrender_workers, 7);
+    let temp = tempfile::tempdir().unwrap();
+    for id in ["fork", "larp", "vodka"] {
+        for mode in [Standard, SixPlusSix, Smooth40] {
+            for kind in [Kind::Play, Kind::Shaders, Kind::Profile] {
+                let mut cmd = Command::new("not-run");
+                cmd.env("LARP_SUBRENDER_WORKERS", "7").env("LARP_THIN_THREADS", "2")
+                    .env("ASTRAL_FRAME_SMT","6").env("ASTRAL_LAB_PACK","116").env("LARP_PRELOAD_THREADS", "4");
+                crate::astral::runner_mode(&mut cmd, id, temp.path());
+                // Simulate the frame-rate selection of a stock launcher.
+                if id=="larp" { cmd.env("LARP_FRAME_RATE","60"); }
+                apply_astral_cpu(&mut cmd, id, kind, mode);
+                let get = |name: &str| cmd.get_envs().find(|(k,_)| k == &name).and_then(|(_,v)|v).and_then(|v| v.to_str());
+                let apply = id=="fork" && kind==Kind::Play && mode!=Standard;
+                let cap = if apply && mode==Smooth40 {Some("40")} else if id=="larp" {Some("60")} else {None};
+                assert_eq!(get("LARP_FRAME_RATE"), cap);
+                assert_eq!(get("LARP_SUBRENDER_WORKERS"), Some(if apply {"6"} else {"7"}));
+                assert_eq!(get("LARP_THIN_THREADS"), apply.then_some("6"));
+                assert_eq!(get("LARP_PRELOAD_THREADS"), Some("4"));
+                assert_eq!(get("ASTRAL_FRAME_SMT"), None);
+                assert_eq!(get("ASTRAL_LAB_PACK"), None);
+                assert_eq!(get("VODKA_NV_INDIRECT_GUARD"), (id=="fork").then_some("first"));
+            }
+        }
+    }
+}
+
 fn astral_command(base:&Path,config:&mut Config,root:&Path,kind:Kind,changes:&Values)
     -> Result<(Command, Option<ingame::Baseline>)> {
         let id=crate::astral::identify(base,config)?;
@@ -963,16 +1103,88 @@ fn astral_command(base:&Path,config:&mut Config,root:&Path,kind:Kind,changes:&Va
             }
         }
         let mut first = prepare_command(config, root, kind)?;
+        if kind == Kind::Shaders {
+            append_preparation(&mut first, config, root, &id);
+        }
         if id=="larp" {
             crate::astral_larp::prepare(config,&mut first,&settings::load(&crate::astral::shared(base))?)?;
         }
         crate::astral::runner_mode(&mut first,&id,base);
+        apply_astral_cpu(&mut first, &id, kind, config.launch.astral_cpu);
         let baseline = if id == "fork" && kind == Kind::Play {
             Some(ingame::Baseline::capture(base, &config.paths.data_dir)?)
         } else {
             None
         };
         Ok((first, baseline))
+}
+
+// Exercise the same launcher path as Play, including shared settings, the
+// temporary save library and F10 handoff. Never start the placeholder image.
+#[test]
+fn astral_cpu_play_plan_round_trips_a_saved_cap_and_manual_workers() -> Result<()> {
+    use config::AstralCpu::{SixPlusSix, Smooth40, Standard};
+    let temp = tempfile::tempdir()?;
+    let base = temp.path();
+    let game = base.join("game");
+    fs::create_dir(&game)?;
+    fs::write(game.join(config::GAME_EXE), b"fixture")?;
+    fs::write(game.join("appdata0.rpf"), b"fixture")?;
+    let bindings = base.join("bindings.ini");
+    fs::write(&bindings, b"")?;
+    let mut list = Vec::new();
+    for id in ["fork", "larp", "vodka"] {
+        let dir = base.join("profiles").join(id);
+        let data = dir.join("data");
+        fs::create_dir_all(data.join("7952987A"))?;
+        fs::create_dir_all(dir.join("shader-replace"))?;
+        fs::create_dir_all(dir.join("cache"))?;
+        fs::write(dir.join("vodka.exe"), b"fixture")?;
+        fs::write(settings::path(&data), b"[picture]\nframe_rate = 30\n")?;
+        list.push(crate::astral::Build {
+            id: id.to_owned(),
+            version: String::new(),
+            paths: config::Paths {
+                data_dir: data,
+                game_dir: game.clone(),
+                bindings: bindings.clone(),
+                cache_dir: dir.join("cache"),
+                larp_exe: dir.join("vodka.exe"),
+                ..Default::default()
+            },
+        });
+    }
+    fs::write(base.join("builds.json"), serde_json::to_vec(&list)?)?;
+    let mut config = Config::default();
+    config.paths = list[0].paths.clone();
+    config.launch.subrender_workers = 7;
+    config.launch.disable_native_mods = true;
+    let root = runtime_dir(&config.paths.larp_exe)?;
+    let shared = crate::astral::shared(base);
+    fs::create_dir_all(shared.join("7952987A"))?;
+    let saved = b"[picture]\nframe_rate = 60\n";
+    fs::write(settings::path(&shared), saved)?;
+    for mode in [Standard, Smooth40, SixPlusSix, Standard] {
+        config.launch.astral_cpu = mode;
+        config.save(base)?;
+        let mut play = Config::load(base)?;
+        let (cmd, baseline) = astral_command(base, &mut play, &root, Kind::Play, &Values::new())?;
+        let get = |key: &str| {
+            cmd.get_envs().find(|(k,_)| *k == key).and_then(|(_,v)| v).and_then(|s| s.to_str())
+        };
+        assert_eq!(cmd.get_program(), config.paths.larp_exe.as_os_str());
+        assert_eq!(get("LARP_SUBRENDER_WORKERS"), Some(if mode == Standard { "7" } else { "6" }));
+        assert_eq!(get("LARP_THIN_THREADS"), (mode != Standard).then_some("6"));
+        assert_eq!(get("LARP_FRAME_RATE"), (mode == Smooth40).then_some("40"));
+        assert_eq!(get("VODKA_NV_INDIRECT_GUARD"), Some("first"));
+        assert_eq!(get("LARP_INPUT_SCRIPT"), None);
+        assert_eq!(settings::load(&play.paths.data_dir)?["frame_rate"], "60");
+        baseline.unwrap().finish(true, false)?;
+        assert_eq!(fs::read(settings::path(&shared))?, saved);
+        assert_eq!(settings::load(&config.paths.data_dir)?["frame_rate"], "30");
+        assert_eq!(Config::load(base)?.launch.subrender_workers, 7);
+    }
+    Ok(())
 }
 
 // Validate actual installed builds without starting a game or writing to user saves.
@@ -1094,6 +1306,9 @@ impl Runner {
         if let Some(name)=crate::astral_session::external_game(){
             anyhow::bail!("{} is already running. Close it before starting another build.",name);
         }
+        let sharing = (kind != Kind::Profile)
+            .then(|| crate::shared_shaders::plan(base, &config))
+            .flatten();
         let (first, baseline)=astral_command(base,&mut config,&root,kind,&changes)?;
         let logs = base.join("logs");
         fs::create_dir_all(&logs)?;
@@ -1113,6 +1328,7 @@ impl Runner {
                 failed: false,
                 cancelled: false,
                 startup_error: None,
+                save_warning: false,
             },
         };
         *active = Active {
@@ -1132,6 +1348,23 @@ impl Runner {
             ));
             if kind == Kind::Play {
                 output.note(format!("Save folder: {}", config.paths.data_dir.join("7952987A/saves").display()));
+            }
+            if let Some(sharing) = sharing {
+                let result = sharing.merge(
+                    || runner.active.lock().unwrap().cancelled,
+                    |done, total| {
+                        output.status.done = Some(done);
+                        output.status.total = Some(total);
+                        output.message("Sharing shaders");
+                    },
+                );
+                match result {
+                    Ok(stats) => output.note(stats.summary()),
+                    Err(error) => output.note(format!("Continuing with the local shader cache: {error:#}")),
+                }
+                output.status.done = None;
+                output.status.total = None;
+                output.message(format!("Starting {}", kind.label()));
             }
             let result = runner.run(first, &config, &root, nvidia, &mut output);
             if kind == Kind::Play && config.launch.auto_minimize {
@@ -1169,7 +1402,14 @@ impl Runner {
                     Ok(report) if report.exit.success() && report.compatibility_mode => {
                         "Shader translation finished in compatibility mode".into()
                     }
-                    Ok(report) if report.exit.success() => format!("{} finished", kind.label()),
+                    Ok(report) if report.exit.success() => {
+                        if let Some(warning) = report.diagnostics.save_warning(kind) {
+                            output.status.save_warning = true;
+                            warning.to_owned()
+                        } else {
+                            format!("{} finished", kind.label())
+                        }
+                    }
                     Ok(report) if kind == Kind::Profile && report.exit.code() == Some(3) => {
                         "NVIDIA shader profile needs no changes".into()
                     }
@@ -1237,10 +1477,6 @@ impl Runner {
             }
             Kind::Shaders => {
                 warn_foreign_shaders(config, root, output);
-                first
-                    .arg("prepare-shaders")
-                    .arg(&config.paths.game_dir)
-                    .args(prepare_args(&config.launch.prepare_mode));
             }
             Kind::Profile => {
                 first.arg("nvprofile");
@@ -1779,6 +2015,19 @@ mod tests {
     }
 
     #[test]
+    fn shutdown_lines_warn_only_for_play_and_prioritize_save_timeouts() {
+        let late = "INFO title: ending (did not finish suspending in time)";
+        let pending = "WARN game save: shutdown grace expired, pending updates may be lost";
+        assert!(diagnostics(&["title: ending (suspended)"]).save_warning(Kind::Play).is_none());
+        assert!(diagnostics(&[late]).save_warning(Kind::Play).unwrap().contains("Check your latest save"));
+        assert!(diagnostics(&[pending, late]).save_warning(Kind::Play).unwrap().contains("pending"));
+        assert!(diagnostics(&[late, pending]).save_warning(Kind::Shaders).is_none());
+        assert!(diagnostics(&[late]).save_warning(Kind::Profile).is_none());
+        assert!(diagnostics(&["game save: console close timed out waiting for pending updates"])
+            .save_warning(Kind::Play).is_some());
+    }
+
+    #[test]
     fn startup_recovery_is_separate_from_the_original_process_message() {
         for (error, key) in [
             (Some(StartupError::Agility), serde_json::json!("agility")),
@@ -1795,10 +2044,12 @@ mod tests {
                 done: None,
                 total: None,
                 startup_error: error,
+                save_warning: false,
             })
             .unwrap();
             assert_eq!(status["message"], THROW);
             assert_eq!(status["startupError"], key);
+            assert_eq!(status["saveWarning"], false);
         }
     }
 

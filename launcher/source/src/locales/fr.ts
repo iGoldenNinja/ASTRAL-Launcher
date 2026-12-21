@@ -1,6 +1,16 @@
 // Traduction française du lanceur VODKA.
 // La clé est le texte anglais source ; utilisez les mêmes arguments numérotés ({0}, {1}…) dans la traduction.
 export default {
+  "6 + 6 at 40 FPS": "6 + 6 à 40 IPS",
+  "40 FPS is set by ASTRAL CPU scheduling in Advanced.": "La planification du processeur ASTRAL dans les options avancées fixe la limite à 40 IPS.",
+  "Both 6 + 6 modes use six rendering and six translation workers. Choose 40 FPS for more CPU headroom. Standard restores your saved cap and worker count. Shader preparation is separate.": "Les deux modes 6 + 6 utilisent six fils de rendu et six de traduction des commandes. Choisissez 40 IPS pour soulager le processeur. Le mode standard rétablit la limite et le nombre de fils enregistrés. La préparation des shaders se règle séparément.",
+  "Standard": "Standard",
+  "6 render + 6 translate": "6 pour le rendu + 6 pour la traduction",
+  "Sharing shaders": "Partage des shaders",
+  "Share compatible shaders": "Partager les shaders compatibles",
+  "Reuse verified shader and pipeline files between ASTRAL and VODKA 0.8 on this PC. First use can take a moment. Turning this off stops new sharing and keeps existing files.": "Réutiliser les shaders et pipelines vérifiés entre ASTRAL et VODKA 0.8 sur ce PC. La première utilisation peut prendre un moment. La désactivation arrête le partage des nouveaux fichiers et conserve les fichiers existants.",
+  "ASTRAL CPU scheduling": "Planification du processeur ASTRAL",
+  "Standard uses your rendering thread count. Try six workers for rendering and six for command translation to improve frame pacing. Shader preparation has a separate CPU limit.": "Le mode standard conserve le nombre de threads de rendu choisi. Essayez six threads de rendu et six de traduction des commandes pour mieux réguler l’affichage des images. La préparation des shaders a sa propre limite de processeur.",
   "Astral Night": "Astral de nuit",
   "Midnight, lavender and periwinkle": "Bleu nuit, lavande et pervenche",
   "Home": "Accueil",
@@ -16,8 +26,8 @@ export default {
   "Import story saves": "Importer les sauvegardes du mode Histoire",
   "No saves found automatically. Pick the folder containing your saves or its parent data folder.": "La recherche automatique n’a trouvé aucune sauvegarde. Choisissez le dossier des sauvegardes ou le dossier de données qui le contient.",
   "Select your saves or data folder": "Sélectionnez le dossier des sauvegardes ou des données",
-  "ASTRAL is an independent fork of VODKA 0.7.0.": "ASTRAL est une version indépendante dérivée de VODKA 0.7.0.",
-  "ASTRAL is a fork of VODKA 0.7.0 tuned for the RTX 5080.": "ASTRAL est une version dérivée de VODKA 0.7.0 optimisée pour la RTX 5080.",
+  "ASTRAL is an independent fork of VODKA 0.8.0.": "ASTRAL est une version indépendante dérivée de VODKA 0.8.0.",
+  "ASTRAL is a fork of VODKA 0.8.0 tuned for the RTX 5080.": "ASTRAL est une version dérivée de VODKA 0.8.0 optimisée pour la RTX 5080.",
   "Astral": "Astral",
   "Orchid, lavender and periwinkle": "Orchidée, lavande et bleu pervenche",
   "Aircraft Pitch Forward": "Piquer",

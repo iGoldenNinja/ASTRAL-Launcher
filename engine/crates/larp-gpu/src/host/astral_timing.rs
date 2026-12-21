@@ -103,7 +103,7 @@ pub(crate) fn finish() {
     if !enabled() {
         return;
     }
-    let Some(host) = HOST.get().and_then(Option::as_ref) else {
+    let Some(host) = HOST.get().and_then(|result| result.as_ref().ok()) else {
         return;
     };
     let Ok(mut presenter) = host.presenter.try_lock() else {

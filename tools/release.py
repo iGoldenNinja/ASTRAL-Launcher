@@ -1,5 +1,6 @@
-"""Stage ASTRAL offline. Publication requires an authenticated external review and --publish."""
+"""Stage ASTRAL offline. Publication requires exact-file authorization and --publish."""
 import argparse
+from html import escape
 import io
 import json
 from pathlib import Path
@@ -67,6 +68,49 @@ def check_notice(notes):
     return normalized.rstrip(b"\n")
 
 
+def history_files(version, assets, html, public):
+    """History is read-only. Never put rollback choices in the stable update feed."""
+    static = ROOT / "website"
+    prior = json.loads((static / "history.json").read_bytes())
+    records = []
+    if public:
+        records.append({
+            "version": version, "windows_sha256": digest(assets[WIN]),
+            "source_sha256": digest(assets[f"ASTRAL-{version}-source.zip"]),
+            "notes": "VODKA 0.8.0 engine, RTX 5080 crash mitigation, optional 6 + 6 CPU scheduling, in-place build switching and compatible shader sharing.",
+            "compatibility": "1.1.4 and 1.1.5 can check for this update. Back up saves and use a clean install from 1.1.2."
+        })
+    records += [entry for entry in prior if version_tuple(entry["version"]) < version_tuple(version)]
+    cards = []
+    last = None
+    for record in records:
+        v = record["version"]
+        number = version_tuple(v)
+        require(last is None or last > number, "History must be unique and descending")
+        last = number
+        for field in ("source_sha256", "windows_sha256"):
+            require(re.fullmatch(r"[0-9a-f]{64}", record[field]), "Missing history hash")
+        tag = f"https://github.com/{REPO}/releases/tag/v{v}"
+        release = f"https://github.com/{REPO}/releases/download/v{v}/"
+        # 1.1.2 remains accessible only through its original historical page.
+        win = (f'<a href="{release}{WIN}">Windows ZIP</a>' if v != "1.1.2"
+               else f'<a href="{tag}">Legacy download page</a>')
+        marker = " · Current" if public and v == version else ""
+        cards.append(f"""    <article>
+      <h2>ASTRAL {v}{marker}</h2>
+      <p>{escape(record["notes"])}</p>
+      <p class="detail">{escape(record["compatibility"])}</p>
+      <p class="links">{win}<a href="{release}ASTRAL-{v}-source.zip">Source ZIP</a><a href="{tag}">Release notes</a></p>
+      <p class="detail">Windows SHA-256<code>{record["windows_sha256"]}</code>
+      Source SHA-256<code>{record["source_sha256"]}</code></p>
+    </article>""")
+    header = html[html.index("<header>"):html.index("</header>") + len("</header>")]
+    page = (static / "history.html.in").read_text(encoding="utf-8")
+    return {"history.html": page.replace("@HEADER@", header).replace("@CARDS@", "\n".join(cards)).encode(),
+            "history.css": (static / "history.css").read_bytes(),
+            "history.json": (json.dumps(records, indent=2, ensure_ascii=False) + "\n").encode()}
+
+
 def build_site(version, info, windows, source, docs):
     """No arbitrary source URLs, user configuration, local directories or review records."""
     version_tuple(version)
@@ -82,6 +126,7 @@ def build_site(version, info, windows, source, docs):
     require(html.count("@MIGRATION@") == 1 and html.index("@MIGRATION@") < html.index('class="download"'),
             "Show the migration warning above the Windows download")
     site["index.html"] = html.replace("@VERSION@", version).replace("@LABEL@", label).replace("@MIGRATION@", MIGRATION).encode()
+    site.update(history_files(version, assets, site["index.html"].decode(), info["status"] == PUBLIC))
     headers = (static / "_headers.in").read_text(encoding="utf-8")
     downloads = {name: docs[name] for name in ("SETUP.txt", "VERIFICATION.txt", "WINDOWS-CONTENTS.sha256")}
     redirects = []
@@ -151,12 +196,30 @@ def stage(kit, output):
     return info, assets, site
 
 
-def authorize(info, assets, notes, review):
+def owner_binding(info, assets, site, notes):
+    """Return immutable inputs only. A decision must come from the project owner."""
+    require(info["version"] == "1.2.0", "Manual authorization is scoped to 1.2.0")
+    return {"version": info["version"], "source_commit": info["source_commit"],
+            "windows_sha256": digest(assets[WIN]), "notes_sha256": digest(notes),
+            "source_sha256": digest(assets[f'ASTRAL-{info["version"]}-source.zip']),
+            "site_manifest_sha256": digest(checksums(site))}
+
+
+def authorize(info, assets, notes, review, *, owner_site=None):
     require(info["status"] == PUBLIC, "Only a public unsigned kit can be published")
     check_assets(info["version"], assets)
     check_notice(notes)
-    require(review.get("decision") == "PASS" and review.get("daybreak_updater_review") == "PASS"
-            and str(review.get("review_reference") or "").strip(), "External review evidence is required")
+    if owner_site is None:
+        require(review.get("decision") == "PASS" and review.get("daybreak_updater_review") == "PASS"
+                and str(review.get("review_reference") or "").strip(), "External review evidence is required")
+    else:
+        binding = owner_binding(info, assets, owner_site, notes)
+        require(review.get("owner_decision") == "APPROVE_PUBLIC_RELEASE"
+                and review.get("scope") == "github-website-stable"
+                and isinstance(review.get("approval_reference"), str) and review["approval_reference"].strip()
+                and set(review) == set(binding) | {"owner_decision", "scope", "approval_reference"}
+                and all(review.get(k) == v for k, v in binding.items()),
+                "Explicit owner approval of this exact package, website, feed and notes is required")
     expected = {"version": info["version"], "source_commit": info["source_commit"],
                 "windows_sha256": digest(assets[WIN]), "notes_sha256": digest(notes),
                 "source_sha256": digest(assets[f'ASTRAL-{info["version"]}-source.zip'])}
@@ -217,17 +280,17 @@ def deploy(directory, files, revision):
 
 
 def verify_web(path, data):
-    url = SITE + ("" if path == "index.html" else path)
+    url = SITE + ("" if path == "index.html" else path.removesuffix(".html"))
     received = subprocess.check_output(["curl", "-q", "--fail", "--silent", "--show-error", "--proto", "=https",
                                         "--proto-redir", "=https", "--location", "--max-redirs", "3", "--max-time",
                                         "90", "--max-filesize", str(len(data) + 1), url])
     require(received == data, f"Website mismatch: {path}")
 
 
-def publish(info, assets, site, output, notes, review):
+def publish(info, assets, site, output, notes, review, *, owner=False):
     require(not git("status", "--porcelain", "--untracked-files=all")
             and git("rev-parse", "HEAD") == info["source_commit"], "Use a clean reviewed source checkout")
-    authorize(info, assets, notes, review)
+    authorize(info, assets, notes, review, owner_site=site if owner else None)
     require(all(shutil.which(tool) for tool in ("gh", "wrangler", "curl")), "Install gh, Wrangler and curl first")
     version, revision = info["version"], info["source_commit"]
     publish_github(version, revision, assets, output / "github", notes)
@@ -255,12 +318,16 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--publish", action="store_true")
     parser.add_argument("--notes", type=Path)
-    parser.add_argument("--review", type=Path)
+    decision = parser.add_mutually_exclusive_group()
+    decision.add_argument("--review", type=Path)
+    decision.add_argument("--owner-approval", type=Path, help="Explicit, version-scoped owner release decision")
     args = parser.parse_args()
     info, assets, site = stage(args.kit, args.output)
     if args.publish:
-        if not (args.notes and args.review):
-            parser.error("--publish requires --review and --notes")
-        publish(info, assets, site, args.output, args.notes.read_bytes(), json.loads(args.review.read_bytes()))
+        record = args.review or args.owner_approval
+        if not (args.notes and record):
+            parser.error("--publish requires --notes and either --review or --owner-approval")
+        publish(info, assets, site, args.output, args.notes.read_bytes(), json.loads(record.read_bytes()),
+                owner=bool(args.owner_approval))
     else:
         print("Offline preview only. No files were published.")

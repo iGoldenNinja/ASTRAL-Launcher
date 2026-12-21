@@ -17,7 +17,8 @@ import tarfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = "06f2e4dbbc426c2723153a84f2c086bb83669d4aa6a4aef00dcc40b531a59b8f"
+BASE = "dfdba87d7359a64aaa31cea7f2cdd9cbc6df6db9418d59f263a905d9a78103d9"
+VODKA_080 = "a5aff08c3e97dff451f5f7031378986ee25431abc7934e6fcfe13f7d9730c907"
 VERSION = json.loads((ROOT / "launcher/source/package.json").read_bytes())["version"]
 if not re.fullmatch(r"(?:0|[1-9]\d{0,4})(?:\.(?:0|[1-9]\d{0,4})){2}", VERSION, re.ASCII):
     raise ValueError("Invalid release version")
@@ -25,7 +26,7 @@ MAJOR, MINOR, PATCH = map(int, VERSION.split("."))
 if max(MAJOR, MINOR, PATCH) > 65535:
     raise ValueError("Windows version field out of range")
 NAME = "ASTRAL-" + VERSION
-STAMP = (2026, 12, 13, 0, 0, 0)
+STAMP = (2026, 12, 21, 0, 0, 0)
 
 
 def digest(data: bytes) -> str:
@@ -77,23 +78,35 @@ def source_files(revision):
     return files
 
 
-def package(reference: Path, engine: Path, launcher: Path, output: Path, public_ready=False):
+def package(reference: Path, upstream: Path, engine: Path, launcher: Path, output: Path, public_ready=False):
     require(not git("status", "--porcelain", "--untracked-files=all"), "Commit or clean local edits first")
     revision = git("rev-parse", "HEAD").decode().strip()
     sources = source_files(revision)
     require(json.loads(sources["launcher/source/package.json"])["version"] == VERSION, "Version mismatch")
     shaders = sources["SHADERS.txt"].decode().splitlines()
-    require(len(shaders) == len(set(shaders)) == 164, "Unexpected shader set")
-    require(all(re.fullmatch(r"(?:nvidia-od/)?[\w.-]+\.(?:dxil|interface|views)", n) for n in shaders),
+    require(len(shaders) == len(set(shaders)) == 183, "Unexpected shader set")
+    require(all(re.fullmatch(r"(?:nvidia-od/)?[\w.-]+\.(?:dxil|interface|views|cbvs|srvs|tsrvs|tuavs)", n) for n in shaders),
             "Unexpected shader name")
     static = ["app/ASTRAL-Horizon.ico", "app/Archivo-OFL.txt", "app/Inter-OFL.txt",
-              "app/LICENSE.txt", "runtime/LICENSE.txt", "runtime/licenses/D3D12MA-LICENSE.txt",
-              "runtime/licenses/D3D12MA-NOTICES.txt", "runtime/licenses/VI-Ultrawide-CREDITS.txt"]
-    static += ["runtime/shader-replace/" + n for n in shaders]
+              "app/LICENSE.txt"]
     original = reference.read_bytes()
-    require(digest(original) == BASE, "Wrong 1.1.2 reference archive")
+    require(digest(original) == BASE, "Wrong 1.1.5 reference archive")
     with zipfile.ZipFile(io.BytesIO(original)) as z:
         windows = {name: z.read(name) for name in static}
+    shader_kit = upstream.read_bytes()
+    require(digest(shader_kit) == VODKA_080, "Wrong VODKA 0.8.0 shader archive")
+    with zipfile.ZipFile(io.BytesIO(shader_kit)) as z:
+        names = ["shader-replace/" + n for n in shaders]
+        require(sorted(n for n in z.namelist() if n.startswith("shader-replace/")) == sorted(names),
+                "Shader inventory differs from the pinned runtime")
+        names += ["LICENSE", "licenses/Archivo-OFL.txt", "licenses/D3D12MA-LICENSE.txt",
+                  "licenses/D3D12MA-NOTICES.txt", "licenses/NIS-LICENSE.txt", "licenses/VI-Ultrawide-CREDITS.txt"]
+        for name in names:
+            # Retain the v2 clean installation filename while preserving the license bytes.
+            target = "runtime/LICENSE.txt" if name == "LICENSE" else "runtime/" + name
+            windows[target] = z.read(name)
+            static.append(target)
+        require(windows["runtime/LICENSE.txt"] == sources["engine/LICENSE"], "Runtime license mismatch")
     for name in ("LICENSE", "CREDITS.md", "SETUP.txt", "VERIFICATION.txt", "THIRD-PARTY-NOTICES.txt",
                  "licenses/LarpCity-1.3.1/CREDITS.md", "licenses/LarpCity-1.3.1/LICENSE"):
         windows[name] = sources[name]
@@ -105,6 +118,8 @@ def package(reference: Path, engine: Path, launcher: Path, output: Path, public_
     # Sanity checks for accidental use of an old build. These byte markers
     # do not authenticate an input. The reviewer must check the actual PEs.
     require(f"VODKA-BUILD-ID:{NAME};".encode() in windows["runtime/vodka.exe"], "Wrong engine stamp")
+    for marker in (b"ASTRAL_PROFILE_FREE v=1 drs_writes=0", b"indirect PSO guard"):
+        require(marker in windows["runtime/vodka.exe"], "Missing ASTRAL engine marker")
     fields = (MAJOR << 16 | MINOR, PATCH << 16)
     fixed_info = struct.pack("<6I", 0xFEEF04BD, 0x10000, *fields, *fields)
     require(windows["app/ASTRAL.exe"].count(fixed_info) == 1, "Wrong launcher file or product version")
@@ -116,7 +131,13 @@ def package(reference: Path, engine: Path, launcher: Path, output: Path, public_
         "status": "public release, unsigned" if public_ready else "private review candidate, unsigned",
         "version": VERSION,
         "source_commit": revision,
-        "input_1_1_2_windows_sha256": BASE,
+        "input_1_1_5_windows_sha256": BASE,
+        "engine_upstream": "VODKA 0.8.0",
+        "engine_revision": "7fc1ea06e380a0159d895c24743615d24f23bcdc",
+        "shader_package_sha256": VODKA_080,
+        "shaders": len(shaders),
+        "nvidia_profile_writes": False,
+        "nvidia_indirect_guard": "first",
         "static_file_count": len(static),
         "source_manifest_sha256": digest(manifest(sources)),
         "executable_sha256": {k: digest(v) for k, v in windows.items() if k.endswith(".exe")},
@@ -141,8 +162,8 @@ def package(reference: Path, engine: Path, launcher: Path, output: Path, public_
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    for key in ("reference", "engine", "launcher", "output"):
+    for key in ("reference", "upstream", "engine", "launcher", "output"):
         p.add_argument(key, type=Path)
     p.add_argument("--public-ready", action="store_true",
-                   help="Stage unsigned public-format bytes locally for independent review. Never publishes.")
+                   help="Stage unsigned public-format bytes locally for exact-file approval. Never publishes.")
     package(**vars(p.parse_args()))

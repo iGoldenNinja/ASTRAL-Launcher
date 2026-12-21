@@ -643,7 +643,7 @@ pub(crate) fn release_shader_name(name: &str) -> bool {
     hash.len() == 16
         && hash.bytes().all(|b| b.is_ascii_hexdigit())
         && matches!(parts.next(), Some("compute" | "pixel" | "vertex" | "mesh"))
-        && matches!(parts.next(), Some("dxil" | "views" | "interface"))
+        && matches!(parts.next(), Some("dxil" | "views" | "interface" | "cbvs" | "srvs" | "tsrvs" | "tuavs"))
         && parts.next().is_none()
 }
 
@@ -1404,6 +1404,15 @@ mod tests {
         assert_eq!(check.status, Status::Warn);
         assert!(check.detail.contains("1 missing"));
         assert!(check.fix.is_none());
+    }
+
+    #[test]
+    fn promoted_sidecars_belong_to_the_080_shader_pack() {
+        for extension in ["cbvs", "srvs", "tsrvs", "tuavs"] {
+            let name = format!("2dc364df5d3278b8.compute.{extension}");
+            assert!(release_shader_name(&name));
+            assert!(RELEASE_SHADERS.contains(&name.as_str()), "{name}");
+        }
     }
 
     #[test]

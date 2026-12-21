@@ -121,6 +121,45 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 r.authorize(self.info, self.assets, self.notes, self.review)
 
+    def test_manual_approval_covers_only_the_exact_release_and_site(self):
+        info = dict(self.info, version="1.2.0")
+        assets, site = r.build_site("1.2.0", info, b"Windows", b"Source", self.docs)
+        owner = dict(r.owner_binding(info, assets, site, self.notes),
+                     owner_decision="APPROVE_PUBLIC_RELEASE", scope="github-website-stable",
+                     approval_reference="synthetic-test-only")
+        with patch.object(r, "ROOT", self.out):
+            def check(record, website=site, details=info):
+                r.authorize(details, assets, self.notes, record, owner_site=website)
+            check(owner)
+            with self.assertRaises(ValueError):
+                r.authorize(info, assets, self.notes, owner)
+            for field in owner:
+                with self.assertRaises(ValueError, msg=field):
+                    check(dict(owner, **{field: ""}))
+            for path in [r.FEED, "history.html", "index.html", "_headers"]:
+                with self.assertRaises(ValueError, msg=path):
+                    check(owner, dict(site, **{path: b"changed"}))
+            with self.assertRaises(ValueError):
+                check(dict(owner, daybreak_updater_review="PASS"))
+            with self.assertRaises(ValueError):
+                check(owner, details=dict(info, status=r.PRIVATE))
+            with self.assertRaises(ValueError):
+                r.owner_binding(self.info, self.assets, self.site, self.notes)
+
+    def test_history_is_read_only_and_keeps_the_migration_boundary(self):
+        info = dict(self.info, version="1.2.0")
+        assets, site = r.build_site("1.2.0", info, b"Windows", b"Source", self.docs)
+        records = json.loads(site["history.json"])
+        self.assertEqual([item["version"] for item in records], ["1.2.0", "1.1.5", "1.1.4", "1.1.2"])
+        self.assertEqual(records[0]["windows_sha256"], r.digest(assets[r.WIN]))
+        self.assertEqual(records[0]["source_sha256"], r.digest(assets["ASTRAL-1.2.0-source.zip"]))
+        self.assertNotIn(r.LEGACY.encode(), site["history.html"].lower())
+        self.assertIn(b"/releases/tag/v1.1.2", site["history.html"])
+        self.assertIn(b"/releases/download/v1.1.5/astral-portable-v2-win64.zip", site["history.html"])
+        self.assertEqual(set(json.loads(site[r.FEED])), {"schema", "version", "size", "sha256"})
+        _, preview = r.build_site("1.2.0", dict(info, status=r.PRIVATE), b"Windows", b"Source", self.docs)
+        self.assertNotIn(b"1.2.0", preview["history.json"])
+
     def test_unexpected_file_blocks_upload(self):
         directory = self.out / "site"
         r.materialize(directory, self.site)

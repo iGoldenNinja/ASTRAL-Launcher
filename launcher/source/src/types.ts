@@ -48,6 +48,8 @@ export interface LaunchOptions {
   rt: string
   mipBias: number | null
   subrenderWorkers: number
+  shareShaders: boolean
+  astralCpu: 'standard' | 'sixPlusSix' | 'smooth40'
   lazyPipelines: boolean
   prepareMode: 'full' | 'balanced' | 'fast'
   perfOverlay: boolean
@@ -140,6 +142,7 @@ export interface ProcessStatus {
   total: number | null
   failed: boolean
   cancelled: boolean
+  saveWarning: boolean
   startupError: 'agility' | 'gameBuild' | 'gameFiles' | null
 }
 
