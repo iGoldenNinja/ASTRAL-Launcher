@@ -16,6 +16,11 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from astral import channel as c, install, core, VODKA, PENGVIN, REVISION
 
 
+def future(delta):
+    major,minor,patch_number=c.version(c.VERSION)
+    return f"{major}.{minor}.{patch_number+delta}"
+
+
 def kg(root):
     key, pub=root/"private.pem",root/"release.pub"
     subprocess.run(["/usr/bin/openssl","genpkey","-algorithm","ed25519","-out",key],check=True)
@@ -49,7 +54,7 @@ class TestUpdates(unittest.TestCase):
             self.addCleanup(worker.stop)
         self.fixture()
 
-    def fixture(self,v="1.2.2",broken=False):
+    def fixture(self,v=future(1),broken=False):
         files={n:b"test" for n in install.FILES}
         files["launch.py"]=("raise SystemExit(1)" if broken else f"print('ASTRAL Linux {v} OK')").encode()
         files["astral/release.pub"]=self.pub.read_bytes()
@@ -100,7 +105,7 @@ class TestUpdates(unittest.TestCase):
         core.atomic(self.paths.cache/"pipeline",b"retained")
         a=self.stage()
         self.assertEqual(install.selected(self.paths),install.entry(self.paths,a))
-        self.fixture("1.2.3")
+        self.fixture(future(2))
         b=self.stage()
         self.assertEqual(install.pointers(self.paths),{"current":b,"previous":a})
         self.assertEqual(install.undo(self.paths),a)
@@ -133,7 +138,7 @@ class TestUpdates(unittest.TestCase):
         self.assertIsNone(install.selected(self.paths))
 
     def test_decline_wrong_platform_and_version(self):
-        for key,next_ in [("version","1.2.1"),("version","1.1.2"),("version","../2"),("channel","win64"),
+        for key,next_ in [("version",c.VERSION),("version","1.2.1"),("version","1.1.2"),("version","../2"),("channel","win64"),
                           ("size",True),("size",2**33),("notes",["invalid\n"]),("tree",""),("url","https://example.org/")]:
             self.notice=signed(self.root,self.key,self.m|{key:next_})
             with self.assertRaises(core.Problem):
@@ -164,7 +169,7 @@ class TestUpdates(unittest.TestCase):
     def test_partial_download_and_crash_before_commit(self):
         self.stage()
         before=install.selected(self.paths)
-        self.fixture("1.2.3")
+        self.fixture(future(2))
         def partial(url,limit=core.MIB,out=None,report=None):
             if out:
                 out.write(b"truncated")
@@ -176,7 +181,7 @@ class TestUpdates(unittest.TestCase):
         with patch.object(install,"write_json",side_effect=OSError("before commit")),self.assertRaises(OSError):
             self.stage()
         self.assertEqual(install.selected(self.paths),before)
-        self.assertEqual(self.stage(),"1.2.3")
+        self.assertEqual(self.stage(),future(2))
 
     def test_smoke_failure(self):
         self.fixture(broken=True)

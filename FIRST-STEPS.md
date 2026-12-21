@@ -2,11 +2,13 @@
 
 This is an experimental release for 64-bit Linux. Physical GPU gameplay and long sessions still need testing. Start with an independent copy of your saves. The current target is Ubuntu 24.04 or another x86-64 desktop with glibc 2.39 or newer, Python 3.11 or newer, GTK 3 and a processor supporting x86-64-v3 including AVX2.
 
+**Already on Linux 1.2.1?** Choose Updates → Check now → Review update, approve Download & stage, close ASTRAL and reopen the original shortcut. Use the same user account and XDG folders. Confirm the launcher says 1.2.2. This path keeps the original installation and its recovery option. If you installed the original .deb, its system package version can still show 1.2.1 while your user-selected launcher reports 1.2.2.
+
 ## 1. Install or unpack
 
 Choose one installation method. Use a regular Linux account. Never run the launcher with sudo.
 
-Get the installer or portable archive and SHA256SUMS from the [Linux release](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.1). In a new folder containing only the chosen download and its checksum list, run the following command. Confirm that the exact file you intend to use is listed as OK before continuing. The packages are unsigned.
+Start with the [verification guide](https://astral-launcher-win.pages.dev/linux-verify.txt) to check the signed checksum list against the pinned public key. Get the installer or portable archive and SHA256SUMS from the [Linux release](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.2). In a new folder containing only the chosen download and its checksum list, run the following command. Confirm that the exact file you intend to use is listed as OK before continuing. The packages are unsigned.
 
 ```sh
 sha256sum --ignore-missing -c SHA256SUMS
@@ -15,7 +17,7 @@ sha256sum --ignore-missing -c SHA256SUMS
 For the Ubuntu installer, open a terminal in your download folder and install the local package.
 
 ```sh
-sudo apt install ./astral-launcher-linux_1.2.1-1_amd64.deb
+sudo apt install ./astral-launcher-linux_1.2.2-1_amd64.deb
 ```
 
 Open ASTRAL from the application menu. To use a terminal, run /opt/astral-linux/ASTRAL.sh.
@@ -23,10 +25,10 @@ Open ASTRAL from the application menu. To use a terminal, run /opt/astral-linux/
 For a portable copy, install the required desktop packages once. Extract the archive into a new folder on a Linux filesystem that allows programs to run.
 
 ```sh
-sudo apt install python3 python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-3.0 librsvg2-common libfontconfig1 libvulkan1 vulkan-tools openssl ca-certificates util-linux curl cabextract adwaita-icon-theme fonts-dejavu-core
-mkdir -p "$HOME/Applications/ASTRAL-1.2.1"
-tar -xzf ASTRAL-Linux-1.2.1-x86_64.tar.gz -C "$HOME/Applications/ASTRAL-1.2.1"
-cd "$HOME/Applications/ASTRAL-1.2.1/ASTRAL"
+sudo apt install python3 python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-3.0 librsvg2-common libfontconfig1 libvulkan1 vulkan-tools openssl ca-certificates util-linux curl cabextract adwaita-icon-theme fonts-dejavu-core libelf1t64 libxcb-dri3-0 libwayland-client0 zlib1g libzstd1 libxcb1 libx11-xcb1 libxcb-present0 libxcb-xfixes0 libxcb-sync1 libxcb-randr0 libxcb-shm0 libxshmfence1 libexpat1
+mkdir -p "$HOME/Applications/ASTRAL-1.2.2"
+tar -xzf ASTRAL-Linux-1.2.2-x86_64.tar.gz -C "$HOME/Applications/ASTRAL-1.2.2"
+cd "$HOME/Applications/ASTRAL-1.2.2/ASTRAL"
 ./ASTRAL.sh --self-test
 ./ASTRAL.sh
 ```
@@ -37,25 +39,41 @@ Use Settings → System → Add shortcut to make a portable copy appear in your 
 
 Choose Set up → Game folder → Browse. Select the folder with game_scarlett_master.exe beside the RPF archives. You can also select its parent if they are inside game/. Linux paths are case-sensitive. Keep the original folder structure and support libraries together. Use your own unmodified files. ASTRAL does not download the game.
 
+A read-only or noexec game drive can still pass file checks. If you encounter a permissions or mapping error later, try a separate copy on a Linux drive that allows execution. Keep your original files and mount settings intact. Your ASTRAL data folder must be writable and allow programs to run.
+
 Settings → System shows local detection. Install the current 64-bit Vulkan driver for your GPU. Use Refresh after changes. A software renderer cannot be used to play.
 
 ## 3. Choose one engine
 
-VODKA Experimental works through a Windows compatibility layer. For the simplest route, keep ASTRAL setup selected. Choose Set up Proton to download verified GE-Proton 11-17 and umu 1.4.4 into your own Linux data folder. The download is 571 MiB. Leave at least 5 GiB available. The first invocation may download Steam Runtime.
+### VODKA Experimental · AMD or NVIDIA
+
+Select VODKA and choose **Set up VODKA** from Home or Settings → Setup with ASTRAL setup selected. Review the missing components and Microsoft SDK terms, then choose **Download & test** if you agree.
+
+- ASTRAL downloads GE-Proton 11-17 and umu 1.4.4 from GitHub when needed (571 MiB). The compiler setup fetches the Windows SDK cabinet from Microsoft and installs only the verified shader compiler locally.
+- Leave at least 5 GiB free. The runtime test may also download Steam Runtime and create a private prefix. It starts VODKA in configuration mode with mods disabled and checks the save and cache folders. The test does not load the game.
+- Verified components are reused. Cancel before approving to skip the downloads. You can also install only Proton, set up the compiler separately or choose Test runtime once both are ready.
 
 If you already have umu-launcher and GE-Proton or Proton Experimental, select Existing Proton. Select the Proton folder containing the executable named proton if detection fails. ASTRAL creates a dedicated prefix on first launch unless you select another one.
 
-Alternatively, choose Wine 64-bit and a dedicated, initialized prefix with a Z drive mapped to the Linux root. Install matching x64 vkd3d-proton and DXVK in that prefix first. Choose the Wine binary if it is outside your PATH. Do not reuse a working prefix from a different game. All three routes require the Microsoft shader compiler. Choose Set up compiler to let the upstream script verify and install it locally. Review any applicable Microsoft terms first. Optional upscaler libraries are separate.
+Alternatively, choose Wine 64-bit and a dedicated, initialized prefix with a Z drive mapped to the Linux root. Install matching x64 vkd3d-proton and DXVK in that prefix first. Choose the Wine binary if it is outside your PATH. Do not reuse a working prefix from a different game. All three routes require the Microsoft shader compiler. For external runners, choose Set up compiler if needed after reviewing the Microsoft terms. Optional upscaler libraries are separate.
 
-PengVIn requires AMD RDNA 2, 3 or 4. On NVIDIA, choose VODKA. Check that the original game DLLs are present beside shaders.rpf. For the local RADV build on Ubuntu 24.04, install the build prerequisites.
+### PengVIn · AMD RDNA 2, 3 or 4
+
+Choose PengVIn. Confirm **Bundled RADV** under Settings → Setup, then choose **Check setup**. The private patched driver is included. You can skip the development packages below. The launcher checks the selected card with the bundled driver and leaves the system driver in place. An existing compatible local build stays selected until you choose Use bundled. On NVIDIA, choose VODKA.
+
+Keep the original game libraries msvcp140.dll, vcruntime140.dll, vcruntime140_1.dll, libHttpClient.GDK.dll and Bink2Scarlett.dll beside shaders.rpf. Use your own installation. The launcher does not provide these game files.
+
+### Optional advanced setup · build a driver on this PC
+
+Skip this section for normal use. If you deliberately want a CPU-specific build, open Advanced → Requirements. On Ubuntu 24.04 or Linux Mint 22, review the missing packages. The complete optional development list follows.
 
 ```sh
 sudo apt install git python3-venv gcc g++ pkg-config ninja-build glslang-tools make flex bison libxcb1-dev libxcb-randr0-dev libx11-xcb-dev libxcb-dri3-dev libxcb-present-dev libxcb-shm0-dev libxcb-sync-dev libxshmfence-dev libxcb-xfixes0-dev libxrandr-dev libwayland-dev wayland-protocols libdrm-dev libexpat1-dev libzstd-dev libelf-dev zlib1g-dev libxkbcommon-dev libxcb-keysyms1-dev
 ```
 
-Use Settings → Setup → View requirements to review the Ubuntu command. Choose Build RADV in Settings. This needs internet access and several GiB. PengVIn builds its pinned Mesa revision and patch, with helper tools from Python’s package index and any required build dependencies. This driver resides in ASTRAL’s user folder. It leaves your system driver in place.
+Choose Advanced → Build locally to use PengVIn’s original build workflow. This needs internet access and several GiB. PengVIn builds its pinned Mesa revision and patch, with helper tools from Python’s package index and any required build dependencies. This driver resides in ASTRAL’s user folder. It leaves your system driver in place.
 
-After setting up a compatibility layer and the shader compiler, VODKA users can choose Test runtime even before linking a game. This starts the real VODKA core in configuration mode with mods disabled. It checks the shared saves path and VODKA cache path. Proton may download Steam Runtime on first use. It does not load game code.
+### Both engines
 
 Choose Check setup after selecting your files. This is a preflight check. It cannot confirm gameplay. Under Picture, start with default scaling and a conservative frame cap. Settings → Shaders can prepare shaders before playing. The slider limits the logical CPUs available to this manual step. Shader work inside a game is controlled by the engine.
 
@@ -83,6 +101,7 @@ Settings → Local log shows recent results. Logs may contain file paths. Keep t
 
 ```sh
 ./ASTRAL.sh --diagnose
+./ASTRAL.sh --check-setup
 ./ASTRAL.sh --original
 ```
 

@@ -1,6 +1,6 @@
-# ASTRAL Linux 1.2.1 · Source and build inputs
+# ASTRAL Linux 1.2.2 · Source and build inputs
 
-For an exact rebuild, download the [complete source kit](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v1.2.1/ASTRAL-Linux-1.2.1-source-kit.tar.gz) and [checksums](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v1.2.1/SHA256SUMS). Check the source archive with sha256sum, extract it and enter ASTRAL-Linux-1.2.1. The browsable Linux Git tree keeps large upstream archives and native binaries in the kit. GitHub’s automatic source archives omit those inputs.
+For an exact rebuild, download the [complete source kit](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v1.2.2/ASTRAL-Linux-1.2.2-source-kit.tar.gz) and [checksums](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v1.2.2/SHA256SUMS). Check the source archive with sha256sum, extract it and enter ASTRAL-Linux-1.2.2. The browsable Linux Git tree keeps large upstream archives and native binaries in the kit. GitHub’s automatic source archives omit those inputs.
 
 The complete source kit contains the launcher source, tests, a complete frozen set of runtime inputs, two engine source snapshots, the PengVIn signed reference evidence and both trainer implementations. The launcher lives in `launch.py` and `astral/`. The original user interface is in `astral/window.py` and `astral/style.py`.
 
@@ -19,18 +19,34 @@ python3 -B tools/package.py --deb "$out/release"
 (cd "$out/release" && sha256sum -c SHA256SUMS)
 ```
 
-The portable tar and Debian package contain only the 53 reviewed application files plus Debian metadata, a desktop entry and license. The Debian package contains no maintainer scripts. The fixed package timestamp is 1797811200. Building diagnostic `files.json` and `unsigned-request.json` files cannot sign or publish a release.
+The portable tar and Debian package contain only the 59 application files plus Debian metadata, a desktop entry and license. The Debian package contains no maintainer scripts. The fixed package timestamp is 1797859200. Building diagnostic `files.json` and `unsigned-request.json` files cannot sign or publish a release.
 
 | Linux package | Expected SHA-256 |
 | --- | --- |
-| ASTRAL-Linux-1.2.1-x86_64.tar.gz | `2736a8559207049665ad24e99fd92c8064b24fb50dc762d2d08e014d8d8b7c2e` |
-| astral-launcher-linux_1.2.1-1_amd64.deb | `69dddd40234abbb4f8d496f99e9cedf21f2a9a3124e3fe79896901282637fce4` |
+| ASTRAL-Linux-1.2.2-x86_64.tar.gz | `4d738254fefd75de8cd852ff427ad29040f86810b3d587e31de4fb1273d5692e` |
+| astral-launcher-linux_1.2.2-1_amd64.deb | `dceea4cd0371ff52c334a7ee3f41bc784ae14411781608c99e27ad21594b3bf6` |
 
 ## Component origins
 
 - [VODKA 0.8.1](https://github.com/skuza-oss/vodka/releases/tag/v0.8.1) for Linux uses the original `vodka-linux-x86_64.tar.gz`. Digest `d0257c337cb826c4de482ebf53587add5b371c05710fbf974bf7ad2a38286e48`. The executable digest is `f48d913f99a127c7f398f8f8f375a77fc6ed1d9192754c05b188052cdefda0a5`. See `upstream/vodka-src.tar.gz` for the matching source tag at `da4549a766325faecbd58d7c0b830b1614d2b44b`. Upstream Linux instructions and notices are within these archives. The stock launcher is skipped when deploying the runtime. This kit uses the upstream executable as received. Its binary was not rebuilt here.
 - [PengVIn on Radicle](https://radicle.network/nodes/oak.radicle.garden/rad%3Az2K8fticzSEZb5PF9YDFk2GHY3V3b) 0.3.0 main at `bd66bedcb0c35edd55cee7e90a3a0a9e207dce47`. `upstream/pengvin-src.tar` is a Git archive from the signed main reference. See the two public Git bundles in `upstream/`. The verifier checks the owner-specified repository identifier, original identity signature, single maintainer delegate, 129 signed reference records with parent links, the signed head and all 2,238 files. This authenticates the selected upstream snapshot. ASTRAL's builds remain independent and unsigned. See [Radicle’s protocol guide](https://radicle.dev/guides/protocol).
 - The [Windows ASTRAL 1.2.1 release](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/v1.2.1) provides the artwork and story trainer. The Windows trainer source and SDK were copied from its source ZIP, SHA-256 `3f1416a4fdcb8dca489bbf1f75f13489b8205e17b974d03bc6f78f23ac6361cd`. `trainer-windows/Build.ps1` contains the x64 Visual Studio build recipe. ViceHook 0.28.1 is an external runtime. Its attribution and licensing are in `payload/trainer/notices`. The Linux trainer adapter under `trainer-linux` uses the public C header for native ABI 1.4.
+
+## Rebuilding the bundled PengVIn driver
+
+Normal installations use the included driver. These steps are only for reproducing the x86-64-v3 build. Use the source kit on the baseline system with the development packages in the optional section of [First steps](FIRST-STEPS.md). The build used Ubuntu's XCB Keysyms 0.4.0 static library (SHA-256 `d62d1b7682caa3bf570a7d42fb4c413b77c96a346c8172cfd44240adacdbcb43`), Meson 1.13.0, Mako 1.4.3, MarkupSafe 3.0.4, packaging 26.4 and PyYAML 6.0.5. Activate the matching Python environment first. Choose a fresh build path with no spaces.
+
+```sh
+build=$(mktemp -d)
+JOBS=6 bash tools/build_radv.sh upstream "$build/radv"
+diff -r payload/radv "$build/radv/out"
+```
+
+The script checks the source hashes, applies PengVIn’s original patch, uses local libdrm 2.4.133 and Wayland protocols 1.49 archives and builds without downloading subprojects. It does not install a system driver. The library SHA-256 is `33dacd8829fce4c626776c0fb7a529e1df6ce1bac40e7fb474659785e9d138b6`. See [driver notices](notices/radv/README.md) for licenses and source links. The Mesa snapshot in this kit was created from a Mesa Git checkout using the following command.
+
+```sh
+git archive --format=tar --prefix=mesa-26.3.1/ fec8830e9c94b1d67f3d8469467d5529fb2978cd | gzip -n -5 > mesa-26.3.1.tar.gz
+```
 
 ## Native trainer
 
@@ -64,7 +80,7 @@ cmp "$CARGO_TARGET_DIR/release/pengvin" "$root/payload/pengvin/pengvin"
 cd "$root"
 ```
 
-Expected native CLI hash `887d0788a1f2d6d44050e82e0c01f55b91173620213ed443110639736cc65d5e`. The user-specific RADV build stays on the destination PC. Each PC needs its own driver setup.
+Expected native CLI hash `887d0788a1f2d6d44050e82e0c01f55b91173620213ed443110639736cc65d5e`. The default driver is included with this Linux launcher. Optional CPU-specific builds stay on the destination PC.
 
 ## QA without game data
 

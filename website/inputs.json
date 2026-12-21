@@ -1,5 +1,13 @@
 {
   "linux": {
+    "ASTRAL-Linux-1.2.2-source-kit.tar.gz": "75167159e39596d2a0042cb1a27e2ee1067a6b1574960f8a3842958bf9beee61",
+    "ASTRAL-Linux-1.2.2-x86_64.tar.gz": "4d738254fefd75de8cd852ff427ad29040f86810b3d587e31de4fb1273d5692e",
+    "SHA256SUMS": "12c3e3b93b322fe87fee5b024e838f40d40c6ae1f292ef8c00a6c25e5bd91e1f",
+    "SHA256SUMS.sig": "6d5be5028c23f1b6cd3091defdb5aa3a054488720a79f025898fa4d5b48da40b",
+    "astral-launcher-linux_1.2.2-1_amd64.deb": "dceea4cd0371ff52c334a7ee3f41bc784ae14411781608c99e27ad21594b3bf6",
+    "linux-x86_64.json": "ae2e05861c0dc63bdb8715513fbcef346e315a0501919b7f2c975eaee13fca30"
+  },
+  "previous": {
     "ASTRAL-Linux-1.2.1-source-kit.tar.gz": "a9790ea0d3fc58d3a74eadeea299b777fe9c50ef6ba7a935a32d5e1d38bff7c3",
     "ASTRAL-Linux-1.2.1-x86_64.tar.gz": "2736a8559207049665ad24e99fd92c8064b24fb50dc762d2d08e014d8d8b7c2e",
     "SHA256SUMS": "f53ae58b27695d10b88c17250a9980199cc7dcaa2bfeb6d16c570f18b2c76fa6",

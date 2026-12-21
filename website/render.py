@@ -1,12 +1,12 @@
-"""Build the static 1.2.1 website from the two releases. No deployment API is used."""
+"""Build the static Linux 1.2.2 and Windows 1.2.1 site. No deployment API is used."""
 import argparse
 import hashlib
 import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-DOWNLOAD = "https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v1.2.1/"
-KIT = "ASTRAL-Linux-1.2.1-source-kit.tar.gz"
+DOWNLOAD = "https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v"
+KIT = "ASTRAL-Linux-1.2.2-source-kit.tar.gz"
 PUBLIC_KEY_HASH = "6e5a1bf7dfbd53a066bfb427a46b2047375919f50196c89453711df990a4499a"
 STYLES = '<link rel="stylesheet" href="./style.css">'
 PLATFORMS = """<div class="platforms" role="group" aria-label="Operating system">
@@ -59,7 +59,7 @@ def navigation(html, linux=False):
 
 def linux_page(index):
     prefix = index.split("  <main>", 1)[0]
-    title = "ASTRAL Launcher 1.2.1 for Linux"
+    title = "ASTRAL Launcher 1.2.2 for Linux"
     desc = "Try VODKA Experimental or PengVIn with shared saves and optional mods. Download ASTRAL for 64-bit Linux."
     prefix = one(prefix, "ASTRAL Launcher 1.2.1 for Windows", title)
     old = next(s for s in prefix.splitlines() if '<meta name="description"' in s)
@@ -77,7 +77,7 @@ def main():
     parser.add_argument("windows", type=Path, help="Original Windows 1.2.1 site output")
     parser.add_argument("linux", type=Path, help="All six original Linux release files")
     parser.add_argument("dest", type=Path, help="New empty output path")
-    parser.add_argument("--without-feed", action="store_true", help="First deployment only")
+    parser.add_argument("--previous-feed", type=Path, help="Keep the verified Linux 1.2.1 update notice during staging")
     args = parser.parse_args()
     inputs = json.loads((ROOT / "inputs.json").read_bytes())
     output = {n: checked(args.windows.resolve(), n, h) for n, h in inputs["windows"].items()}
@@ -94,14 +94,23 @@ def main():
     output["linux-setup.txt"] = (ROOT.parent / "FIRST-STEPS.md").read_bytes()
     output["linux-release.pub"] = checked(ROOT.parent, "astral/release.pub", PUBLIC_KEY_HASH)
     copies = {"SHA256SUMS": "linux-SHA256SUMS.txt", "SHA256SUMS.sig": "linux-SHA256SUMS.sig"}
-    if not args.without_feed:
+    if args.previous_feed:
+        output["updates/linux-x86_64.json"] = checked(args.previous_feed.parent.resolve(), args.previous_feed.name,
+                                                        inputs["previous"]["linux-x86_64.json"])
+    else:
         copies["linux-x86_64.json"] = "updates/linux-x86_64.json"
     for name, path in copies.items():
         output[path] = checked(args.linux.resolve(), name, files[name])
     output["_headers"] = output["_headers"].rstrip() + b"\n" + HEADERS.encode()
-    links = [f"/{n} {DOWNLOAD}{n} 302\n" for n in sorted(files) if n.endswith((".deb", ".tar.gz"))]
+    links = []
+    for version, assets in (("1.2.1", inputs["previous"]), ("1.2.2", files)):
+        for n in sorted(assets):
+            if n.endswith((".deb", ".tar.gz")):
+                if version not in n or not n.isascii() or "/" in n or len(n.split()) != 1:
+                    raise ValueError(n)
+                links.append(f"/{n} {DOWNLOAD}{version}/{n} 302\n")
     output["_redirects"] = output["_redirects"].rstrip() + b"\n" + "".join(links).encode()
-    if len(links) != 3 or any(len(b) > 25_000_000 for b in output.values()):
+    if len(links) != 6 or any(len(b) > 25_000_000 for b in output.values()):
         raise ValueError("Unexpected file set")
     dest = args.dest.resolve()
     dest.mkdir(parents=True, exist_ok=False)

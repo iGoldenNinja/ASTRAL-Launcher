@@ -29,6 +29,7 @@ def main():
     actions.add_argument("--self-test", action="store_true",help="Check this package and GTK bindings without a display.")
     actions.add_argument("--diagnose", action="store_true",help="Local hardware and eligibility report. No game is started.")
     actions.add_argument("--add-to-menu", action="store_true",help="Add this folder to your Linux application menu.")
+    actions.add_argument("--check-setup", action="store_true",help="Report both local engine setups without downloading or starting a game.")
     actions.add_argument("--check-updates", action="store_true",help="Query public versions without downloading any packages.")
     actions.add_argument("--rollback", action="store_true",help="Choose the previous verified launcher on next start.")
     parser.add_argument("--original", action="store_true",help="Use this copy once instead of a newer installation.")
@@ -41,7 +42,7 @@ def main():
         return
     # Diagnostics invoked from a stable menu shortcut must describe the active copy.
     # Self-test above intentionally checks exactly the installation passed to it.
-    if args.version or args.diagnose or args.check_updates:
+    if args.version or args.diagnose or args.check_updates or args.check_setup:
         if not args.original and os.geteuid()!=0:
             try:
                 selected=install.selected(core.Paths.current())
@@ -53,6 +54,12 @@ def main():
         if args.version:
             print(f"ASTRAL {VERSION} · {EDITION}")
             return
+    if args.check_setup:
+        from astral import engines
+        paths = core.Paths.current()
+        print(f"ASTRAL {VERSION} · {EDITION}")
+        print(engines.setup_report(paths, core.load(paths), hardware.probe()))
+        return
     if args.diagnose:
         machine = hardware.probe()
         print(f"ASTRAL {VERSION} · {EDITION}\n{machine.cpu} · {machine.threads} available CPUs · {machine.ram} GiB")

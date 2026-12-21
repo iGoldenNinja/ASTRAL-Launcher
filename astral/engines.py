@@ -2,6 +2,7 @@
 from __future__ import annotations
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
+import json
 from pathlib import Path
 import os
 import shutil
@@ -112,16 +113,28 @@ def pengvin_env(paths):
     return env
 
 
-def pengvin_job(paths, cfg, action, game, directory, adapter):
+def pengvin_job(paths, cfg, action, game, directory, adapter, manifest=None):
     exe = payload.verified(payload.PENGVIN_EXE)
     require(os.access(exe, os.X_OK), "Extract to an executable Linux filesystem.")
     require(adapter.generation in (2, 3, 4), "Only an AMD RDNA 2, 3 or 4 card can start PengVIn.")
     env = pengvin_env(paths)
+    vulkan = "radv"
+    if action in RUNS:
+        if manifest is None:
+            manifest = preflight.driver_manifest(paths)
+        if manifest != paths.radv:
+            # PengVIn supports an explicit manifest for non-native builds. Never
+            # stamp the portable driver as a local machine-optimized compilation.
+            env["AMDGPU_ASIC_ID_TABLE_PATHS"] = str(manifest.parent)
+            vulkan = '{ icd = '+json.dumps(str(manifest), ensure_ascii=False)+', family = "radv" }'
+        for key in ("VK_ICD_FILENAMES", "VK_ADD_DRIVER_FILES", "VK_LOADER_DRIVERS_SELECT",
+                    "VK_LOADER_DRIVERS_DISABLE"):
+            env.pop(key, None)
     folder = private(paths.data / "pengvin")
     args = [str(exe)]
     options = {"paths.saves": paths.shared, "paths.cache": paths.cache/"pengvin/pipelines",
                "paths.logs": paths.state/"pengvin/runs", "paths.deps": paths.deps,
-               "driver.vulkan": "radv", "driver.gpu": adapter.pci}
+               "driver.vulkan": vulkan, "driver.gpu": adapter.pci}
     if action in SETUP["pengvin"]:
         args += ["setup", action]
     else:
@@ -169,7 +182,7 @@ def compiler_ready(paths, cfg):
 
 def runner_problem(paths,cfg):
     if cfg["runner"]=="managed" and not proton.ready(paths):
-        return "Set up Proton or choose an existing compatibility layer."
+        return "Proton and umu are missing. Choose Set up VODKA to install the missing components."
     if cfg["runner"]=="proton" and not shutil.which("umu-run"):
         return "Install umu-launcher or choose an existing Wine prefix."
     if cfg["runner"]=="wine" and not cfg["prefix"]:
@@ -191,10 +204,16 @@ def next_step(paths, cfg, machine):
     reason = machine.reason(engine)
     if reason:
         return "probe", reason
+    problem = preflight.data_issue(paths)
+    if problem:
+        return "settings", problem
     if engine == "pengvin":
-        if not preflight.radv_ready(paths):
-            return "mesa", "Build PengVIn’s local RADV driver in Settings."
+        return "play", preflight.driver_name(paths)+" · Ready for launch checks"
     else:
+        if cfg["runner"] == "managed":
+            steps = managed_steps(paths, cfg)
+            if steps:
+                return "managed", "Needed · "+setup_names(steps)
         issue=runner_problem(paths,cfg)
         if issue:
             return "settings", issue
@@ -209,6 +228,8 @@ def plan(paths, cfg, action):
     engine = cfg["engine"]
     require(action in RUNS + SETUP[engine], "Unsupported action for this engine.")
     adapter = None
+    issue = preflight.data_issue(paths)
+    require(not issue, issue)
     if action in ("play", "prepare") or engine == "pengvin":
         # Recheck at action time, including hot unplug and an old saved selection.
         adapter = hardware.probe().allowed(engine)
@@ -230,8 +251,15 @@ def plan(paths, cfg, action):
             yield pengvin_job(paths, cfg, action, None, None, adapter)
         return
     game = game_folder(cfg["game"], engine)
-    if engine == "pengvin" and action != "check":
-        require(preflight.radv_ready(paths), "Build the local RADV driver in Settings before launching PengVIn.")
+    manifest = None
+    if engine == "pengvin":
+        manifest = preflight.driver_manifest(paths)
+        if manifest != paths.radv:
+            preflight.check_library()
+        chosen = hardware.probe(manifest)
+        require(any(g.pci == adapter.pci and g.generation == adapter.generation for g in chosen.gpus),
+                preflight.driver_name(paths)+" couldn’t see the selected GPU ("+adapter.pci+
+                "). Check the 64-bit AMD driver and device permissions in Settings → System.")
         if cfg["pengvin_scale"] == "fsr4":
             require(adapter.generation == 4, "Choose a different upscaler. FSR 4 setup is restricted to RDNA 4.")
     vault = Vault(paths)
@@ -241,7 +269,85 @@ def plan(paths, cfg, action):
         if engine == "vodka":
             job = vodka_job(paths, cfg, action, game, directory)
         else:
-            job = pengvin_job(paths, cfg, action, game, directory, adapter)
+            job = pengvin_job(paths, cfg, action, game, directory, adapter, manifest)
         if action == "play":
             vault.backup("Before "+ENGINES[engine])
         yield job
+
+
+def managed_steps(paths, cfg):
+    """Snapshot only the missing managed components for an informed consent prompt."""
+    if cfg["engine"] != "vodka" or cfg["runner"] != "managed":
+        return ()
+    steps = []
+    if not proton.ready(paths):
+        steps.append("proton")
+    if not compiler_ready(paths, cfg):
+        steps.append("compiler")
+    return tuple(steps)
+
+
+def setup_names(steps):
+    return " + ".join("GE-Proton and umu" if step=="proton" else "shader compiler" for step in steps)
+
+
+def setup_problem(paths, cfg, steps):
+    if cfg["engine"] != "vodka" or cfg["runner"] != "managed":
+        return "Choose ASTRAL setup for VODKA first. Your selected runtime has been kept."
+    issue = preflight.data_issue(paths)
+    if issue:
+        return issue
+    if "proton" in steps:
+        location = proton.location(paths)
+        if location.is_symlink() or location.exists():
+            return "The existing ASTRAL runner looks incomplete. Keep a backup and move that runner aside before retrying."
+    if "compiler" in steps:
+        tools = [tool for tool in ("curl","cabextract","sha256sum") if not shutil.which(tool)]
+        if tools:
+            return "Missing compiler setup tools · "+", ".join(tools)+". Install the missing desktop dependencies in the setup guide."
+    if "proton" in steps and paths.data.is_dir() and shutil.disk_usage(paths.data).free < 5120*MIB:
+        return "Keep at least 5 GiB free on the ASTRAL data drive for Proton and its first run."
+    return ""
+
+
+def setup_report(paths, cfg, machine):
+    """Local diagnostic only. No user paths, installs, game execution or network check."""
+    lines = []
+    issue = preflight.data_issue(paths)
+    if issue:
+        lines.append(issue)
+    for key, title in ENGINES.items():
+        lines.append(title+" · "+(machine.reason(key) or "GPU "+machine.choose(key).pci))
+        try:
+            folder = game_folder(cfg["game"], key)
+        except (Problem, OSError) as e:
+            lines.append("  Game folder · "+(str(e) if isinstance(e,Problem) and "absolute" not in str(e)
+                                         else "Check folder permissions and path."))
+        else:
+            lines.append("  Game folder · Required files readable")
+            note = preflight.game_notice(folder)
+            if note:
+                lines.append("  "+note)
+        if key == "vodka":
+            status = runner_problem(paths, cfg)
+            lines.append("  Runner · "+cfg["runner"]+" · "+(status or "Detected"))
+            lines.append("  Shader compiler · "+("Verified" if compiler_ready(paths, cfg) else "Missing · use Settings → Setup"))
+            current = cfg|{"engine":"vodka"}
+            steps = managed_steps(paths, current)
+            if steps:
+                lines.append("  "+(setup_problem(paths, current, steps) or "Choose Set up VODKA · "+setup_names(steps)))
+        else:
+            try:
+                driver = preflight.driver_manifest(paths)
+                if driver != paths.radv:
+                    preflight.check_library()
+                lines.append("  "+preflight.driver_name(paths)+" · "+
+                             ("Manifest present" if driver == paths.radv else "Files verified and library loaded"))
+                if not machine.reason(key):
+                    gpu = machine.choose(key)
+                    ok = any(d.pci == gpu.pci for d in hardware.probe(driver).gpus)
+                    lines.append("  Selected GPU through private RADV · "+("Detected" if ok else "Unavailable"))
+            except (Problem, OSError) as e:
+                lines.append("  Driver · "+(str(e) if isinstance(e,Problem) else "Recheck the Linux package"))
+    lines.append("Diagnostics only. Use Settings → Setup → Check setup to validate the engine.")
+    return "\n".join(lines)

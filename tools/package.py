@@ -16,7 +16,7 @@ SOURCE=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(SOURCE))
 from astral import VERSION, PENGVIN, VODKA, REVISION, payload, core, install, channel
 
-EPOCH=1797811200
+EPOCH=1797859200
 
 
 def collect():
@@ -57,9 +57,9 @@ def portable(target, files):
 def record(pkg,files):
     return dict(format=1, channel=channel.CHANNEL,version=VERSION,size=pkg.stat().st_size,sha256=core.digest(pkg),
                 vodka=VODKA,pengvin=PENGVIN,pengvin_revision=REVISION,tree=install.tree_id(files),
-                notes=["VODKA Experimental for AMD or NVIDIA and PengVIn for AMD RDNA 2, 3 and 4.",
-                       "Shared saves with recovery points, a story trainer and optional mod libraries.",
-                       "Signed update checks with an explicit install prompt."])
+                notes=["PengVIn includes its patched RADV driver. No development packages or system driver changes needed.",
+                       "Set up missing VODKA components and test the runtime in one guided step, with your approval.",
+                       "Check setup now explains missing dependencies and game drive restrictions. Both engines stay at the same versions."])
 
 
 def deb(target,archive):
@@ -80,7 +80,7 @@ Section: games
 Priority: optional
 Maintainer: ASTRAL Project <105272445+iGoldenNinja@users.noreply.github.com>
 Installed-Size: {(size+1023)//1024}
-Depends: python3 (>= 3.11), python3-gi, python3-gi-cairo, python3-cairo, gir1.2-gtk-3.0, librsvg2-common, libfontconfig1, libgcc-s1, libstdc++6 (>= 13), libc6 (>= 2.39), libvulkan1, vulkan-tools, openssl (>= 3), ca-certificates, bash, util-linux, coreutils, curl, cabextract, adwaita-icon-theme, fonts-dejavu-core
+Depends: python3 (>= 3.11), python3-gi, python3-gi-cairo, python3-cairo, gir1.2-gtk-3.0, librsvg2-common, libfontconfig1, libgcc-s1, libstdc++6 (>= 13), libc6 (>= 2.39), libvulkan1, vulkan-tools, openssl (>= 3), ca-certificates, bash, util-linux, coreutils, curl, cabextract, adwaita-icon-theme, fonts-dejavu-core, libelf1t64 | libelf1, libxcb-dri3-0, libwayland-client0, zlib1g, libzstd1, libxcb1, libx11-xcb1, libxcb-present0, libxcb-xfixes0, libxcb-sync1, libxcb-randr0, libxcb-shm0, libxshmfence1, libexpat1
 Recommends: xdg-utils
 Description: ASTRAL Linux game launcher with VODKA Experimental and PengVIn
  Launch either engine with shared settings, a local save library, backups,

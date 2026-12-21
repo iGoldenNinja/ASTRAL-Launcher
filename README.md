@@ -1,17 +1,25 @@
-# ASTRAL 1.2.1 for Linux
+# ASTRAL 1.2.2 for Linux
 
 A launcher for VODKA Experimental and PengVIn with shared saves, display settings, local mods and an optional story trainer.
 
 **Experimental Linux release.** Linux gameplay has not been verified on physical AMD or NVIDIA hardware. Keep an independent copy of your saves and test with a separate profile first.
 
-[Download Linux 1.2.1](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.1) · [Windows](https://astral-launcher-win.pages.dev/) · [View the Linux source](https://github.com/iGoldenNinja/ASTRAL-Launcher/tree/linux-v1.2.1)
+[Download Linux 1.2.2](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.2) · [Windows](https://astral-launcher-win.pages.dev/) · [View the Linux source](https://github.com/iGoldenNinja/ASTRAL-Launcher/tree/linux-v1.2.2)
+
+**Updating from Linux 1.2.1** · Choose Updates → Check now → Review update. Approve the download, close ASTRAL and reopen your original shortcut. Use the same Linux account and XDG profile. The Linux update includes both pinned engines and the trainer. Existing saves, settings and installed runtimes stay separate.
+
+**New in 1.2.2**
+
+- PengVIn includes a private Mesa 26.3.1 build. Skip the compiler and development packages on the normal setup path. ASTRAL preserves a matching local driver and lets you choose the bundled one. It checks that the private driver can see your selected AMD device.
+- Choose **Set up VODKA** to review only the missing managed components. The launcher verifies the downloads and tests the runtime in configuration mode without opening your game. Existing Proton and Wine setups are still available.
+- Check setup explains the next action for a missing runtime and flags read-only or noexec game volumes. Run `./ASTRAL.sh --check-setup` for local diagnostics without downloads or gameplay.
 
 Start with [First steps](FIRST-STEPS.md). Use your own installed game files. There are no game files, personal saves or Microsoft runtime DLLs in the Linux installer.
 
 | Engine | Platform | Runtime | Trainer |
 | --- | --- | --- | --- |
 | VODKA 0.8.1 Experimental | AMD or NVIDIA with working Vulkan | Windows x64 core via Proton and umu, or a configured Wine prefix | ASTRAL ASI and ViceHook 0.28.1 |
-| PengVIn 0.3.0 | Linux on recognized AMD RDNA 2, 3 or 4 | Native Linux x86-64-v3 and local patched RADV | Native ASTRAL preview for host ABI 1.4 |
+| PengVIn 0.3.0 | Linux on recognized AMD RDNA 2, 3 or 4 | Native Linux x86-64-v3 and bundled patched RADV | Native ASTRAL preview for host ABI 1.4 |
 
 The launcher keeps PengVIn visible and disabled on unsupported hardware. On a mixed system it passes the matching AMD adapter ID to PengVIn. The upstream project primarily optimizes for RDNA 4. Hardware detection establishes eligibility only. Rendering, performance and save behavior depend on your computer, drivers and game build.
 
@@ -34,7 +42,7 @@ This Linux edition has its own GTK launcher. It uses the unmodified VODKA Linux 
 - [VODKA v0.8.1 Linux setup](https://github.com/skuza-oss/vodka/blob/v0.8.1/linux/README.md) is provided in its original archive. The launcher uses its engine and Linux scripts. The upstream launcher inside the archive is excluded from the extracted runtime.
 - Optional [GE-Proton 11-17](https://github.com/GloriousEggroll/proton-ge-custom/releases/tag/GE-Proton11-17) and [umu 1.4.4](https://github.com/Open-Wine-Components/umu-launcher/releases/tag/1.4.4) are retrieved from upstream when you approve setup. umu provisions Steam Runtime as needed.
 - [PengVIn](https://radicle.network/nodes/oak.radicle.garden/rad%3Az2K8fticzSEZb5PF9YDFk2GHY3V3b) is built from main revision `bd66bedcb0c35edd55cee7e90a3a0a9e207dce47` without the upstream GUI. See [component notes](notices/pengvin/THIRD-PARTY.md).
-- The companion source kit contains the two engine source snapshots, the launcher and trainer sources, the recorded Git bundles for PengVIn and an offline verifier. The maintainer’s signed main reference covers PengVIn source only. The installation archives are unsigned. ASTRAL signs Linux update notices separately.
+- [The private RADV build](notices/radv/README.md) uses the same upstream Mesa revision and PengVIn patch as the optional local build. The companion source kit contains the two engine source snapshots, the launcher and trainer sources, the recorded Git bundles for PengVIn and an offline verifier. The maintainer’s signed main reference covers PengVIn source only. The installation archives are unsigned. ASTRAL signs Linux update notices separately.
 - The [trainer credits](payload/trainer/notices/CREDITS.md) and [controller guide](payload/trainer/Trainer.md) accompany the story trainer. Linux uses the original ASTRAL artwork, menu logic and selection controls with a native PengVIn adapter.
 - Inter uses the [SIL Open Font License](assets/Inter-OFL.txt). See the [project license](LICENSE), [ASTRAL notices](notices/astral/THIRD-PARTY-NOTICES.txt) and notices alongside each component.
 

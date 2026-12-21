@@ -11,7 +11,7 @@ import subprocess
 import threading
 import time
 
-from . import engines, preflight
+from . import engines, preflight, proton
 from .core import MIB, Problem, atomic, private, read_bytes, require
 from .saves import Vault, inspect, count_label
 
@@ -37,6 +37,8 @@ def remember(paths, message):
 
 
 def failed(output, code):
+    if "no patched RADV" in output or "no Vulkan driver manifest" in output:
+        return "PengVIn couldn’t find its AMD driver. Check Settings → Setup → RADV driver or reinstall the verified Linux package."
     entries = [line.strip() for line in clean(output).splitlines() if line.strip()]
     for prefix in ("VODKA:", "problem ", "pengvin:", "error:", "Error:"):
         for line in reversed(entries):
@@ -119,8 +121,12 @@ class Task:
                 require("data_dir" in rows and "cache_dir" in rows and str(self.paths.shared) in rows
                         and str(self.paths.cache/"vodka") in rows,
                         "Runtime started but did not report the expected save and cache folders. Check the local log.")
+            if action == "compiler":
+                require(engines.compiler_ready(self.paths, self.cfg),
+                        "VODKA did not verify the shader compiler. Retry compiler setup.")
             if action == "mesa":
                 require(preflight.radv_ready(self.paths), "The build didn't produce the expected local AMD driver.")
+                preflight.choose_local(self.paths, True)
             if action == "play":
                 saved = inspect(Vault(self.paths).root, True)
                 end = f"Game closed. {count_label(len(saved.slots))} found. Check your last save in game."
@@ -131,9 +137,52 @@ class Task:
                        "compiler": "Shader compiler installed and verified.",
                        "fsr4": "FSR 4 setup finished.",
                        "mesa": "Local RADV setup finished."}[action]
+            if action == "check":
+                note = preflight.game_notice(engines.game_folder(self.cfg["game"], self.cfg["engine"]))
+                detail = preflight.driver_name(self.paths) if self.cfg["engine"] == "pengvin" else "VODKA"
+                end = detail+" · "+end+(" "+note if note else "")
             return end
         except Exception as exc:
             end = str(exc)
             raise
         finally:
             remember(self.paths, label+"\n"+"\n".join(self.lines)+"\n"+end)
+
+
+    def setup_vodka(self, approved):
+        """Consent covers the named components and a config-only test, never Play."""
+        cfg = self.cfg
+        require(cfg["engine"] == "vodka" and cfg["runner"] == "managed",
+                "Guided setup is only available with ASTRAL’s VODKA compatibility layer.")
+        require(approved in (("proton",), ("compiler",), ("proton","compiler")),
+                "Review the missing VODKA components before downloading.")
+        needed = engines.managed_steps(self.paths, cfg)
+        require(set(needed).issubset(approved), "Setup changed. Review the missing components again.")
+        problem = engines.setup_problem(self.paths, cfg, needed)
+        require(not problem, problem)
+        phase = "Checking components"
+        def notify(text):
+            require(not self.cancel.is_set(), "Setup stopped. Verified components are kept for the next attempt.")
+            self.report(text)
+        try:
+            if "proton" in needed:
+                phase = "GE-Proton and umu"
+                notify("Setting up GE-Proton and umu…")
+                proton.setup(self.paths, notify)
+                require(proton.ready(self.paths), "The local runner didn’t pass verification.")
+                remember(self.paths, "vodka / setup · GE-Proton and umu verified")
+            if "compiler" in needed:
+                phase = "Microsoft shader compiler"
+                notify("Setting up the Microsoft shader compiler…")
+                self.lines.clear()
+                self.run("compiler")
+            phase = "VODKA runtime test"
+            notify("Verifying the runtime and save paths without loading the game…")
+            self.lines.clear()
+            self.run("runtime")
+            return "VODKA setup passed. The runtime verified its save and cache folders. No game was started."
+        except Exception as exc:
+            remember(self.paths, "vodka / setup · "+phase+" · "+str(exc))
+            if self.cancel.is_set():
+                raise Problem("Setup stopped or timed out. Verified components are kept. Retry in Settings → Setup.") from exc
+            raise Problem(phase+" · "+str(exc)) from exc

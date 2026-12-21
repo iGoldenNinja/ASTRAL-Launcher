@@ -144,7 +144,11 @@ GPU0:
         self.assertEqual(env["LARP_NO_MODS"],"1")
         self.assertNotIn("LARP_MODS_DIR",env)
         pg=engines.pengvin_job(self.paths,self.cfg|{"engine":"pengvin"},"check",self.title,base,AMD)
-        for arg in [str(self.title),"driver.vulkan=radv","driver.gpu=1002:7550","display.output=2560x1440",
+        import json
+        icd = core.ROOT/"payload/radv/radeon_icd.x86_64.json"
+        self.assertIn('driver.vulkan={ icd = '+json.dumps(str(icd),ensure_ascii=False)+', family = "radv" }',pg.argv)
+        self.assertEqual(pg.env["AMDGPU_ASIC_ID_TABLE_PATHS"],str(icd.parent))
+        for arg in [str(self.title),"driver.gpu=1002:7550","display.output=2560x1440",
                     "paths.saves="+str(self.paths.shared),"display.frame_interval=25.000000","--dry-run"]:
             self.assertIn(arg,pg.argv)
         self.assertNotIn("LARP_GAME_EXE",pg.env)

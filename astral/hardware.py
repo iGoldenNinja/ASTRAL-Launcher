@@ -104,7 +104,7 @@ def x86_v3(cpuinfo):
             "sse4_1", "sse4_2", "popcnt", "ssse3", "cx16", "lahf_lm"}.issubset(flags) and bool(flags & {"abm", "lzcnt"})
 
 
-def probe():
+def probe(icd=None):
     info = Path("/proc/cpuinfo").read_text(errors="replace")
     cpu = re.search(r"(?m)^model name\s*:\s*(.*)$", info)
     memory = re.search(r"MemTotal:\s+(\d+)", Path("/proc/meminfo").read_text())
@@ -120,6 +120,13 @@ def probe():
             env = dict(os.environ, LC_ALL="C")
             for key in ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET"):
                 env.pop(key, None)
+            if icd is not None:
+                for key in ("VK_ICD_FILENAMES", "VK_ADD_DRIVER_FILES", "VK_LOADER_DRIVERS_SELECT",
+                            "VK_LOADER_DRIVERS_DISABLE"):
+                    env.pop(key, None)
+                env["VK_DRIVER_FILES"] = str(icd)
+                if (icd.parent/"amdgpu.ids").is_file():
+                    env["AMDGPU_ASIC_ID_TABLE_PATHS"] = str(icd.parent)
             result = subprocess.run([vk, "--summary"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                     env=env, timeout=10, check=True)
             gpus = parse_adapters(result.stdout.decode(errors="replace"))

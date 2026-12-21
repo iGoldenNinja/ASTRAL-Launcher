@@ -1,8 +1,8 @@
-ASTRAL 1.2.1 for Linux
+ASTRAL 1.2.2 for Linux
 Verify the files before extracting or installing them
 
 Get the release from the official site or this GitHub tag.
-https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.1
+https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.2
 
 Use an empty directory. Keep the original filename of your selected package.
 The installer and portable package are unsigned. ASTRAL provides a detached
@@ -40,4 +40,4 @@ Ed25519 signature over SHA256SUMS and signs the Linux update notice.
    Installation and runtime setup require different packages.
 
 https://astral-launcher-win.pages.dev/linux-setup.txt
-https://github.com/iGoldenNinja/ASTRAL-Launcher/tree/linux-v1.2.1
+https://github.com/iGoldenNinja/ASTRAL-Launcher/tree/linux-v1.2.2

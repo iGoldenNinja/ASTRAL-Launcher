@@ -350,8 +350,9 @@ class Window(Gtk.Window):
         dot.set_valign(Gtk.Align.START)
         data.add(box(dot,status,gap=10))
         playable=action=="play"
-        title={"play":"Play","probe":"Check setup","busy":"In progress"}.get(action,"Set up" if not self.cfg["game"] else "Finish setup")
-        main=button(title,lambda:self.run_engine("play") if playable else self.show_settings(0),
+        title={"play":"Play","managed":"Set up VODKA","probe":"Check setup","busy":"In progress"}.get(action,"Set up" if not self.cfg["game"] else "Finish setup")
+        start = self.setup_vodka if action=="managed" else lambda:self.run_engine("play") if playable else self.show_settings(0)
+        main=button(title,start,
                     "action primary play","media-playback-start" if playable else "go-next",size=23)
         main.set_halign(Gtk.Align.START)
         main.set_sensitive(not self.busy)
@@ -478,59 +479,96 @@ class Window(Gtk.Window):
         v.add(self.choices())
         v.add(self.locate("game","Game folder","Put game_scarlett_master.exe beside the RPF files. You can also select the folder above game/."))
         mode,reason=engines.next_step(self.paths,self.cfg,self.machine)
-        if self.cfg["game"] and mode!="play":
+        if self.cfg["game"] and mode not in ("play","managed"):
             v.add(wrap(reason,"accent",85))
+        if self.cfg["game"]:
+            try:
+                note=preflight.game_notice(core.game_folder(self.cfg["game"],self.engine))
+                if note:
+                    v.add(wrap(note,"note",94))
+            except (core.Problem,OSError):
+                pass
         if self.engine=="vodka":
-            v.add(self.group("VODKA   /   Experimental"))
-            v.add(card("Compatibility layer","Choose Proton with umu or an existing Wine installation.",self.combo("runner",True)))
-            if self.cfg["runner"]=="managed":
-                installed=proton.ready(self.paths)
-                v.add(card("GE-Proton 11-17 and umu 1.4.4",
-                    "Local compatibility tools are ready." if installed else "One-time 571 MiB download. Made available only to this Linux user.",
-                    label("Installed","chip") if installed else self.act("Set up Proton",self.setup_proton,"folder-download",True)))
-            elif self.cfg["runner"]=="proton":
-                v.add(self.locate("proton","Proton folder","Find GE-Proton or Proton Experimental automatically. Install umu-launcher first."))
-            else:
-                v.add(self.locate("wine","Wine executable","Use wine from your PATH, or choose your 64-bit Wine binary.",False))
-            if self.cfg["runner"]!="managed":
-                v.add(self.locate("prefix" if self.cfg["runner"]=="wine" else "proton_prefix","Wine prefix",
-                    "A dedicated prefix will be created for Proton." if self.cfg["runner"]=="proton" else
-                    "Choose a dedicated 64-bit Wine prefix with vkd3d-proton, DXVK and a Z: mapping."))
-            compiler=engines.compiler_ready(self.paths,self.cfg)
-            v.add(card("Microsoft shader compiler",
-                       "Verified for the selected runtime." if compiler else "Required for testing and playing. Uses curl and cabextract.",
-                       label("Verified","chip") if compiler else
-                       self.act("Set up compiler",lambda:self.run_engine("compiler"),"folder-download")))
-            runtime_issue=engines.runner_problem(self.paths,self.cfg) or ("" if compiler else "Choose Set up compiler above first.")
-            test=self.act("Test runtime",lambda:self.run_engine("runtime"),"system-run")
-            self.widgets["runtime"]=test
-            test.set_sensitive(not self.busy and not runtime_issue)
-            v.add(card("Test the runtime", runtime_issue or
-                "Start VODKA in configuration mode and verify save and cache paths. No game files are needed.",test))
+            self.vodka_cards(v)
         else:
-            v.add(self.group("PengVIn   /   Native AMD"))
-            exists=preflight.radv_ready(self.paths)
-            if not exists:
-                missing=preflight.missing()
-                v.add(card("Build requirements",
-                           "Missing tools · "+", ".join(missing) if missing else
-                           "Check your development libraries before building Mesa for this CPU.",
-                           self.act("View requirements",self.radv_guide,"help-browser")))
-            v.add(card("Local RADV driver",
-                       "Installed in ASTRAL’s data folder." if exists else
-                       "Build PengVIn’s patched Mesa driver for this computer. Your system driver stays in place.",
-                       self.act("Check build" if exists else "Build RADV",lambda:self.run_engine("mesa"),"system-run",not exists)))
-            if self.machine and not self.machine.reason("pengvin") and self.machine.choose("pengvin").generation==4:
-                v.add(card("Optional FSR 4","Request PengVIn’s FSR 4 runtime for your RDNA 4 device.",
-                           self.act("Set up FSR 4",lambda:self.run_engine("fsr4"))))
+            self.pengvin_cards(v)
         v.add(self.group("Before you play"))
-        v.add(card("Run a local check","Validate files and runner options without starting the game. No title code runs.",
-                   self.act("Check setup",lambda:self.run_engine("check"),"emblem-ok"),
-                   self.act("Play",lambda:self.run_engine("play"),"media-playback-start",True)))
+        check=self.act("Check setup",lambda:self.run_engine("check"),"emblem-ok")
+        play=self.act("Play",lambda:self.run_engine("play"),"media-playback-start",mode=="play")
+        self.widgets.update(check_setup=check,play=play)
+        v.add(card("Run a local check","Check game files, runtime and launch options. No game code runs or downloads start.",check,play))
         v.add(card("Automatic update checks","Check both engines and ASTRAL on startup. Every install requires your approval.",
                    self.toggle("auto_checks",self.auto_check)))
         v.add(card("Setup guide","Read the included Linux instructions offline.",
                    self.act("Read guide",self.guide,"help-browser")))
+
+    def vodka_cards(self,v):
+        v.add(self.group("VODKA   /   Experimental"))
+        managed=self.cfg["runner"]=="managed"
+        compiler=engines.compiler_ready(self.paths,self.cfg)
+        steps=engines.managed_steps(self.paths,self.cfg)
+        if steps:
+            install_button=self.act("Set up VODKA",self.setup_vodka,"folder-download",True)
+            self.widgets["setup_vodka"]=install_button
+            v.add(card("Finish setup","Missing · "+engines.setup_names(steps)+
+                       ". Review the downloads and test VODKA without loading your game.",install_button))
+        v.add(card("Compatibility layer","Use ASTRAL’s tools or select your own Proton or Wine installation.",self.combo("runner",True)))
+        if managed:
+            installed=proton.ready(self.paths)
+            v.add(card("GE-Proton 11-17 and umu 1.4.4",
+                "Verified in your ASTRAL data folder." if installed else "571 MiB from GitHub. You can install just the runner first.",
+                label("Installed","chip") if installed else self.act("Proton only",self.setup_proton,"folder-download")))
+        elif self.cfg["runner"]=="proton":
+            v.add(self.locate("proton","Proton folder","Find GE-Proton or Proton Experimental automatically. Install umu-launcher first."))
+        else:
+            v.add(self.locate("wine","Wine executable","Use wine from your PATH, or choose your 64-bit Wine binary.",False))
+        if not managed:
+            v.add(self.locate("prefix" if self.cfg["runner"]=="wine" else "proton_prefix","Wine prefix",
+                "A dedicated prefix will be created for Proton." if self.cfg["runner"]=="proton" else
+                "Choose a dedicated 64-bit Wine prefix with vkd3d-proton, DXVK and a Z: mapping."))
+        v.add(card("Microsoft shader compiler",
+                   "Verified for the selected runtime." if compiler else "Required for testing and playing. Uses curl and cabextract.",
+                   label("Verified","chip") if compiler else
+                   self.act("Set up compiler",lambda:self.run_engine("compiler"),"folder-download")))
+        issue=engines.runner_problem(self.paths,self.cfg) or ("" if compiler else "Choose Set up compiler above first.")
+        test=self.act("Test runtime",lambda:self.run_engine("runtime"),"system-run")
+        self.widgets["runtime"]=test
+        test.set_sensitive(not self.busy and not issue)
+        v.add(card("Test the runtime", issue or
+            "Start VODKA in configuration mode and verify save and cache paths. No game files are needed.",test))
+
+    def pengvin_cards(self,v):
+        v.add(self.group("PengVIn   /   Native AMD"))
+        built=preflight.radv_ready(self.paths)
+        local=preflight.use_local(self.paths)
+        text=("Your existing build is selected. You can switch back without deleting it." if local else
+              "Patched Mesa 26.3.1 is included for PengVIn. No build tools needed. Your system driver stays in place.")
+        choose=None
+        if built:
+            choose=self.act("Use bundled" if local else "Use local build",lambda:self.select_driver(not local),"object-select")
+            self.widgets["change_driver"]=choose
+        v.add(card(preflight.driver_name(self.paths),text,choose or label("Included","chip")))
+        advanced=Gtk.Expander(label="Advanced · Build a CPU-specific RADV driver")
+        self.widgets["radv_advanced"]=advanced
+        requirements=self.act("Requirements",self.radv_guide,"help-browser")
+        build=self.act("Check build" if built else "Build locally",lambda:self.run_engine("mesa"),"system-run")
+        self.widgets.update(build_requirements=requirements,build_driver=build)
+        advanced.add(card("Optional build","Uses development packages and internet access. Skip this step for the bundled driver.",requirements,build))
+        v.add(advanced)
+        if self.machine and not self.machine.reason("pengvin") and self.machine.choose("pengvin").generation==4:
+            v.add(card("Optional FSR 4","Request PengVIn’s FSR 4 runtime for your RDNA 4 device.",
+                       self.act("Set up FSR 4",lambda:self.run_engine("fsr4"))))
+
+    def select_driver(self,local):
+        if self.busy:
+            return
+        try:
+            preflight.choose_local(self.paths,local)
+        except (OSError,core.Problem) as e:
+            self.message(str(e),True)
+            return
+        self.redraw()
+        self.message(preflight.driver_name(self.paths)+" selected. Use Check setup to verify your card.")
 
     def picture_cards(self,v):
         v.add(self.group("Shared picture settings"))
@@ -977,15 +1015,28 @@ class Window(Gtk.Window):
         self.text_view("ASTRAL · First steps",core.read_bytes(path).decode() if path.is_file() else "Read FIRST-STEPS.md in the launcher folder.")
 
     def radv_guide(self):
-        missing=preflight.missing()
-        status="The basic tools are on your path." if not missing else "Missing tools · "+", ".join(missing)
-        self.text_view("PengVIn · Build requirements",
-            "Build the local driver once on this computer. The build needs internet access, "
-            "a compiler and at least 6 GiB free. Your system driver stays in place.\n\n"+status+
-            "\n\nUbuntu 24.04 · Review this command before copying it to a terminal. "
-            "It installs the build tools and development libraries.\n\n"+preflight.UBUNTU+
-            "\n\nOn other distributions use the corresponding system packages. "
-            "Return to Settings → Setup and choose Build RADV. Look in Local log if the build reports missing libraries.")
+        if self.busy:
+            return
+        def show(packages,error):
+            if error:
+                self.message(error,True)
+                return
+            if packages is None:
+                status="Use your distribution’s equivalent build tools and development packages."
+                command=preflight.UBUNTU
+            elif packages:
+                status=f"Optional packages missing · {len(packages)}"
+                command="sudo apt install "+" ".join(packages)
+            else:
+                status="All listed Ubuntu build packages are installed."
+                command=""
+            self.text_view("PengVIn · Optional local build",
+                "Use the bundled RADV driver to play without installing build tools. "
+                "Building a separate CPU-specific driver requires internet access and at least 6 GiB free. "
+                "The build runs inside your data folder. Your system graphics driver stays in place.\n\n"+
+                status+("\n\nUbuntu 24.04 or Linux Mint 22 · For a local build only. Review this command before running it yourself.\n\n"+
+                command if command else "")+"\n\nReturn to Advanced and choose Build locally to compile on this PC.")
+        self._background(preflight.build_packages,show)
 
     def trainer_guide(self):
         try:
@@ -1002,6 +1053,31 @@ class Window(Gtk.Window):
         except (core.Problem,OSError) as exc:
             self.message(str(exc),True)
 
+    def setup_vodka(self):
+        if self.busy:
+            return
+        approved=engines.managed_steps(self.paths,self.cfg)
+        if not approved:
+            self.show_settings(0)
+            return
+        problem=engines.setup_problem(self.paths,self.cfg,approved)
+        if problem:
+            self.message(problem,True,self.guide,"Setup guide")
+            return
+        text=[]
+        if "proton" in approved:
+            text.append("GE-Proton 11-17 and umu 1.4.4 · 571 MiB from GitHub. Keep at least 5 GiB free.")
+        if "compiler" in approved:
+            text.append("Microsoft shader compiler · download the Windows SDK cabinet from Microsoft. Continue only if you can use it under its terms.")
+        text.append("ASTRAL will verify these downloads and install them under your account. "
+                    "The runtime test may download Steam Runtime and create a dedicated prefix. "
+                    "It will not open the game or load mods.")
+        if not self.confirm("Set up VODKA and test it?","\n\n".join(text),"Download & test"):
+            return
+        self.task=jobs.Task(self.paths,self.cfg,self.fd,self.progress)
+        task=self.task
+        self.perform("Preparing VODKA…",lambda:task.setup_vodka(approved),True)
+
     def setup_proton(self):
         if not self.busy and self.confirm("Set up Proton for VODKA?",
                 "Download 571 MiB from the official GE-Proton and umu GitHub releases. "
@@ -1013,6 +1089,17 @@ class Window(Gtk.Window):
     def run_engine(self,action):
         if self.busy:
             return
+        if action in ("check","play","prepare","runtime") and self.engine=="vodka":
+            steps=engines.managed_steps(self.paths,self.cfg)
+            if steps:
+                self.message("VODKA needs "+engines.setup_names(steps)+". Review setup to continue.",
+                             action=self.setup_vodka,title="Set up VODKA")
+                return
+            if action != "runtime" and (engines.runner_problem(self.paths,self.cfg) or
+                                        not engines.compiler_ready(self.paths,self.cfg)):
+                message=engines.runner_problem(self.paths,self.cfg) or "Set up the Microsoft shader compiler first."
+                self.message(message,True,lambda:self.show_settings(0),"Setup")
+                return
         prompts={
             "compiler":("Set up the Microsoft compiler?","VODKA will download the Windows SDK cabinet from Microsoft, "
                         "verify the cabinet and DLL and install d3dcompiler_47.dll locally. Continue only if you can use the SDK under its terms.","Download"),
@@ -1040,7 +1127,7 @@ class Window(Gtk.Window):
 
     def progress(self,text):
         def deliver():
-            if self.busy and not self.closed:
+            if self.busy and not self.closed and self.progress_label:
                 self.progress_label.set_text(text[:126])
             return False
         GLib.idle_add(deliver)
