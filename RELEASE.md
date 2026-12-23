@@ -1,17 +1,18 @@
-**Linux 1.2.4 · Experimental · x86-64**
+**Linux 1.2.5 · Experimental · x86-64**
 
-[Download and set up ASTRAL for Linux](https://astral-launcher-win.pages.dev/linux) · [First steps](https://github.com/iGoldenNinja/ASTRAL-Launcher/blob/linux-v1.2.4/FIRST-STEPS.md) · [Browse the source](https://github.com/iGoldenNinja/ASTRAL-Launcher/tree/linux-v1.2.4) · [Windows](https://astral-launcher-win.pages.dev/)
+[Download and set up ASTRAL for Linux](https://astral-launcher-win.pages.dev/linux) · [First steps](https://github.com/iGoldenNinja/ASTRAL-Launcher/blob/linux-v1.2.5/FIRST-STEPS.md) · [Browse the source](https://github.com/iGoldenNinja/ASTRAL-Launcher/tree/linux-v1.2.5) · [Windows](https://astral-launcher-win.pages.dev/)
 
 ### What changed
 
-- **Saves** opens your main library by default. Confirm **New Prologue** to start fresh or **Pin save** to replay a chosen slot from a new copy on every Play. Use **Continue latest** to keep making progress in a separate story. **Latest** returns to your main library. Both engines use the same choice.
-- **Discord activity** is off by default. Choose the Discord icon beside the theme switch to preview **ASTRAL · Grand Theft Auto VI**. If you opt in, ASTRAL shares only while running a Play session. You can turn it off while the game is open. Discord desktop and your activity privacy settings still apply.
-- **Updates → Mods** now checks installed, supported mods. Homestead uses separate packages for VODKA and PengVIn. Random Weather is available for PengVIn only. Review the engine and version, approve the download and follow its progress through verification. Choose **Enable** in Mods to use it. Back up your saves first.
-- **Future launcher updates** download through the ASTRAL website with GitHub as a fallback. ASTRAL still checks the signed release notice and GitHub digest. The bundled VODKA 0.8.1 Experimental, PengVIn 0.3.0, private RADV and trainer are unchanged.
+- **Find existing saves.** Open Saves → VODKA & LARP saves to see detected profiles, slot counts and the newest date. An empty main library also shows a shortcut on Home when progress is found.
+- **Look on other drives.** The local search checks common game folders, mounted volumes and Wine or Proton locations. Connect your drive and choose **Refresh**, or use **Import folder** for a custom path.
+- **Choose what to import.** Close both games. Confirmation backs up your current main saves and replaces that library, including autosaves, with a copy of the selected profile. The source and separate stories stay intact. Choose **Latest** to play the imported progress.
+
+The launcher is the only component updated. VODKA 0.8.1 Experimental, PengVIn 0.3.0, bundled RADV and the trainer are unchanged.
 
 ### Install or update
 
-Already using Linux 1.2.1, 1.2.2 or 1.2.3? Choose **Updates → Check now → Review update → Download & stage**, close ASTRAL and reopen your usual shortcut. Check the launcher reports **1.2.4**. Your system package can keep its old version. To roll back, choose **Updates → Previous version**. Earlier Linux releases remain on [GitHub](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases).
+Already using Linux 1.2.1 through 1.2.4? Choose **Updates → Check now → Review update → Download & stage**, close ASTRAL and reopen your usual shortcut. Check the launcher reports **1.2.5**. Your system package can keep its old version. To roll back, choose **Updates → Previous version**. Earlier Linux releases remain on [GitHub](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases).
 
 For a fresh install, use the Ubuntu 24.04 installer or extract the portable archive into an empty folder. You need a 64-bit Linux desktop, glibc 2.39+, an x86-64-v3 CPU with AVX2 and Vulkan hardware. VODKA supports AMD and NVIDIA. PengVIn requires AMD RDNA 2, 3 or 4. Keep your own game executable, original libraries and RPF archives together.
 
@@ -21,12 +22,12 @@ We tested the Linux Discord integration using a local simulator and a disposable
 
 ### Downloads and verification
 
-Choose one of the two application packages. The Ubuntu installer and portable archive are unsigned. Verify the [signed SHA-256 list](https://astral-launcher-win.pages.dev/linux-verify.txt) before extracting or installing. The Linux release public key is in [astral/release.pub](https://github.com/iGoldenNinja/ASTRAL-Launcher/blob/linux-v1.2.4/astral/release.pub).
+Choose one of the two application packages. The Ubuntu installer and portable archive are unsigned. Verify the [signed SHA-256 list](https://astral-launcher-win.pages.dev/linux-verify.txt) before extracting or installing. The Linux release public key is in [astral/release.pub](https://github.com/iGoldenNinja/ASTRAL-Launcher/blob/linux-v1.2.5/astral/release.pub).
 
 | File | SHA-256 |
 | --- | --- |
-| `astral-launcher-linux_1.2.4-1_amd64.deb` | `c08d42f1f45ebb8166801c25c0616649e49a6c22e5823e1343b7d50da0e9548b` |
-| `ASTRAL-Linux-1.2.4-x86_64.tar.gz` | `86873fc552cf6551bc8218c24cdedf0a9a45d1c0c7a5f25b793f228c248b59ad` |
-| `ASTRAL-Linux-1.2.4-source-kit.tar.gz` | `07f9b0b21abb893d5fc1842a1f9469228f2601f1d7187b3ece0b656de5e52b53` |
+| `astral-launcher-linux_1.2.5-1_amd64.deb` | `48e49b37b82dd648008272ec0133744470e7d923477802c1f98ceb4d1325f666` |
+| `ASTRAL-Linux-1.2.5-x86_64.tar.gz` | `92db9705b3e0a4242c7e4f327d87501db949dd777a99c896612fd35a296e3bf4` |
+| `ASTRAL-Linux-1.2.5-source-kit.tar.gz` | `64f6a5d20b0b80678e2e05167c8e9d0b51115440cc17d7add7fe7f8bb7eb8ef0` |
 
-Use the **source kit** to reproduce the packages. GitHub’s automatic source downloads omit large upstream inputs. See the [build guide](https://github.com/iGoldenNinja/ASTRAL-Launcher/blob/linux-v1.2.4/BUILD.md).
+Use the **source kit** to reproduce the packages. GitHub’s automatic source downloads omit large upstream inputs. See the [build guide](https://github.com/iGoldenNinja/ASTRAL-Launcher/blob/linux-v1.2.5/BUILD.md).

@@ -9,7 +9,7 @@ import threading
 import time
 
 from . import VERSION, ENGINES, VODKA, PENGVIN, REVISION
-from . import catalog, channel, core, engines, hardware, install, jobs, mods, payload, presence, saves, proton, preflight, stories
+from . import catalog, channel, core, discovery, engines, hardware, install, jobs, mods, payload, presence, saves, proton, preflight, stories
 from .style import (Gtk, Gdk, GdkPixbuf, Pango, font, css, style, pad, box, expand, label,
                     wrap, icon, button, card, heading, Coast)
 from gi.repository import GLib, Gio
@@ -62,6 +62,9 @@ class Window(Gtk.Window):
         self.book = stories.Book(paths)
         self.vault = self.book.main
         self.vault.recover()
+        self.save_offer = False
+        self.review_open = False
+        self.discovery_key = None
         self.machine = None
         self.page = "Home"
         self.busy = self.fetching = False
@@ -470,6 +473,31 @@ class Window(Gtk.Window):
             shortcut.set_halign(Gtk.Align.START)
             self.widgets["next-save"]=shortcut
             data.add(shortcut)
+        elif not self.busy:
+            key = (self.cfg["game"], self.cfg["prefix"], self.cfg["proton_prefix"])
+            if key != self.discovery_key:
+                self.discovery_key = key
+                self.save_offer = False
+                cfg = self.cfg.copy()
+                def search():
+                    if discovery.preview(self.vault.root, discovery.mounts())[0]:
+                        return False
+                    return bool(discovery.find(self.paths, cfg))
+                def finished(offer, error):
+                    if not error and offer and self.discovery_key == key and not self.busy:
+                        self.save_offer = True
+                        if self.page == "Home":
+                            self.redraw()
+                self._background(search, finished)
+            if self.save_offer:
+                def review():
+                    self.review_open = True
+                    self.show_page("Saves")
+                shortcut = button("Existing saves found", review, "story-hint",
+                                  "folder-open", hint="Review VODKA or LARP saves", size=15)
+                shortcut.set_halign(Gtk.Align.START)
+                self.widgets["save-offer"] = shortcut
+                data.add(shortcut)
         hero.add_overlay(data)
         hero.set_overlay_pass_through(data,False)
         rail=style(box(vertical=True), "rail")
@@ -1010,6 +1038,38 @@ class Window(Gtk.Window):
         if self.busy:
             holder.add(wrap("Your save list will refresh when the current operation finishes.","muted",95))
             return v
+        sources = box(vertical=True, gap=8)
+        v.pack_start(sources, False, False, 0)
+        v.reorder_child(sources, 1)
+        sources.add(wrap("Looking for VODKA and LARP saves on local drives…", "muted", 85))
+        cfg = self.cfg.copy()
+        def show_sources(found, error):
+            if self.widgets.get("save_view") is not holder or self.busy:
+                return
+            for child in sources.get_children():
+                child.destroy()
+            if error:
+                sources.add(wrap("Could not finish searching. Use Import folder or Refresh.", "note", 88))
+            elif not found:
+                sources.add(wrap("No other VODKA or LARP saves in common locations. Use Import folder to choose one.", "muted", 90))
+            else:
+                expander = Gtk.Expander(label=f"VODKA & LARP saves  ·  {len(found)} found  ·  Review")
+                options = box(vertical=True, gap=8)
+                for i, source in enumerate(found):
+                    count = "save" if source.count == 1 else "saves"
+                    title = f"{source.label}   ·   {source.count} {count}   ·   {self.save_time(source.newest)}"
+                    launch = self.act("Import saves", lambda s=source:self.import_saves(s), "folder-open")
+                    self.widgets["import-source-"+str(i)] = launch
+                    options.add(card(title, str(source.root), launch))
+                expander.add(options)
+                expander.set_expanded(self.review_open)
+                def expanded(widget, _):
+                    self.review_open = widget.get_expanded()
+                expander.connect("notify::expanded", expanded)
+                self.widgets["save-sources"] = expander
+                sources.add(expander)
+            sources.show_all()
+        self._background(lambda:discovery.find(self.paths,cfg), show_sources)
         holder.add(wrap("Checking progress and recovery points…","muted",97))
         def load():
             try:
@@ -1207,15 +1267,21 @@ class Window(Gtk.Window):
             return ("Recovery point verified · "+result["id"]) if result else "No progress to back up yet."
         self.perform("Checking shared saves…",operation)
 
-    def import_saves(self):
-        source=self.pick("Select 7952987A, saves, or the data folder above it")
+    def import_saves(self, found=None):
+        if self.busy:
+            return
+        source=found.root if found else self.pick("Select 7952987A, saves, or the data folder above it")
         if not source:
             return
         if self.confirm("Replace the shared save set?",
                 str(source)+"\n\nASTRAL will validate the folder, back up your current progress and copy the selected saves. "
                 "Choose Latest to use these main saves. Separate stories stay intact. Keep your original until you verify the slot in game.",
                 "Back up & import"):
+            self.save_offer = self.review_open = False
+            self.discovery_key = None
             def operation():
+                if found:
+                    discovery.check(found)
                 data=self.vault.import_from(source)
                 return f"Imported and verified {saves.count_label(len(data.slots))}. Confirm your slot in game."
             self.perform("Validating and copying saves…",operation)
@@ -1225,6 +1291,8 @@ class Window(Gtk.Window):
                 record["label"]+"\n"+record["id"]+"\n\nThis replaces shared progress for both engines. ASTRAL will retain your current progress first. "
                 "Damaged progress is moved to a separate recovery folder.","Restore"):
             return
+        self.save_offer = False
+        self.discovery_key = None
         def operation():
             data=self.vault.restore(record["id"])
             return f"Restored {saves.count_label(len(data.slots))}."
@@ -1502,6 +1570,8 @@ class Window(Gtk.Window):
         labels={"play":"Starting "+ENGINES[self.engine]+"…","check":"Checking setup…","prepare":"Preparing shaders…",
                 "runtime":"Testing VODKA without the game…","compiler":"Installing the compiler…","mesa":"Building local RADV…","fsr4":"Setting up FSR 4…"}
         if action=="play":
+            self.save_offer = False
+            self.discovery_key = None
             try:
                 core.game_folder(self.cfg["game"],self.engine)
             except (core.Problem,OSError) as exc:

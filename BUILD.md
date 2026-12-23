@@ -1,6 +1,6 @@
-# ASTRAL Linux 1.2.4 · Source and build inputs
+# ASTRAL Linux 1.2.5 · Source and build inputs
 
-For an exact rebuild, download the [complete source kit](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v1.2.4/ASTRAL-Linux-1.2.4-source-kit.tar.gz) and [checksums](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v1.2.4/SHA256SUMS). Check the source archive with sha256sum, extract it and enter ASTRAL-Linux-1.2.4. The browsable Linux Git tree keeps large upstream archives and native binaries in the kit. GitHub’s automatic source archives omit those inputs.
+For an exact rebuild, download the [complete source kit](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v1.2.5/ASTRAL-Linux-1.2.5-source-kit.tar.gz) and [checksums](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v1.2.5/SHA256SUMS). Check the source archive with sha256sum, extract it and enter ASTRAL-Linux-1.2.5. The browsable Linux Git tree keeps large upstream archives and native binaries in the kit. GitHub’s automatic source archives omit those inputs.
 
 The complete source kit contains the launcher source, tests, a complete frozen set of runtime inputs, two engine source snapshots, the PengVIn signed reference evidence and both trainer implementations. The launcher lives in `launch.py` and `astral/`. The original user interface is in `astral/window.py` and `astral/style.py`.
 
@@ -19,12 +19,12 @@ python3 -B tools/package.py --deb "$out/release"
 (cd "$out/release" && sha256sum -c SHA256SUMS)
 ```
 
-The portable tar and Debian package contain only the 65 application files plus Debian metadata, a desktop entry and license. The Debian package contains no maintainer scripts. The fixed package timestamp is 1797859200. Building diagnostic `files.json` and `unsigned-request.json` files cannot sign or publish a release.
+The portable tar and Debian package contain only the 66 application files plus Debian metadata, a desktop entry and license. The Debian package contains no maintainer scripts. The fixed package timestamp is 1797859200. Building diagnostic `files.json` and `unsigned-request.json` files cannot sign or publish a release.
 
 | Linux package | Expected SHA-256 |
 | --- | --- |
-| ASTRAL-Linux-1.2.4-x86_64.tar.gz | `86873fc552cf6551bc8218c24cdedf0a9a45d1c0c7a5f25b793f228c248b59ad` |
-| astral-launcher-linux_1.2.4-1_amd64.deb | `c08d42f1f45ebb8166801c25c0616649e49a6c22e5823e1343b7d50da0e9548b` |
+| ASTRAL-Linux-1.2.5-x86_64.tar.gz | `92db9705b3e0a4242c7e4f327d87501db949dd777a99c896612fd35a296e3bf4` |
+| astral-launcher-linux_1.2.5-1_amd64.deb | `48e49b37b82dd648008272ec0133744470e7d923477802c1f98ceb4d1325f666` |
 
 ## Component origins
 
@@ -93,6 +93,7 @@ xvfb-run -a -s '-screen 0 1550x990x24' python3 -B tests/screens.py "$out/screens
 xvfb-run -a -s '-screen 0 1550x990x24' python3 -B tests/switches.py
 xvfb-run -a -s '-screen 0 1550x990x24' python3 -B tests/activity_ui.py "$out/activity"
 xvfb-run -a -s '-screen 0 1550x990x24' python3 -B tests/story_ui.py "$out/stories"
+xvfb-run -a -s '-screen 0 1550x990x24' python3 -B tests/discovery_ui.py
 xvfb-run -a -s '-screen 0 1550x990x24' python3 -B tests/full_update.py "$out/release"
 python3 -B tools/check_host.py upstream
 ```

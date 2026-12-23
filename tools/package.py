@@ -57,10 +57,10 @@ def portable(target, files):
 def record(pkg,files):
     return dict(format=1, channel=channel.CHANNEL,version=VERSION,size=pkg.stat().st_size,sha256=core.digest(pkg),
                 vodka=VODKA,pengvin=PENGVIN,pengvin_revision=REVISION,tree=install.tree_id(files),
-                notes=["Saves defaults to Latest. Confirm a fresh Prologue or pin a slot to start a new copy every Play. Choose Continue latest to keep that progress. Check the mission in game before saving.",
-                       "Optional Discord activity is off by default. Use the Discord icon to share the title, logo and elapsed time while playing.",
-                       "Updates now lists supported mods. Review each download and watch its progress through verification.",
-                       "Future launcher packages use the ASTRAL website with a GitHub fallback. Both engines and the trainer are unchanged."])
+                notes=["Saves now finds VODKA and LARP profiles in common local game folders, mounted drives and Wine or Proton prefixes. The search stays on your PC.",
+                       "Review the path, slot count and newest date. Refresh after connecting a drive or choose Import folder to browse.",
+                       "Import only after closing both games. Confirmation backs up and replaces the main library, including autosaves. The source stays intact. Choose Latest to play the copy.",
+                       "Both engines, bundled RADV and the trainer are unchanged."])
 
 
 def deb(target,archive):

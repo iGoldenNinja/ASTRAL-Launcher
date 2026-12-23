@@ -1,14 +1,22 @@
-# ASTRAL 1.2.4 for Linux
+# ASTRAL 1.2.5 for Linux
 
 A launcher for VODKA Experimental and PengVIn with shared saves, display settings, local mods and an optional story trainer.
 
 **Experimental Linux release.** Linux gameplay has not been verified on physical AMD or NVIDIA hardware. Keep an independent copy of your saves and test with a separate profile first.
 
-[Download Linux 1.2.4](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.4) · [Windows](https://astral-launcher-win.pages.dev/) · [View the Linux source](https://github.com/iGoldenNinja/ASTRAL-Launcher/tree/linux-v1.2.4)
+[Download Linux 1.2.5](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.5) · [Windows](https://astral-launcher-win.pages.dev/) · [View the Linux source](https://github.com/iGoldenNinja/ASTRAL-Launcher/tree/linux-v1.2.5)
 
-**Updating from Linux 1.2.1, 1.2.2 or 1.2.3** · Choose Updates → Check now → Review update. Approve the download, close ASTRAL and reopen your original shortcut. Use the same Linux account and XDG profile. The Linux update includes both pinned engines and the trainer. Existing saves, settings and installed runtimes stay separate.
+**Updating from Linux 1.2.1 through 1.2.4** · Choose Updates → Check now → Review update. Approve the download, close ASTRAL and reopen your original shortcut. Use the same Linux account and XDG profile. The Linux update includes both pinned engines and the trainer. Existing saves, settings and installed runtimes stay separate.
 
-## New in 1.2.4
+## New in 1.2.5
+
+- **Find existing saves.** Open Saves → VODKA & LARP saves to see detected profiles, slot counts and the newest date. An empty main library also shows a shortcut on Home when progress is found.
+- **Look on other drives.** The local search checks common game folders, mounted volumes and Wine or Proton locations. Connect your drive and choose **Refresh**, or use **Import folder** for a custom path.
+- **Choose what to import.** Close both games. Confirmation backs up your current main saves and replaces that library, including autosaves, with a copy of the selected profile. The source and separate stories stay intact. Choose **Latest** to play the imported progress.
+
+The launcher is the only component updated. VODKA 0.8.1 Experimental, PengVIn 0.3.0, bundled RADV and the trainer are unchanged.
+
+## Other launcher features
 
 - Open **Saves** to choose where Play starts. **Latest** uses your main library. Confirm **New Prologue** for a fresh story or pin a save to start from a new copy on every Play. Choose **Continue latest** on a story to keep progressing in that copy.
 - Choose the **Discord icon** beside the theme switch to preview **ASTRAL · Grand Theft Auto VI** and opt into sharing when you play. You can turn it off during a game.
@@ -52,6 +60,8 @@ Start with [First steps](FIRST-STEPS.md). Use your own installed game files. The
 The launcher keeps PengVIn visible and disabled on unsupported hardware. On a mixed system it passes the matching AMD adapter ID to PengVIn. The upstream project primarily optimizes for RDNA 4. Hardware detection establishes eligibility only. Rendering, performance and save behavior depend on your computer, drivers and game build.
 
 Both engines use your chosen story and separate shader caches. The choice survives restarts and engine switches. Check the mission and slot in game before saving. [First steps](FIRST-STEPS.md#4-share-your-saves) explains the prompts and recovery options. The game can change your progress while playing. Use **Saves → Back up now** before experimenting. Restoring a recovery point replaces the current shared set. Turning off a mod cannot reverse changes already saved.
+
+**Saves → VODKA & LARP saves** lists compatible story saves in common local folders and Wine or Proton profiles. Use **Refresh** after connecting storage or **Import folder** for a custom path. ASTRAL asks before replacing shared progress and keeps a recovery copy of existing saves.
 
 ## Updates and privacy
 
