@@ -1,0 +1,29 @@
+{
+  "/ASTRAL-1.2.2-Windows.zip": {
+    "github": "https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/v1.2.2/astral-portable-v2-win64.zip",
+    "key": "releases/windows/1.2.2/cffa312efb8bcf1e5ff917bf219effb5ccb91959eb8c2734d29b1f26f87b1af1/ASTRAL-1.2.2-Windows.zip",
+    "mime": "application/zip",
+    "name": "ASTRAL-1.2.2-Windows.zip",
+    "sha256": "cffa312efb8bcf1e5ff917bf219effb5ccb91959eb8c2734d29b1f26f87b1af1",
+    "size": 31096186,
+    "version": "01a2a0f17f0d7429b43301e9d575f752"
+  },
+  "/ASTRAL-Linux-1.2.3-x86_64.tar.gz": {
+    "github": "https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v1.2.3/ASTRAL-Linux-1.2.3-x86_64.tar.gz",
+    "key": "releases/linux/1.2.3/8664d32c918ed980ecd3b82de67bc4bf2d4ed8c461092a8b9d6d1b4a1b28d693/ASTRAL-Linux-1.2.3-x86_64.tar.gz",
+    "mime": "application/gzip",
+    "name": "ASTRAL-Linux-1.2.3-x86_64.tar.gz",
+    "sha256": "8664d32c918ed980ecd3b82de67bc4bf2d4ed8c461092a8b9d6d1b4a1b28d693",
+    "size": 73925834,
+    "version": "01a2a0f1d52170b088364dc9d8e3a93f"
+  },
+  "/astral-launcher-linux_1.2.3-1_amd64.deb": {
+    "github": "https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v1.2.3/astral-launcher-linux_1.2.3-1_amd64.deb",
+    "key": "releases/linux/1.2.3/d5fe8a6b9e0244a27d905d33ac1e2ec4180c6b883d3c21e658255ed1dd2f326f/astral-launcher-linux_1.2.3-1_amd64.deb",
+    "mime": "application/vnd.debian.binary-package",
+    "name": "astral-launcher-linux_1.2.3-1_amd64.deb",
+    "sha256": "d5fe8a6b9e0244a27d905d33ac1e2ec4180c6b883d3c21e658255ed1dd2f326f",
+    "size": 73940428,
+    "version": "01a2a0f23c687046b805962e146cc00e"
+  }
+}
