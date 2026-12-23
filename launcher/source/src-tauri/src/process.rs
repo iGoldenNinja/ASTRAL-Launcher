@@ -1372,13 +1372,16 @@ impl Runner {
             let trainer = if kind == Kind::Play && !runner.active.lock().unwrap().cancelled {
                 match crate::trainer::attach(&launcher_base, &config, &mut first) {
                     Ok(session) => {
-                        if session.is_some() {
-                            output.note("ASTRAL Trainer verified for story mode. Press F4 in game.");
+                        if let Some(s) = &session {
+                            if s.trainer { output.note("ASTRAL Trainer verified for story mode. Press F4 in game."); }
+                            else if config.launch.astral_trainer { output.note("ASTRAL Trainer suspended. See Mods."); }
+                            if s.homestead { output.note("Homestead 0.3.0 verified. Press H on foot in free roam."); }
+                            else if config.launch.astral_homestead { output.note("Homestead suspended. See Mods."); }
                         }
                         session
                     }
                     Err(reason) => {
-                        output.note(format!("ASTRAL Trainer unavailable ({reason:?}). See Mods. Keeping the usual mod settings."));
+                        output.note(format!("Selected story mods unavailable ({reason:?}). See Mods. Keeping the usual mod settings."));
                         None
                     }
                 }
@@ -1388,7 +1391,7 @@ impl Runner {
             let result = runner.run(first, &config, &root, nvidia, &mut output);
             if let Some(session) = trainer {
                 if let Err(error) = session.finish() {
-                    output.note(format!("ASTRAL Trainer preferences or cleanup: {error:#}"));
+                    output.note(format!("Story mod preferences or cleanup: {error:#}"));
                 }
             }
             if kind == Kind::Play && config.launch.auto_minimize {

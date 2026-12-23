@@ -1,4 +1,4 @@
-# ASTRAL Launcher 1.2.1
+# ASTRAL Launcher 1.2.2
 
 **One Windows launcher for ASTRAL, VODKA and LARP.** Use a shared copy of your story saves, switch between builds, and limit how many CPU cores work on shaders while you use your PC.
 
@@ -8,16 +8,22 @@
 
 ## Upgrading from an earlier version
 
-**Using public 1.1.4, 1.1.5 or 1.2.0?** Back up your saves separately and close the game. Open **Updates & saves → Build updates → Check now**. Review ASTRAL 1.2.1, choose **Download & install** and reopen the launcher. You can decline the update. For an earlier version, see [Release history and rollback](https://astral-launcher-win.pages.dev/history).
+**Using public 1.1.4, 1.1.5, 1.2.0 or 1.2.1?** Back up your saves separately and close the game. Open **Updates & saves → Build updates → Check now**. Review ASTRAL 1.2.2, choose **Download & install** and reopen the launcher. You can decline the update. For an earlier version, see [Release history and rollback](https://astral-launcher-win.pages.dev/history).
 
 **Coming from 1.1.2?** Keep your old installation and back up your saves separately. Download the new Windows ZIP manually. Extract it into a new, empty NTFS folder, run **Install essentials** and import only saves. Follow these steps for earlier test builds too.
 
 The 1.1.2 updater may report a missing ZIP. Its package name has been retired to prevent old libraries from carrying over. Leave DLLs, settings, the build registry and the old runtime in the original folder.
 
-## What changed in 1.2.1
+## What changed in 1.2.2
 
-- **F9** cycles through the compact panel, the full performance panel and off. The new Wide layout in ASTRAL starts dark in the top right. It separates displayed FPS from real FPS during frame generation. Use **F10 → Display** to adjust the position, scale or opacity. A previously saved corner takes priority.
-- **Mods → ASTRAL Trainer** adds an optional story menu for game **1.0.2.1** with **ASTRAL 1.2.1** or **VODKA 0.8.1**. It starts off. A one-time tip opens Mods. Inspect your mods, back up saves, turn on **Native mods** if needed, then choose **Enable**. The trainer starts on the left, opposite F9. On the next game launch use **F4** or **RB / R1 + D-pad Down**. Choose **Disable** before the next launch to play without it.
+- **Mods → Homestead** lets you download version 0.3.0 from [seven on GTA HUB](https://git.gtahub.st/seven/homestead). It starts off. Back up your saves, check Native mods, then choose **Enable**. In story mode press **H** on foot in free roam. Disable it before the next launch to stop loading it. Purchases and settings can affect other slots in the same save folder.
+- **Build updates** now checks [VODKA on GTA HUB](https://git.gtahub.st/github/skuza-oss--vodka) and [LARP City](https://git.larpcity.xyz/larpcity/larp). If LARP City cannot be reached, an explicitly labelled 1.3.1 archive can be offered to a missing or older installation. It must match the pinned SHA-256. The live version check remains unavailable until the project responds.
+- The bundled engine stays on the ASTRAL fork of VODKA 0.8.0. The [Linux launcher](https://astral-launcher-win.pages.dev/linux) has its own downloads. Random Weather is exclusive to PengVIn.
+
+## Trainer and overlay
+
+- **F9** cycles through the compact panel, the full performance panel and off. The Wide layout in ASTRAL starts dark in the top right. It separates displayed FPS from real FPS during frame generation. Use **F10 → Display** to adjust the position, scale or opacity. A previously saved corner takes priority.
+- **Mods → ASTRAL Trainer** adds an optional story menu for game **1.0.2.1** with **ASTRAL 1.2.2** or **VODKA 0.8.1**. It starts off. A one-time tip opens Mods. Inspect your mods, back up saves, turn on **Native mods** if needed, then choose **Enable**. The trainer starts on the left, opposite F9. On the next game launch use **F4** or **RB / R1 + D-pad Down**. Choose **Disable** before the next launch to play without it.
 - The launcher checks the game, runtime and bundled files before loading the trainer. An extra mods folder, conflicting native plugins or an inherited restriction can suspend it. No plugins move and no running game is changed. Your normal native-mod settings still apply. Read the [trainer guide](trainer/payload/Trainer.md) before use. Changes can persist in saves.
 
 ## Features retained from 1.2.0
@@ -52,9 +58,9 @@ The ASTRAL launcher lives in [launcher/source](launcher/source). The older launc
 
 ## Verify the download
 
-Download `SHA256SUMS.txt` from the same release page as your ZIP. The website names the Windows file `ASTRAL-1.2.1-Windows.zip`. GitHub names it `astral-portable-v2-win64.zip`. The two files have the same SHA-256.
+Download `SHA256SUMS.txt` from the same release page as your ZIP. The website names the Windows file `ASTRAL-1.2.2-Windows.zip`. GitHub names it `astral-portable-v2-win64.zip`. The two files have the same SHA-256.
 
-Run `Get-FileHash .\ASTRAL-1.2.1-Windows.zip -Algorithm SHA256` in PowerShell, using the filename you downloaded. Compare the full hash to the corresponding entry. Stop if it differs. Each ZIP lists its files in `CONTENTS.sha256`. The Windows ZIP includes `BUILD-INFO.json` with the source revision, source manifest digest and executable hashes.
+Run `Get-FileHash .\ASTRAL-1.2.2-Windows.zip -Algorithm SHA256` in PowerShell, using the filename you downloaded. Compare the full hash to the corresponding entry. Stop if it differs. Each ZIP lists its files in `CONTENTS.sha256`. The Windows ZIP includes `BUILD-INFO.json` with the source revision, source manifest digest and executable hashes.
 
 These checks detect file differences. They cannot authenticate the publisher. The engine and native mods run with your account’s permissions. Use a disposable Windows environment and synthetic saves for testing.
 
@@ -69,4 +75,4 @@ See the [setup guide](SETUP.txt) for system requirements, separate saves and sha
 
 ## Credits and license
 
-ASTRAL is an independent fork of [VODKA 0.8.0](https://github.com/skuza-oss/vodka/releases/tag/v0.8.0) with its own launcher and in-game styling. See the [GPL license](LICENSE), [credits](CREDITS.md) and [third-party notices](THIRD-PARTY-NOTICES.txt).
+ASTRAL is an independent fork of [VODKA 0.8.0](https://git.gtahub.st/github/skuza-oss--vodka) with its own launcher and in-game styling. See the [GPL license](LICENSE), [credits](CREDITS.md) and [third-party notices](THIRD-PARTY-NOTICES.txt).

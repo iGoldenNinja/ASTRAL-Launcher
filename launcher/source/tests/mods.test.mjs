@@ -110,3 +110,30 @@ test('an installed package with a mismatched hash still needs repair', () => {
   assert.deepEqual(plan.pending.map(p => p.id), ['fsr'])
   assert.equal(plan.verified, 2)
 })
+
+test('Homestead is below Trainer, download is separate and no PengVIn plugin is offered', () => {
+  const list = { ...fixture(), trainer: 'ready', homestead: { installed: false, state: 'ready' } }
+  let html = renderMods(list, '', false, false)
+  assert.ok(html.indexOf('trainer-title') < html.indexOf('homestead-title'))
+  assert.match(html, /id="homestead-download"/)
+  assert.doesNotMatch(html, /homestead-toggle|Random Weather/)
+  list.homestead.installed = true
+  html = renderMods(list, '', false, false)
+  assert.match(html, /id="homestead-toggle"/)
+  assert.doesNotMatch(html, /homestead-download/)
+  assert.match(html, /Downloaded · Off/)
+})
+
+test('Homestead can always be switched off after a conflict or missing download', () => {
+  for (const state of ['build','nativeOff','game','policy','custom','adjacent']) {
+    const list = { ...fixture(), trainer: 'build', homestead: { installed: true, state } }
+    let html = renderMods(list, '', false, false, false, false)
+    assert.match(html, /id="homestead-toggle"[^>]* disabled/)
+    list.homestead.installed = false
+    html = renderMods(list, '', false, false, false, true)
+    assert.doesNotMatch(html, /id="homestead-toggle"[^>]* disabled/)
+    assert.match(html, /Suspended/)
+    html = renderMods(list, '', false, true, false, true)
+    assert.match(html, /id="homestead-toggle"[^>]* disabled/)
+  }
+})

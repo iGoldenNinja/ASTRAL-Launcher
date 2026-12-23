@@ -1,4 +1,4 @@
-//! Public GitHub release discovery and verified, non-executing staging.
+//! Public ASTRAL and upstream release discovery and verified, non-executing staging.
 //! Keep the approved Release in native code. Never deserialize download
 //! instructions, digests or URLs supplied by a webview.
 use std::{
@@ -14,7 +14,7 @@ use reqwest::{Url, blocking::Client, redirect::Policy};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-const VODKA: &str = "skuza-oss/vodka";
+const VODKA: &str = "github/skuza-oss--vodka";
 const LARP: &str = "larpcity/larp";
 const MAX_METADATA: u64 = 2 * 1024 * 1024;
 const MAX_CHECKSUMS: u64 = 256 * 1024;
@@ -57,7 +57,9 @@ struct Metadata {
 struct Asset {
     name: String,
     size: u64,
+    #[serde(default)]
     state: String,
+    uuid: Option<String>,
     browser_download_url: String,
     digest: Option<String>,
 }
@@ -173,7 +175,7 @@ fn cdn(url: &Url) -> bool {
         && matches!(url.host_str(), Some("release-assets.githubusercontent.com" | "objects.githubusercontent.com"))
 }
 
-fn client(timeout: u64) -> Result<Client> {
+pub(crate) fn client(timeout: u64) -> Result<Client> {
     Client::builder()
         .user_agent("ASTRAL-Launcher/1.2")
         .https_only(true)
@@ -187,28 +189,28 @@ fn client(timeout: u64) -> Result<Client> {
             {
                 attempt.follow()
             } else {
-                attempt.error("Unexpected redirect from the GitHub release source")
+                attempt.error("Unexpected redirect from the release source")
             }
         }))
         .build()
-        .context("Creating the GitHub release client")
+        .context("Creating the release client")
 }
 
-fn get(client: &Client, url: &str) -> Result<reqwest::blocking::Response> {
+pub(crate) fn get(client: &Client, url: &str) -> Result<reqwest::blocking::Response> {
     let response = client.get(url).send().map_err(reqwest::Error::without_url)?;
     match response.status().as_u16() {
         200 => Ok(response),
-        404 => bail!("GitHub returned 404. Check the public repository and its latest stable release."),
+        404 => bail!("The release server returned 404. Check the public repository and its latest stable release."),
         403 | 429 if response.headers().get("x-ratelimit-remaining").is_some_and(|v| v == "0")
-            || response.status().as_u16() == 429 => bail!("GitHub rate limit reached. Try again later."),
-        _ => bail!("GitHub returned HTTP {}", response.status()),
+            || response.status().as_u16() == 429 => bail!("Release server rate limit reached. Try again later."),
+        _ => bail!("The release server returned HTTP {}", response.status()),
     }
 }
 
 fn small(client: &Client, url: &str, limit: u64) -> Result<Vec<u8>> {
     let mut data = Vec::new();
     get(client, url)?.take(limit + 1).read_to_end(&mut data)?;
-    ensure!(data.len() as u64 <= limit, "GitHub metadata exceeds the size limit");
+    ensure!(data.len() as u64 <= limit, "Release metadata exceeds the size limit");
     Ok(data)
 }
 
@@ -240,8 +242,56 @@ fn manifest_hash(bytes: &[u8], filename: &str) -> Result<String> {
 }
 
 // GitHub owner and repository names are case-insensitive, asset names and tags are not.
+fn origin(repo: &str) -> &'static str {
+    match repo {
+        VODKA => "https://git.gtahub.st",
+        LARP => "https://git.larpcity.xyz",
+        ASTRAL => "https://github.com",
+        _ => unreachable!("repository IDs must be resolved locally"),
+    }
+}
+
+fn latest_url(repo: &str) -> String {
+    if repo == ASTRAL {
+        format!("https://api.github.com/repos/{repo}/releases/latest")
+    } else {
+        format!("{}/api/v1/repos/{repo}/releases/latest", origin(repo))
+    }
+}
+
+// Only use a provider's own attachment, after validating its repository,
+// tag, file and HTTPS link. In particular, do not follow mirror redirects.
+fn download_link(repo: &str, item: &Asset) -> Result<String> {
+    if repo != ASTRAL {
+        if let Some(uuid) = &item.uuid {
+            ensure!(uuid.len() == 36 && uuid.bytes().enumerate().all(|(i, c)|
+                if matches!(i, 8 | 13 | 18 | 23) { c == b'-' } else { c.is_ascii_hexdigit() }),
+                "Invalid attachment ID");
+            return Ok(format!("{}/attachments/{uuid}", origin(repo)));
+        }
+    }
+    Ok(item.browser_download_url.clone())
+}
+
+const LARP_131: &str = "646510d49837cad8b7efc6adb5b48a7e1abcad36da95a07bee05cde66e6dd7a8";
+const VODKA_090: &str = "c748557fd805ee45d5ee331cae6b08790b490f0882333018be9ce4759eaa437e";
+
+// When the project cannot be reached, only offer this fixed recovery copy
+// for a missing or older engine. Never report a failed live check as current.
+fn archived_larp(installed: &str) -> Result<Release> {
+    ensure!(version(installed)?.1 < [1, 3, 1],
+            "LARP City unavailable. Your installed copy is unchanged.");
+    Ok(Release {
+        id: "larp".into(), version: "1.3.1".into(), newer: true,
+        url: "https://git.gtahub.st/github/git.larpcity.xyz--larpcity--larp/releases/tag/v1.3.1".into(),
+        filename: "larp-v1.3.1-windows-FULL.zip".into(),
+        size: 133_940_605, sha256: LARP_131.into(),
+        download_url: "https://git.gtahub.st/attachments/52651bbd-8044-4612-ab19-5df2c22a2fbb".into(),
+    })
+}
+
 fn same_release_url(actual: &str, repo: &str, suffix: &str) -> bool {
-    let base = format!("https://github.com/{repo}/releases/");
+    let base = format!("{}/{repo}/releases/", origin(repo));
     actual.strip_suffix(suffix).is_some_and(|prefix| prefix.eq_ignore_ascii_case(&base))
 }
 
@@ -249,20 +299,20 @@ fn asset<'a>(metadata: &'a Metadata, repo: &str, filename: &str, max: u64) -> Re
     let mut matches = metadata.assets.iter().filter(|a| a.name == filename);
     let item = matches.next().with_context(|| format!("Missing release asset {filename}"))?;
     ensure!(matches.next().is_none(), "Multiple assets named {filename}");
-    ensure!(item.state == "uploaded" && (1..=max).contains(&item.size), "Invalid upload or size for {filename}");
+    ensure!((item.state == "uploaded" || (repo != ASTRAL && item.state.is_empty())) && (1..=max).contains(&item.size), "Invalid upload or size for {filename}");
     let suffix = format!("download/{}/{filename}", metadata.tag_name);
     ensure!(same_release_url(&item.browser_download_url, repo, &suffix), "Unexpected release URL for {filename}");
     Ok(item)
 }
 
 fn inspect(id: &str, repo: &str, installed: &str, data: Metadata, client: &Client) -> Result<Release> {
-    ensure!(!data.draft && !data.prerelease, "GitHub did not return a stable release");
+    ensure!(!data.draft && !data.prerelease, "The server did not return a stable release");
     let (number, latest) = version(&data.tag_name).context("Unsupported release tag")?;
     ensure!(number.split('.').count() == 3, "Release tags must use vMAJOR.MINOR.PATCH");
     let (_, local) = version(installed).context("Cannot determine the installed version")?;
     let suffix = format!("tag/{}", data.tag_name);
     ensure!(same_release_url(&data.html_url, repo, &suffix), "Release did not match the requested repository");
-    let url = format!("https://github.com/{repo}/releases/{suffix}");
+    let url = format!("{}/{repo}/releases/{suffix}", origin(repo));
 
     // The unsuffixed full Windows archive is the NVIDIA build of LARP.
     // Never substitute a patch, another GPU variant, source kit or installer.
@@ -289,8 +339,8 @@ fn inspect(id: &str, repo: &str, installed: &str, data: Metadata, client: &Clien
         Err(error) => return Err(error),
         Ok(None) => {
             let sums = asset(&data, repo, "SHA256SUMS.txt", MAX_CHECKSUMS)
-                .context("No GitHub digest or trusted checksum file for this update")?;
-            let bytes = small(client, &sums.browser_download_url, sums.size)?;
+                .context("No upload digest or trusted checksum file for this update")?;
+            let bytes = small(client, &download_link(repo, sums)?, sums.size)?;
             ensure!(bytes.len() as u64 == sums.size, "Incomplete checksum file");
             if let Some(hash) = github_hash(sums)? {
                 ensure!(format!("{:x}", Sha256::digest(&bytes)) == hash, "Checksum file digest mismatch");
@@ -300,7 +350,12 @@ fn inspect(id: &str, repo: &str, installed: &str, data: Metadata, client: &Clien
     };
     result.filename = name;
     result.size = archive.size;
-    result.download_url = archive.browser_download_url.clone();
+    result.download_url = download_link(repo, archive)?;
+    match (repo, number) {
+        (VODKA, "0.9.0") => ensure!(result.sha256 == VODKA_090, "Unexpected VODKA 0.9.0 digest"),
+        (LARP, "1.3.1") => ensure!(result.sha256 == LARP_131, "Unexpected LARP 1.3.1 digest"),
+        _ => {}
+    }
     Ok(result)
 }
 
@@ -308,17 +363,22 @@ pub(crate) fn check(id: &str, installed: &str) -> Result<Release> {
     let repo = repository(id)?;
     let http = client(if id == "fork" { 8 } else { 15 })?;
     let latest = || -> Result<Metadata> {
-        let api = format!("https://api.github.com/repos/{repo}/releases/latest");
+        let api = latest_url(repo);
         let bytes = small(&http, &api, MAX_METADATA)?;
-        serde_json::from_slice(&bytes).context("Invalid GitHub release metadata")
+        serde_json::from_slice(&bytes).context("Invalid release metadata")
     };
     if id == "fork" {
         return official_release(announcement(&http)?, installed, &http, latest);
     }
-    inspect(id, repo, installed, latest()?, &http)
+    let metadata = match latest() {
+        Err(e) if repo == LARP && e.downcast_ref::<reqwest::Error>().is_some_and(|e| e.is_connect() || e.is_timeout()) =>
+            return archived_larp(installed),
+        other => other?,
+    };
+    inspect(id, repo, installed, metadata, &http)
 }
 
-fn safe_path(name: &str) -> Result<PathBuf> {
+pub(crate) fn safe_path(name: &str) -> Result<PathBuf> {
     ensure!(name.len() <= 230 && name.is_ascii(), "Unsupported release filename");
     let name = name.strip_suffix(['/', '\\']).unwrap_or(name);
     let mut path = PathBuf::new();
@@ -510,7 +570,7 @@ pub(crate) fn download(
         "This release cannot be installed");
     let response = get(&client(300)?, &release.download_url)?;
     if let Some(length) = response.content_length() {
-        ensure!(length == release.size, "GitHub download size changed since approval");
+        ensure!(length == release.size, "The download size changed since approval");
     }
     stage(release, response, empty_dir, progress)
 }
@@ -522,7 +582,7 @@ mod tests {
     use zip::{ZipWriter, write::SimpleFileOptions};
 
     fn fixture(repo: &str, filename: &str) -> Metadata {
-        let base = format!("https://github.com/{repo}/releases");
+        let base = format!("{}/{repo}/releases", origin(repo));
         Metadata {
             tag_name: "v1.10.1".into(),
             html_url: format!("{base}/tag/v1.10.1"),
@@ -531,7 +591,7 @@ mod tests {
             assets: vec![Asset {
                 name: filename.into(),
                 size: 100,
-                state: "uploaded".into(),
+                state: "uploaded".into(), uuid: None,
                 browser_download_url: format!("{base}/download/v1.10.1/{filename}"),
                 digest: Some(format!("sha256:{}", "a".repeat(64))),
             }],
@@ -596,7 +656,7 @@ mod tests {
                 3 => data.assets[0].digest = Some(format!("sha256:{}", "b".repeat(64))),
                 4 => data.draft = true,
                 5 => data.prerelease = true,
-                6 => data = fixture("other/source", "astral-portable-v2-win64.zip"),
+                6 => data.html_url = data.html_url.replace(ASTRAL, "other/source"),
                 7 => data.assets[0].browser_download_url = "https://example.org/astral-portable-v2-win64.zip".into(),
                 8 => data.assets.push(fixture(ASTRAL, "ASTRAL-WIN64.zip").assets.pop().unwrap()),
                 _ => data.assets.push(latest().assets.pop().unwrap()),
@@ -613,7 +673,7 @@ mod tests {
         for bad in ["main", "1.0-dev", "v1.2.1-rc.2", "v1.2.3.4", "v1.01.0", "../1.0"] {
             assert!(version(bad).is_err(), "{bad}");
         }
-        let repo = "owner/astral";
+        let repo = ASTRAL;
         let latest = || fixture(repo, "astral-portable-v2-win64.zip");
         let update = inspect("fork", repo, "1.9.9", latest(), &http).unwrap();
         assert!(update.newer);
@@ -636,6 +696,29 @@ mod tests {
         let mut unpublished = latest();
         unpublished.draft = true;
         assert!(inspect("fork", repo, "1.1", unpublished, &http).is_err());
+    }
+
+    #[test]
+    fn upstream_origins_and_archive_are_scoped() {
+        assert_eq!(latest_url(VODKA), "https://git.gtahub.st/api/v1/repos/github/skuza-oss--vodka/releases/latest");
+        assert_eq!(latest_url(LARP), "https://git.larpcity.xyz/api/v1/repos/larpcity/larp/releases/latest");
+        assert!(archived_larp("1.3.1").is_err() && archived_larp("1.3.2").is_err());
+        assert_eq!(archived_larp("0.0.0").unwrap().sha256, LARP_131);
+        let mut item = fixture(VODKA, "vodka-win64.zip");
+        item.assets[0].state.clear();
+        item.assets[0].uuid = Some("12345678-abcd-1234-abcd-123456789abc".into());
+        let http = client(1).unwrap();
+        let check = |data| inspect("vodka", VODKA, "0.8.1", data, &http);
+        let mut bad = fixture(VODKA, "vodka-win64.zip");
+        bad.assets[0].uuid = Some("../other".into());
+        assert!(check(bad).is_err());
+        assert_eq!(check(item).unwrap().download_url, "https://git.gtahub.st/attachments/12345678-abcd-1234-abcd-123456789abc");
+        let mut other = fixture(VODKA, "vodka-win64.zip");
+        other.html_url = other.html_url.replace("git.gtahub.st", "github.com");
+        assert!(check(other).is_err());
+        let mut fork = fixture(ASTRAL, "astral-portable-v2-win64.zip");
+        fork.assets[0].state.clear();
+        assert!(inspect("fork", ASTRAL, "0.0.0", fork, &http).is_err());
     }
 
     #[test]
@@ -699,7 +782,7 @@ mod tests {
     #[test]
     fn astral_accepts_combined_kit_or_runtime_alone() {
         let http = client(1).unwrap();
-        let repo = "owner/ASTRAL";
+        let repo = ASTRAL;
         let mut offer = fixture(repo, "astral-portable-v2-win64.zip");
         offer.assets[0].size = 300 * 1024 * 1024;
         let release = inspect("fork", repo, "1.1.1", offer, &http).unwrap();

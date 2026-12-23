@@ -58,9 +58,9 @@ The site uses the reviewed HTML template and a fixed list of static assets from 
 
 Both decision fields must read PASS for the external review path. Never supply an external decision on behalf of a reviewer.
 
-## Manual project owner decision for 1.2.1
+## Manual project owner decision for 1.2.2
 
-When an external assessment is unavailable, the project owner may explicitly approve the exact unsigned 1.2.1 release. This decision is distinct from any third-party assessment or endorsement. Keep the decision and reference outside the repository. Provide the package hashes, candidate commit, test results, release notes, known limitations and site manifest digest. Record the scope and wording of the owner’s explicit distribution decision. If that decision is conditional on specific final changes, verify those exact changes first and bind the resulting artifacts once. Distinguish an operator-recorded digest from an owner signature.
+When an external assessment is unavailable, the project owner may explicitly approve the exact unsigned 1.2.2 release. This decision is distinct from any third-party assessment or endorsement. Keep the decision and reference outside the repository. Provide the package hashes, candidate commit, test results, release notes, known limitations and site manifest digest. Record the scope and wording of the owner’s explicit distribution decision. If that decision is conditional on specific final changes, verify those exact changes first and bind the resulting artifacts once. Distinguish an operator-recorded digest from an owner signature.
 
 Use the six fields from release.owner_binding(info, assets, site, notes), including site_manifest_sha256. Add only owner_decision set to APPROVE_PUBLIC_RELEASE, scope set to github-website-stable and approval_reference identifying the owner's decision. The digest covers the sorted website SHA-256 manifest including the feed and all staged content. Any byte change requires a new decision. The JSON records a decision and is unsigned. Check the original communication before use.
 

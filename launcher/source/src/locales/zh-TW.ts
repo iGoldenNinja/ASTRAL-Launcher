@@ -14,7 +14,7 @@ export default {
   "Enable Native mods below after checking your mod list.": "請先檢查模組清單，然後在下方啟用原生模組。",
   "Remove the extra mods folder selection to use the trainer.": "請取消選取額外的模組資料夾後再使用修改器。",
   "Disable adjacent plugins first, including any other ViceHook.": "請先停用引擎旁的外掛程式，包括其他 ViceHook 副本。",
-  "Requires ASTRAL 1.2.1 or VODKA 0.8.1 and game 1.0.2.1.": "需要 ASTRAL 1.2.1 或 VODKA 0.8.1 以及遊戲版本 1.0.2.1。",
+  "Requires ASTRAL 1.2.2 or VODKA 0.8.1 and game 1.0.2.1.": "需要 ASTRAL 1.2.2 或 VODKA 0.8.1 以及遊戲版本 1.0.2.1。",
   "Trainer files could not be verified. Reinstall this release in an empty folder.": "無法驗證修改器檔案。請將此版本重新安裝到空資料夾。",
   "Use the next launch to apply this setting.": "下次啟動遊戲時生效。",
   "Trainer suspended": "修改器已暫停",

@@ -13,7 +13,7 @@ export default {
   "Enable Native mods below after checking your mod list.": "Mod listesini kontrol edin ve aşağıdan yerel modları açın.",
   "Remove the extra mods folder selection to use the trainer.": "Eğiticiyi kullanmak için ek mod klasörü seçimini kaldırın.",
   "Disable adjacent plugins first, including any other ViceHook.": "Önce diğer ViceHook kopyaları dâhil motorun yanındaki eklentileri devre dışı bırakın.",
-  "Requires ASTRAL 1.2.1 or VODKA 0.8.1 and game 1.0.2.1.": "ASTRAL 1.2.1 veya VODKA 0.8.1 ve oyun sürümü 1.0.2.1 gerekir.",
+  "Requires ASTRAL 1.2.2 or VODKA 0.8.1 and game 1.0.2.1.": "ASTRAL 1.2.2 veya VODKA 0.8.1 ve oyun sürümü 1.0.2.1 gerekir.",
   "Trainer files could not be verified. Reinstall this release in an empty folder.": "Eğitici dosyaları doğrulanamadı. Bu sürümü boş bir klasöre yeniden kurun.",
   "Use the next launch to apply this setting.": "Ayar oyunun bir sonraki açılışında uygulanır.",
   "Trainer suspended": "Eğitici askıya alındı",

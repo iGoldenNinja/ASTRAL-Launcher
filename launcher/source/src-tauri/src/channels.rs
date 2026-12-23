@@ -535,7 +535,7 @@ mod tests {
 /// Optional network integration test. Invoked only when explicitly selected.
 /// Fetch the real packages into a temporary directory and never execute them.
 #[test]
-#[ignore = "uses the two public GitHub releases"]
+#[ignore = "downloads the verified GTA HUB and LARP City releases"]
 fn upstream_kit_roundtrip() -> Result<()> {
     let temp = tempfile::tempdir()?;
     let base = temp.path().join("app");

@@ -55,10 +55,11 @@ function row(id:ID):string{
   const offline=errors.get(id)
   const missingEngine=id==='fork' && !b.installed && !r?.newer
   const state=missingEngine?'Engine missing':offline?'Check unavailable':r?.newer?'Version '+r.version+' available':r?'Up to date':scanning?'Checking…':'Not checked'
-  const source=missingEngine?'Extract the complete ASTRAL ZIP into a new folder.':id==='fork'?'Official website + GitHub':id==='larp'?'larpcity/larp':'skuza-oss/vodka'
+  const archive=r?.id==='larp' && r.url.startsWith('https://git.gtahub.st/')
+  const source=missingEngine?'Extract the complete ASTRAL ZIP into a new folder.':id==='fork'?'Official website + GitHub':id==='larp'?archive?'LARP City unavailable · verified archive on GTA HUB':'LARP City':'GTA HUB · VODKA'
   return `<div class="lib-build">
     <i class="lib-mark ${id}" aria-hidden="true">${id==='fork'?'':names[id][0]}</i>
-    <div class="lib-name"><strong>${names[id]}</strong>
+    <div class="lib-name"><strong>${names[id]}</strong>${id==='fork'?'':` <button type="button" class="lib-project" data-project="${id}" aria-label="Open ${names[id]} project">Project ↗</button>`}
       <small>${b.installed?'Installed '+esc(b.version):'Not installed'}${b.active?'  ·  Active':''}</small>
     </div>
     <div class="lib-state ${r?.newer?'new':offline?'err':''}">${esc(state)}
@@ -71,7 +72,7 @@ function versions():string{
     <section id="lib-feed">
       <div class="lib-line"><strong id="lib-start-label">Check for updates at startup</strong>
         <button type="button" class="lib-toggle" role="switch" aria-labelledby="lib-start-label" aria-checked="${info.startupChecks}" data-startup ${working?'disabled':''}></button></div>
-      <small>ASTRAL checks its website and verifies new versions with GitHub. VODKA and LARP check GitHub directly. No sign-in required. You choose when to install.</small>
+      <small>ASTRAL checks its website and verifies new versions with GitHub. VODKA checks GTA HUB and LARP checks LARP City. Only a confirmed download can install a build.</small>
       <div class="lib-line"><strong>Earlier versions</strong>
         <button type="button" class="btn sm" data-history>Release history ↗</button></div>
       <small>For a manual rollback, back up your saves first. Download and check the chosen ZIP, then extract it in a separate empty folder. Startup checks never install an update automatically.</small>
@@ -129,7 +130,7 @@ function review(a:Action):string{
   if(a.kind==='download'){
     const r=a.release
     return `<h3>Install ${r.id==='fork'?'ASTRAL Launcher':names[r.id]} ${esc(r.version)}?</h3>
-      <p>Download ${esc(r.filename)} (${pretty(r.size)}) from GitHub and verify its SHA-256 before installing it in a new folder. The previous version stays on disk.</p>
+      <p>Download ${esc(r.filename)} (${pretty(r.size)}) from ${r.id==='fork'?'GitHub':r.id==='vodka'?'GTA HUB':r.url.startsWith('https://git.gtahub.st/')?'the verified GTA HUB archive (LARP City is unavailable, so newer releases may exist)':'LARP City'} and verify its SHA-256 before installing it in a new folder. The previous version stays on disk.</p>
       <p>${r.id==='fork'?'This updates ASTRAL Launcher and its game engine. Close and reopen ASTRAL to use the new version.':'Your ASTRAL launcher and saves stay in place.'} Local mods in the old build folder will stay there.</p>
       <code>${esc(r.url)}</code><code>SHA-256  ${esc(r.sha256)}</code>`
   }
@@ -142,7 +143,7 @@ function paint():void{
   updateNotice()
   if(!dialog.open)return
   const expanded=dialog.querySelector<HTMLDetailsElement>('#lib-backups details')?.open
-  dialog.innerHTML=`<header><div><b>Updates & saves</b><small>ASTRAL Launcher 1.2.1</small></div>
+  dialog.innerHTML=`<header><div><b>Updates & saves</b><small>ASTRAL Launcher 1.2.2</small></div>
     <button aria-label="Close" type="button" class="lib-x" data-dismiss ${working?'disabled':''}>${close}</button></header>
     <main>${prompt?`<section class="lib-review">${review(prompt)}<progress hidden></progress></section>`:`
       <div class="lib-tabs">
@@ -232,6 +233,7 @@ export async function prepareLibrary(options:Model):Promise<void>{
     try{
       if('import' in d){dialog.close();model.importSaves();return}
       if('dismiss' in d){dialog.close();return}
+      if(d.project==='vodka'||d.project==='larp'){await invoke('open_link',{name:d.project==='vodka'?'vodka-releases':'larpcity-releases'});return}
       if('history' in d){await invoke('open_link',{name:'astral-history'});return}
       if('scan' in d){await scan();return}
       if('startup' in d){

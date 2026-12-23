@@ -3,6 +3,7 @@
 mod channels;
 mod launcher_swap;
 mod releases;
+mod homestead;
 mod shared_saves;
 mod shared_shaders;
 mod trainer;
@@ -311,9 +312,11 @@ async fn install_update(
 const COMMUNITY_LINKS: &[(&str, &str)] = &[
     ("fluxer", "https://fluxer.gg/KWtkSeP9"),
     ("kofi", "https://ko-fi.com/skuza"),
-    ("astral-trainer", "https://github.com/iGoldenNinja/ASTRAL-Launcher/blob/v1.2.1/trainer/payload/Trainer.md"),
+    ("astral-trainer", "https://github.com/iGoldenNinja/ASTRAL-Launcher/blob/v1.2.2/trainer/payload/Trainer.md"),
     ("astral-history", "https://astral-launcher-win.pages.dev/history"),
-    ("larpcity-releases", "https://github.com/larpcity/larp/releases"),
+    ("larpcity-releases", "https://git.larpcity.xyz/larpcity/larp"),
+    ("vodka-releases", "https://git.gtahub.st/github/skuza-oss--vodka"),
+    ("homestead", "https://git.gtahub.st/seven/homestead"),
     ("nvidia-driver", "https://www.nvidia.com/en-us/geforce/drivers/"),
 ];
 
@@ -392,6 +395,7 @@ async fn list_mods(state: State<'_, Launcher>, config: Config) -> Reply<mods::Mo
     async_runtime::spawn_blocking(move || {
         let mut list = mods::list(&config);
         list.trainer = Some(trainer::status(&base, &config));
+        list.homestead = Some(homestead::status(&base, &config));
         list
     })
     .await
@@ -406,6 +410,13 @@ fn change_mod<T>(state: &Launcher, change: impl FnOnce() -> Result<T>) -> Reply<
         return Err("Stop the current operation before changing mods.".into());
     }
     reply(change())
+}
+
+#[tauri::command]
+async fn download_homestead(state: State<'_, Launcher>) -> Reply<()> {
+    let state = state.inner().clone();
+    async_runtime::spawn_blocking(move || change_mod(&state, || homestead::install(&state.base)))
+        .await.map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -589,6 +600,7 @@ fn main() {
             open_logs,
             open_cache,
             list_mods,
+            download_homestead,
             check_mods_dir,
             toggle_mod,
             open_mods_folder,

@@ -81,3 +81,6 @@
 #lib-backups li+li {margin-top:12px}
 #lib-backups .lib-line {font-size:13px;flex-wrap:wrap;gap:4px}
 #lib-backups .lib-line span {color:var(--fg-muted)}
+
+.lib-project {background:none;border:0;color:var(--fg-muted);font:inherit;font-size:11px;padding:3px 2px;cursor:pointer}
+.lib-project:hover,.lib-project:focus-visible {text-decoration:underline;color:inherit}

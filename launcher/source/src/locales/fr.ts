@@ -14,7 +14,7 @@ export default {
   "Enable Native mods below after checking your mod list.": "Vérifiez la liste des mods, puis activez les mods natifs ci-dessous.",
   "Remove the extra mods folder selection to use the trainer.": "Désélectionnez le dossier de mods supplémentaire pour utiliser le trainer.",
   "Disable adjacent plugins first, including any other ViceHook.": "Désactivez les extensions voisines, y compris toute autre copie de ViceHook.",
-  "Requires ASTRAL 1.2.1 or VODKA 0.8.1 and game 1.0.2.1.": "Nécessite ASTRAL 1.2.1 ou VODKA 0.8.1 avec le jeu en version 1.0.2.1.",
+  "Requires ASTRAL 1.2.2 or VODKA 0.8.1 and game 1.0.2.1.": "Nécessite ASTRAL 1.2.2 ou VODKA 0.8.1 avec le jeu en version 1.0.2.1.",
   "Trainer files could not be verified. Reinstall this release in an empty folder.": "Impossible de vérifier les fichiers du trainer. Réinstallez cette version dans un dossier vide.",
   "Use the next launch to apply this setting.": "Ce réglage sera appliqué au prochain lancement du jeu.",
   "Trainer suspended": "Trainer suspendu",

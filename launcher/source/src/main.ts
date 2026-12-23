@@ -1,7 +1,7 @@
 import { runtimePlan, vendor } from './runtimePlan'
 import { updateFrameMetrics } from './frameMetrics'
 import { installTrainerIntro } from './trainerIntro'
-import { renderMods, renderTrainer, type ModChange, type ModList } from './mods'
+import { renderMods, renderTrainer, renderHomestead, type ModChange, type ModList } from './mods'
 import { ShaderStats } from './shaderStats'
 import './mods.css'
 import { invoke } from '@tauri-apps/api/core'
@@ -110,7 +110,7 @@ let switching=false
 const buildDetails = {
   larp: ['LARP','1.3.1','Legacy controls', '<path d="M12 3 2 9l10 6 10-6-10-6ZM2 14l10 6 10-6"/>'],
   vodka: ['VODKA','0.7.0','Original build','<path d="M12 2.5 21 8v9l-9 5-9-5V8l9-5.5ZM3 8l9 5 9-5M12 13v9"/>'],
-  fork: ['ASTRAL','1.2.1','VODKA 0.8.0 fork','<path d="M6 8v8m12-8c0 6-12 2-12 8"/><circle cx="6" cy="5.5" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="18.5" r="2.5"/>']
+  fork: ['ASTRAL','1.2.2','VODKA 0.8.0 fork','<path d="M6 8v8m12-8c0 6-12 2-12 8"/><circle cx="6" cy="5.5" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="18.5" r="2.5"/>']
 } as const
 function edition():Edition {return builds.find(b=>b.active)?.id ?? 'fork'}
 function releaseLabel(id:Edition):string {
@@ -129,7 +129,7 @@ function buildTiles():string {
        aria-pressed="${b.active}" title="${b.installed?esc(b.exe):'Open build downloads'}" >
        <svg viewBox="0 0 24 24" aria-hidden="true">${glyph}</svg>
        <span class="build-text"><strong>${name} <small>${b.installed?version:''}</small></strong>
-       <span>${b.installed?detail:b.id==='fork'?'Check installation':'Install from GitHub'}</span></span><i></i></button>`
+       <span>${b.installed?detail:b.id==='fork'?'Check installation':b.id==='larp'?'Check LARP City':'Install from GTA HUB'}</span></span><i></i></button>`
   }).join('')}</div>`
 }
 // Keep the window, theme, event listeners and decoded coastline mounted.
@@ -435,6 +435,7 @@ let mods: ModList | undefined
 let modsBusy = false
 let modsRequest = 0
 
+let homesteadDownloading = false
 function modsLocked(): boolean {
   return modsBusy || isBusyProcess() || stopping || runtimeBusy || updateInstalling || !!externalGame
 }
@@ -3370,7 +3371,7 @@ function renderPane(): void {
   }
   pane.setAttribute('aria-labelledby', 'tab-' + tab)
   if(edition()==='larp' && ['Setup','Runtimes','Mods'].includes(tab)){
-    pane.innerHTML=(tab==='Mods'?renderTrainer('build',config.launch.astralTrainer,modsLocked()):'')+
+    pane.innerHTML=(tab==='Mods'?renderTrainer('build',config.launch.astralTrainer,modsLocked())+renderHomestead(undefined,config.launch.astralHomestead,modsLocked(),false):'')+
       legacyDetails(tab)+(tab==='Setup'?renderSaves():'')
     updateChrome()
     return
@@ -3389,7 +3390,7 @@ function renderPane(): void {
       drawSettingsTabContent()
       break
     case 'Mods':
-      replaceContent(pane, renderMods(mods, config.paths.modsDir, config.launch.disableNativeMods, modsLocked(), config.launch.astralTrainer))
+      replaceContent(pane, renderMods(mods, config.paths.modsDir, config.launch.disableNativeMods, modsLocked(), config.launch.astralTrainer, config.launch.astralHomestead, homesteadDownloading))
       break
     case 'Runtimes':
       replaceContent(pane, renderRuntimes())
@@ -4310,6 +4311,28 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
       selectTab('Play',true)
       openPanel(el('h-build-button'))
       break
+    case 'homestead-download': {
+      if (modsLocked() || edition()==='larp' || !mods?.homestead || mods.homestead.installed) break
+      homesteadDownloading = true
+      await changeMods(async () => {
+        try {
+          await invoke('download_homestead')
+          setNotice('Homestead verified. Choose Enable to use it on your next launch.')
+        } finally { homesteadDownloading = false }
+      })
+      break
+    }
+    case 'homestead-toggle': {
+      const previous = config.launch.astralHomestead
+      if (modsLocked() || (!previous && (mods?.homestead?.state !== 'ready' || !mods.homestead.installed || config.launch.disableNativeMods || edition()==='larp'))) break
+      await changeMods(async () => {
+        config.launch.astralHomestead = !previous
+        try { await saveConfig('Homestead'); setNotice() }
+        catch (error) { config.launch.astralHomestead = previous; throw error }
+      })
+      if (edition()==='larp') renderPane()
+      break
+    }
     case 'trainer-toggle': {
       const enabled = config.launch.astralTrainer
       if (modsLocked() || (!enabled && (mods?.trainer !== 'ready' || config.launch.disableNativeMods || edition()==='larp'))) break
@@ -4317,7 +4340,7 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
         // Save a snapshot first. A failed write must leave the visible choice unchanged.
         const previous = config.launch.astralTrainer
         config.launch.astralTrainer = !previous
-        try { await saveConfig('ASTRAL Trainer') }
+        try { await saveConfig('ASTRAL Trainer'); setNotice() }
         catch (error) { config.launch.astralTrainer = previous; throw error }
       })
       if (edition()==='larp') renderPane()
@@ -4575,7 +4598,7 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
 }
 
 /* ============================================================================
- * Auto-Updater (GitHub Releases, git.gtahub.st mirror)
+ * Original VODKA updater UI, inactive in ASTRAL. See library.ts.
  * ============================================================================ */
 
 // Lock the editable regions, keeping the progress banner and window buttons
@@ -4616,7 +4639,7 @@ function drawUpdateUi(): void {
       railBtn.title = t('VODKA v{0} is available — click to install', updateInfo.latestVersion)
     } else {
       railBtn.innerHTML = `<span class="rail-update-ver">v${esc(version)}</span><span class="rail-update-label">${tx('Check updates')}</span>`
-      railBtn.title = t('VODKA v{0} — check for updates (GitHub, mirror git.gtahub.st)', version)
+      railBtn.title = 'VODKA v' + version + ' · GTA HUB'
     }
   }
 
@@ -4657,7 +4680,7 @@ function drawUpdateUi(): void {
       <div class="update-banner-head">
         <div class="update-banner-copy">
           <strong>${tx('VODKA v{0} is available', updateInfo.latestVersion)}</strong>
-          <small>${tx('Installed v{0}{1} · Verified with SHA-256 from {2}', updateInfo.currentVersion, sizeText, updateInfo.source ?? 'GitHub')}</small>
+          <small>${tx('Installed v{0}{1} · Verified with SHA-256 from {2}', updateInfo.currentVersion, sizeText, updateInfo.source ?? 'GTA HUB')}</small>
         </div>
         <div class="update-banner-actions">
           <button type="button" class="btn sm ghost" data-action="dismiss-update">${tx('Later')}</button>
@@ -5277,7 +5300,7 @@ function mountShell(): void {
   app.innerHTML = `
     <div class="app-frame" id="app-frame">
       <header class="h-header" data-tauri-drag-region>
-        <div class="h-brand" data-tauri-drag-region aria-label="ASTRAL Launcher 1.2.1">
+        <div class="h-brand" data-tauri-drag-region aria-label="ASTRAL Launcher 1.2.2">
           <i aria-hidden="true" data-tauri-drag-region></i>
           <span data-tauri-drag-region>ASTRAL</span>
         </div>
@@ -5307,7 +5330,7 @@ function mountShell(): void {
             ${shaderLimitControl('preset')}
             <button type="button" data-process="shaders" disabled>${icons.shaders}<span>${tx('Prepare Shaders')}</span></button>
             <div id="play-facts"></div>
-            <p><b>ASTRAL Launcher 1.2.1</b><br>${tx('ASTRAL is an independent fork of VODKA 0.8.0.')}</p>
+            <p><b>ASTRAL Launcher 1.2.2</b><br>${tx('ASTRAL is an independent fork of VODKA 0.8.0.')}</p>
           </section>
         </div>
         <div class="win-controls" role="group" aria-label="${tx('Window controls')}">

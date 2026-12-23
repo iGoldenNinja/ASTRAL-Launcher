@@ -58,6 +58,7 @@ export interface LaunchOptions {
   gameLanguage: string
   ultrawide: boolean
   astralTrainer: boolean
+  astralHomestead: boolean
   disableNativeMods: boolean
   allowTearing: boolean
   vsync: boolean

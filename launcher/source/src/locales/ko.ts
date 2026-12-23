@@ -15,7 +15,7 @@ export default {
   "Enable Native mods below after checking your mod list.": "모드 목록을 확인하고 아래에서 네이티브 모드를 켜세요.",
   "Remove the extra mods folder selection to use the trainer.": "트레이너를 사용하려면 추가 모드 폴더 선택을 해제하세요.",
   "Disable adjacent plugins first, including any other ViceHook.": "다른 ViceHook을 포함해 엔진 옆에 설치된 플러그인을 먼저 끄세요.",
-  "Requires ASTRAL 1.2.1 or VODKA 0.8.1 and game 1.0.2.1.": "ASTRAL 1.2.1 또는 VODKA 0.8.1과 게임 버전 1.0.2.1이 필요합니다.",
+  "Requires ASTRAL 1.2.2 or VODKA 0.8.1 and game 1.0.2.1.": "ASTRAL 1.2.2 또는 VODKA 0.8.1과 게임 버전 1.0.2.1이 필요합니다.",
   "Trainer files could not be verified. Reinstall this release in an empty folder.": "트레이너 파일을 확인할 수 없습니다. 이 버전을 빈 폴더에 다시 설치하세요.",
   "Use the next launch to apply this setting.": "다음 게임 실행부터 적용됩니다.",
   "Trainer suspended": "트레이너 일시 중지됨",

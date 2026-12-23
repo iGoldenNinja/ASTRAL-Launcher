@@ -78,8 +78,8 @@ def history_files(version, assets, html, public):
         records.append({
             "version": version, "windows_sha256": digest(assets[WIN]),
             "source_sha256": digest(assets[f"ASTRAL-{version}-source.zip"]),
-            "notes": "New dark, top-right F9 performance overlay in ASTRAL. Optional story trainer in Mods, disabled by default. Keeps the RTX 5080 guard and compatible shader sharing.",
-            "compatibility": "Update from 1.1.4, 1.1.5 or 1.2.0. Use a clean install from 1.1.2. Back up saves before using the trainer. Requires game 1.0.2.1 on ASTRAL 1.2.1 or VODKA 0.8.1 for trainer use."
+            "notes": "Optional Homestead download and switch under Mods. VODKA checks GTA HUB. LARP checks LARP City, with a verified 1.3.1 archive for missing or older installations.",
+            "compatibility": "Upgrade from 1.1.4, 1.1.5, 1.2.0 or 1.2.1. Install cleanly from 1.1.2. Back up saves before using story mods on game 1.0.2.1. See the setup guide for engine support."
         })
     records += [entry for entry in prior if version_tuple(entry["version"]) < version_tuple(version)]
     cards = []
@@ -199,7 +199,7 @@ def stage(kit, output):
 
 def owner_binding(info, assets, site, notes):
     """Return immutable inputs only. A decision must come from the project owner."""
-    require(info["version"] == "1.2.1", "Manual authorization is scoped to 1.2.1")
+    require(info["version"] == "1.2.2", "Manual authorization is scoped to 1.2.2")
     return {"version": info["version"], "source_commit": info["source_commit"],
             "windows_sha256": digest(assets[WIN]), "notes_sha256": digest(notes),
             "source_sha256": digest(assets[f'ASTRAL-{info["version"]}-source.zip']),

@@ -18,7 +18,7 @@ use std::{
 };
 use tempfile::TempDir;
 
-const ASTRAL: &str = "e02c3e3653e3db07c67d5d7670f3633803b089dd581e59925029bbbd189e9d6c";
+const ASTRAL: &str = "1138256b9c97000178f7c39422560e6ca3f8806345777e058a46403c4858abc5";
 const VODKA: &str = "f48d913f99a127c7f398f8f8f375a77fc6ed1d9192754c05b188052cdefda0a5";
 const STORY: &str = "e95020b2fa4a721db3df59fdecf75621730ac559d8835252f6c3b658d5a08993";
 const FILES: &str = include_str!("../../../../trainer/files.json");
@@ -50,7 +50,7 @@ struct Entry {
 }
 type Manifest = BTreeMap<String, Entry>;
 
-fn regular(path: &Path) -> Result<fs::Metadata> {
+pub(crate) fn regular(path: &Path) -> Result<fs::Metadata> {
     let m = fs::symlink_metadata(path)?;
     ensure!(m.is_file(), "Expected a regular file");
     #[cfg(windows)]
@@ -64,7 +64,7 @@ fn regular(path: &Path) -> Result<fs::Metadata> {
     Ok(m)
 }
 
-fn read_file(path: &Path, limit: u64) -> Result<fs::File> {
+pub(crate) fn read_file(path: &Path, limit: u64) -> Result<fs::File> {
     ensure!(regular(path)?.len() <= limit, "Oversized file");
     let mut opts = fs::OpenOptions::new();
     opts.read(true);
@@ -198,19 +198,23 @@ fn policy(c: &Config, no_mods: bool, inherited: bool) -> Result<(), Status> {
 
 fn pin(id: &str, version: &str) -> Option<&'static str> {
     match (id, version) {
-        ("fork", "1.2.1") => Some(ASTRAL),
+        ("fork", "1.2.2") => Some(ASTRAL),
         ("vodka", "0.8.1") => Some(VODKA),
         _ => None,
     }
 }
 
-fn checked(base: &Path, c: &Config) -> Result<BTreeMap<String, Vec<u8>>, Status> {
+pub(crate) fn eligible(base: &Path, c: &Config, homestead: bool) -> Result<(), Status> {
     let builds = astral::builds(base).map_err(|_| Status::Build)?;
     let active = builds
         .iter()
         .find(|b| b.paths.larp_exe == c.paths.larp_exe)
         .ok_or(Status::Build)?;
-    let hash = pin(&active.id, &active.version).ok_or(Status::Build)?;
+    let hash = if homestead && active.id == "vodka" && active.version == "0.9.0" {
+        "815b6ab5012f08f1cb6d917ce56204da7303aa794b2c5ef74b22354ab74ecb87"
+    } else {
+        pin(&active.id, &active.version).ok_or(Status::Build)?
+    };
     let root = base.parent().ok_or(Status::Storage)?;
     let runtime = c.paths.larp_exe.parent().ok_or(Status::Build)?;
     checked_dir(root, runtime).map_err(|_| Status::Build)?;
@@ -222,9 +226,16 @@ fn checked(base: &Path, c: &Config) -> Result<BTreeMap<String, Vec<u8>>, Status>
         return Err(Status::Game);
     }
     digest(&c.paths.game_dir.join(GAME_EXE), STORY, 120181760).map_err(|_| Status::Game)?;
+    Ok(())
+}
+
+fn checked(base: &Path, c: &Config) -> Result<BTreeMap<String, Vec<u8>>, Status> {
+    eligible(base, c, false)?;
+    let root = base.parent().ok_or(Status::Storage)?;
+    let builds = astral::builds(base).map_err(|_| Status::Build)?;
     let fork = builds
         .iter()
-        .find(|b| b.id == "fork" && b.version == "1.2.1")
+        .find(|b| b.id == "fork" && b.version == "1.2.2")
         .ok_or(Status::Package)?;
     let release = fork
         .paths
@@ -269,6 +280,8 @@ fn preferences(path: &Path) -> Result<Option<Vec<u8>>> {
 pub(crate) struct Session {
     dir: TempDir,
     parent: PathBuf,
+    pub trainer: bool,
+    pub homestead: bool,
 }
 impl Session {
     fn create(base: &Path, bytes: BTreeMap<String, Vec<u8>>) -> Result<Self> {
@@ -290,6 +303,9 @@ impl Session {
             dir.path().to_string_lossy().encode_utf16().count() < 219,
             "Shorter install path needed"
         );
+        if bytes.is_empty() {
+            return Ok(Self { dir, parent, trainer: false, homestead: false });
+        }
         let art = dir.path().join("Astral");
         fs::create_dir(&art)?;
         for (name, data) in bytes {
@@ -301,10 +317,17 @@ impl Session {
         }
         let saved = preferences(&parent.join(PREFS))?;
         fs::File::create_new(art.join(PREFS))?.write_all(saved.as_deref().unwrap_or(FIRST_RUN))?;
-        Ok(Self { dir, parent })
+        Ok(Self { dir, parent, trainer: true, homestead: false })
     }
 
     pub(crate) fn finish(self) -> Result<()> {
+        let log = if self.homestead {
+            crate::homestead::save_log(self.parent.parent().context("Launcher directory")?, self.dir.path())
+        } else { Ok(()) };
+        if !self.trainer {
+            self.dir.close().context("Cleaning the temporary mods folder")?;
+            return log;
+        }
         checked_dir(&self.parent, &self.dir.path().join("Astral"))?;
         let current = preferences(&self.dir.path().join("Astral").join(PREFS))?;
         if let Some(data) = current {
@@ -315,7 +338,8 @@ impl Session {
         }
         self.dir
             .close()
-            .context("Cleaning the temporary trainer folder")
+            .context("Cleaning the temporary trainer folder")?;
+        log
     }
 }
 
@@ -326,18 +350,31 @@ pub(crate) fn attach(
     c: &Config,
     child: &mut Command,
 ) -> Result<Option<Session>, Status> {
-    if !c.launch.astral_trainer {
+    if !c.launch.astral_trainer && !c.launch.astral_homestead {
         return Ok(None);
     }
     let saved = Config::load(base).map_err(|_| Status::Storage)?;
-    if !saved.launch.astral_trainer
-        || saved.launch.disable_native_mods
+    if saved.launch.disable_native_mods
         || saved.paths.larp_exe != c.paths.larp_exe
+        || saved.paths.game_dir != c.paths.game_dir
+        || saved.paths.mods_dir != c.paths.mods_dir
     {
         return Err(Status::NativeOff);
     }
-    let bytes = checked(base, c)?;
-    let session = Session::create(base, bytes).map_err(|_| Status::Storage)?;
+    let trainer = saved.launch.astral_trainer && c.launch.astral_trainer;
+    let homestead = saved.launch.astral_homestead && c.launch.astral_homestead;
+    let mut reason = Status::NativeOff;
+    let bytes = if trainer {
+        checked(base, c).unwrap_or_else(|error| { reason = error; BTreeMap::new() })
+    } else { BTreeMap::new() };
+    let include = homestead && eligible(base, c, true).map_err(|e| reason = e).is_ok();
+    if !include && bytes.is_empty() { return Err(reason); }
+    let mut session = Session::create(base, bytes).map_err(|_| Status::Storage)?;
+    if include {
+        // A failed extraction must not make even a partial DLL visible.
+        crate::homestead::stage(base, session.dir.path()).map_err(|_| Status::Package)?;
+        session.homestead = true;
+    }
     child.env("LARP_MODS_DIR", session.dir.path());
     Ok(Some(session))
 }
@@ -362,6 +399,7 @@ mod tests {
     fn legacy_configs_and_clean_installs_are_off() {
         let launch: crate::config::LaunchOptions = serde_json::from_str("{}").unwrap();
         assert!(!launch.astral_trainer && !Config::default().launch.astral_trainer);
+        assert!(!launch.astral_homestead && !Config::default().launch.astral_homestead);
         let mut cmd = Command::new("placeholder.exe");
         cmd.env("LARP_MODS_DIR", "keep");
         assert!(
@@ -377,7 +415,7 @@ mod tests {
                 .unwrap(),
             "keep"
         );
-        assert_eq!(pin("fork", "1.2.1"), Some(ASTRAL));
+        assert_eq!(pin("fork", "1.2.2"), Some(ASTRAL));
         assert_eq!(pin("vodka", "0.8.1"), Some(VODKA));
         for (id, ver) in [
             ("vodka", "0.8.0"),
@@ -434,6 +472,17 @@ mod tests {
             fs::write(&file, orig)?;
         }
         assert_eq!(package(root.path(), &entries)?.len(), 6);
+        Ok(())
+    }
+
+    #[test]
+    fn homestead_only_session_never_seeds_trainer() -> Result<()> {
+        let base = tempfile::tempdir()?;
+        let session = Session::create(base.path(), BTreeMap::new())?;
+        assert!(!session.trainer);
+        assert_eq!(fs::read_dir(session.dir.path())?.count(), 0);
+        session.finish()?;
+        assert!(!base.path().join("trainer-data").join(PREFS).exists());
         Ok(())
     }
 
