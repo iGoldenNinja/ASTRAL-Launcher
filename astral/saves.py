@@ -44,7 +44,7 @@ def container_name(name):
     return f"{base[:100]}~{h:016x}"
 
 
-def manifest(version):
+def manifest(version, *, blobs=False):
     fields, pos = [], 0
     bad = f"An incomplete save was found at {version.parent.name}/{version.name}. Restore a backup or choose another folder."
     require((version/"manifest").is_file(), bad)
@@ -69,6 +69,8 @@ def manifest(version):
     require(set(x.name for x in version.iterdir()) == expected, bad)
     for name in expected:
         regular(version / name)
+    if blobs:
+        return fields[2:]
     return fields[0], fields[1][:180], count
 
 
@@ -181,6 +183,9 @@ def check_archive(path, record, into=None):
 
 
 class Vault:
+    retention = HISTORY + 1
+    budget = BUDGET
+
     def __init__(self, paths):
         self.root = paths.shared / TITLE / "saves"
         self.history = paths.backups
@@ -252,7 +257,7 @@ class Vault:
         keep = {ident, protect}
         if old:
             keep.add(old[-1]["id"])
-        while len(old) + 1 > HISTORY+1 or sum(r["size"] for r in old)+content.size > BUDGET:
+        while len(old) + 1 > self.retention or sum(r["size"] for r in old)+content.size > self.budget:
             expired = next((r for r in reversed(old) if r["id"] not in keep), None)
             require(expired, "Move older backups to a separate drive before continuing.")
             path = self.history / expired["id"]

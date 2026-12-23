@@ -1,8 +1,13 @@
 """User-requested story mods. Only public, pinned downloads, never bundled."""
 from __future__ import annotations
-from dataclasses import dataclass
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
 from functools import lru_cache
 import hashlib
+import http.client
+import subprocess
+import tempfile
+import time
 import io
 from pathlib import Path, PurePosixPath
 import stat
@@ -10,8 +15,8 @@ import tarfile
 import tomllib
 import zipfile
 
-from . import channel
-from .core import (MIB, Problem, atomic, private, read_bytes, regular, require, space)
+from . import channel, mod_updates
+from .core import (MIB, Problem, atomic, digest, private, read_bytes, regular, require, space)
 
 HOMESTEAD = "https://git.gtahub.st/seven/homestead"
 WEATHER = "https://github.com/mirrox1337/random-weather"
@@ -60,9 +65,29 @@ def available(engine):
     return [item for (target, _), item in OFFERS.items() if target == engine]
 
 
+def _folder(paths, engine):
+    return private(private(paths.data/"catalog")/engine)
+
+
+def _receipt(paths, engine, key):
+    return _folder(paths, engine)/(offer(engine, key).key+".current")
+
+
+def active(paths, engine, key):
+    base = offer(engine, key)
+    try:
+        blob = read_bytes(_receipt(paths, engine, key), mod_updates.RECEIPT_LIMIT)
+    except FileNotFoundError:
+        return base
+    return mod_updates.restore(base, engine, blob)
+
+
+def _archive(paths, engine, item):
+    return _folder(paths, engine)/(item.key+"-"+item.version+".archive")
+
+
 def package(paths, engine, key):
-    item = offer(engine, key)
-    return private(private(paths.data / "catalog") / engine) / (key+"-"+item.version+".archive")
+    return _archive(paths, engine, active(paths, engine, key))
 
 
 def choice(paths, engine, key):
@@ -71,25 +96,25 @@ def choice(paths, engine, key):
 
 
 def selected(paths, engine, key):
-    item = offer(engine, key)
     switch = choice(paths, engine, key)
     try:
-        return read_bytes(switch, 128) == item.sha.encode("ascii")
+        saved = read_bytes(switch, 128)
     except FileNotFoundError:
         return False
+    return saved == active(paths, engine, key).sha.encode("ascii")
 
 
 @lru_cache(maxsize=32)
 def _display_check(path, sha, identity):
     # Avoid hashing 80 MB on every GTK redraw. This cache only informs the
     # buttons. Enable and launch always verify a fresh snapshot independently.
-    return hashlib.sha256(read_bytes(path, identity[2])).hexdigest() == sha
+    return digest(path, identity[2]) == sha
 
 
 def installed(paths, engine, key, display=False):
-    item = offer(engine, key)
     try:
-        path = package(paths, engine, key)
+        item = active(paths, engine, key)
+        path = _archive(paths, engine, item)
         st = regular(path, item.size)
         identity = (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
         return st.st_size == item.size and (not display or _display_check(path, item.sha, identity))
@@ -103,31 +128,168 @@ def verify(item, data):
 
 
 def read_package(paths, engine, key):
-    item = offer(engine, key)
+    item = active(paths, engine, key)
     require(installed(paths, engine, key), "Download "+item.title+" for this engine or disable it.")
-    data = read_bytes(package(paths, engine, key), item.size)
+    data = read_bytes(_archive(paths, engine, item), item.size)
     verify(item, data)
     return data
 
 
-def download(paths, engine, key, report=None, get=channel.fetch):
-    item = offer(engine, key)
-    path = package(paths, engine, key)
-    space(path.parent, item.size)
+@dataclass(frozen=True)
+class Check:
+    current: Release
+    candidate: Release | None = None
+    error: str = ""
+    proof: bytes = field(default=b"", repr=False, compare=False)
+
+
+def compare(current, remote):
+    require(current.key == remote.key and channel.version(remote.version) >= channel.version(current.version),
+            "The source lists an older version. Keeping your installed copy.")
+    if remote.version == current.version:
+        require((current.size, current.sha) == (remote.size, remote.sha),
+                "The release changed without a version increase. Keeping your installed copy.")
+        return Check(current)
+    require(remote.sha != current.sha, "The release has the same file as your installed copy.")
+    return Check(current, remote)
+
+
+def scan(paths, get=None):
+    """Only query the fixed catalog for installed, verified packages. Never import user mods."""
+    if not (paths.data/"catalog").exists():
+        return {}
+    pending, results = {}, {}
+    with ThreadPoolExecutor(3) as pool:
+        for (engine, key), base in OFFERS.items():
+            try:
+                item = active(paths, engine, key)
+                if installed(paths, engine, key, display=True):
+                    pending[engine,key] = (item, pool.submit(mod_updates.latest, base, engine, get or channel.fetch))
+                elif _archive(paths, engine, item).exists():
+                    results[engine,key] = Check(item, error="Check the download in Mods before updating.")
+            except (OSError, Problem):
+                results[engine,key] = Check(base, error="Could not read this installation. Check Mods.")
+        for pair, (item, task) in pending.items():
+            try:
+                remote, proof = task.result()
+                result = compare(item, remote)
+                results[pair] = Check(item, remote, proof=proof) if result.candidate else result
+            except Problem as exc:
+                results[pair] = Check(item, error=str(exc))
+            except Exception:
+                results[pair] = Check(item, error="Couldn’t reach the publisher. Try Check now again later.")
+    return results
+
+
+def _pending(paths, pair):
+    return paths.state/("pending-"+pair[0]+"-"+pair[1]+".json")
+
+
+def remember(paths, checks):
+    """Cache small notices only. They never authorize an install."""
+    for pair in OFFERS:
+        check = checks.get(pair)
+        path = _pending(paths, pair)
+        if check and check.candidate and check.proof:
+            atomic(path, check.proof)
+        else:
+            path.unlink(missing_ok=True)
+
+
+def pending(paths):
+    results = {}
+    for pair, base in OFFERS.items():
+        try:
+            proof = read_bytes(_pending(paths, pair), mod_updates.RECEIPT_LIMIT)
+            if not installed(paths, *pair):
+                continue
+            item = active(paths, *pair)
+            remote = mod_updates.restore(base, pair[0], proof)
+            if compare(item, remote).candidate:
+                results[pair] = Check(item, remote, proof=proof)
+        except (OSError, Problem, subprocess.SubprocessError):
+            continue
+    return results
+
+
+def formatted_size(size):
+    return f"{size/MIB:.1f} MiB" if size >= MIB else f"{size/1024:.0f} KiB"
+
+
+class Progress(str):
+    """A normal text status for CLI callbacks, with numeric progress for GTK."""
+    def __new__(cls, item, count, verifying=False):
+        fraction = count / item.size
+        unit = MIB if item.size >= MIB else 1024
+        received = f"{count/unit:.1f}" if unit == MIB else f"{count/unit:.0f}"
+        status = ("Verifying " if verifying else "Downloading ")+item.title
+        obj = str.__new__(cls, f"{status} · {count*100//item.size}% · {received} / {formatted_size(item.size)}")
+        obj.fraction = fraction
+        return obj
+
+
+def _receive(paths, engine, item, report, get, receipt=None):
+    path = _archive(paths, engine, item)
+    space(path.parent, item.size + item.unpacked)
     out = io.BytesIO()
-    def update(text):
-        if report:
-            report("Downloading "+item.title+" · "+text.rsplit(" · ", 1)[-1])
-    get(item.url, item.size, out, update)
+
+    class Sink:
+        last = 0
+        def write(self, block):
+            require(out.tell()+len(block) <= item.size, "Mod download exceeded its approved size.")
+            written = out.write(block)
+            now = time.monotonic()
+            if report and (now-self.last >= .10 or out.tell() == item.size):
+                self.last = now
+                report(Progress(item, out.tell()))
+            return written
+
+    if report:
+        report(Progress(item, 0))
+    try:
+        get(item.url, item.size, Sink(), None)
+    except (OSError, http.client.HTTPException) as exc:
+        raise Problem(f"{item.title} download interrupted. Try again later. Your files are unchanged.") from exc
     data = out.getvalue()
+    require(len(data) == item.size, item.title+" download incomplete. Please try again.")
+    if report:
+        report(Progress(item, item.size, True))
     verify(item, data)
+    if receipt is not None:
+        # Never select a changed native package until its complete layout and
+        # metadata have passed in an empty, private directory. No code runs.
+        with tempfile.TemporaryDirectory(dir=path.parent, prefix=".validate-") as folder:
+            _extract(engine, item, data, Path(folder))
+        require(mod_updates.restore(offer(engine, item.key), engine, receipt) == item, mod_updates.BAD)
+        require(compare(active(paths, engine, item.key), item).candidate == item,
+                "The installed version changed. Check again.")
     atomic(path, data)
-    return item.title+" verified. "+("Enabled for your next launch." if selected(paths, engine, key)
-                                     else "Choose Enable to use it.")
+    if receipt is not None:
+        # The versioned old archive is retained. The new hash has never been enabled.
+        atomic(_receipt(paths, engine, item.key), receipt)
+    return item.title+" "+item.version+" verified. "+("Enabled for your next launch."
+               if selected(paths, engine, item.key) else "Choose Enable in Mods to use it.")
+
+
+def download(paths, engine, key, report=None, get=None):
+    return _receive(paths, engine, active(paths, engine, key), report, get or channel.fetch)
+
+
+def update(paths, engine, key, approved, report=None, get=None):
+    """The caller supplies an offer from scan(), never a download URL to trust."""
+    current = active(paths, engine, key)
+    require(isinstance(approved, Check) and approved.current == current and approved.candidate
+            and installed(paths, engine, key, display=True), "Check for updates again before downloading.")
+    if report:
+        report("Rechecking "+current.title+" with the publisher…")
+    get = get or channel.fetch
+    remote, receipt = mod_updates.latest(offer(engine, key), engine, get)
+    require(compare(current, remote) == approved, "The publisher changed the offer. Check again before downloading.")
+    return _receive(paths, engine, remote, report, get, receipt)
 
 
 def enable(paths, engine, key, on):
-    item = offer(engine, key)
+    item = active(paths, engine, key) if on else offer(engine, key)
     require(type(on) is bool, "Select Enable or Disable.")
     switch = choice(paths, engine, key)
     if on:
@@ -157,9 +319,9 @@ def safe_name(engine, item, name):
     return path
 
 
-def stage(paths, engine, key, dest):
-    item = offer(engine, key)
-    data = io.BytesIO(read_package(paths, engine, key))
+def _extract(engine, item, contents, dest):
+    key = item.key
+    data = io.BytesIO(contents)
     space(dest, item.unpacked)
     names = set()
     total = 0
@@ -188,12 +350,34 @@ def stage(paths, engine, key, dest):
             for entry in archive:
                 require(entry.isreg() and not entry.sparse, "Unexpected Random Weather file type.")
                 extract(entry.name, entry.size, archive.extractfile(entry))
-    require(len(names) == item.count and total == item.unpacked, "Incomplete mod package.")
+    if item.version == offer(engine, key).version:
+        require(len(names) == item.count and total == item.unpacked, "Incomplete mod package.")
+    folder = dest/key if engine == "pengvin" else dest
+    native = folder/item.library
+    require(native.is_file(), "Missing native mod library.")
+    with native.open("rb") as lib:
+        header = lib.read(64)
+        if engine == "pengvin":
+            require(len(header) == 64 and header[:6] == b"\x7fELF\x02\x01"
+                    and header[16:20] == b"\x03\x00\x3e\x00", "Expected an x86-64 Linux mod.")
+        else:
+            require(len(header) == 64 and header[:2] == b"MZ", "Expected a Windows DLL for Proton.")
+            lib.seek(int.from_bytes(header[60:64], "little"))
+            require(lib.read(6) == b"PE\x00\x00\x64\x86", "Expected a 64-bit mod for Proton.")
+    if key == "homestead":
+        require((folder/"Homestead"/"MANIFEST.txt").is_file() and (folder/"Homestead"/"listings.tsv").is_file(),
+                "Missing Homestead data files.")
     if engine == "pengvin":
         meta = tomllib.loads(read_bytes(dest/key/"mod.toml", 64*1024).decode())
         require(meta.get("name") == item.title and meta.get("version") == item.version
                 and meta.get("library") == item.library and not meta.get("network")
                 and meta.get("abi", "1.0") in ("1.0", "1.2"), "Unexpected PengVIn mod version.")
+
+
+def stage(paths, engine, key, dest):
+    item = active(paths, engine, key)
+    _extract(engine, item, read_package(paths, engine, key), dest)
+    if engine == "pengvin":
         # The host uses the folder ID for data, independent of the display name.
         # Keep per-mod records outside the throwaway native code directory, even
         # on an interrupted session. Only the launcher creates this link.

@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import ssl
 import subprocess
 import tempfile
 import time
@@ -28,7 +29,8 @@ VODKA_PAGE = "https://git.gtahub.st/github/skuza-oss--vodka"
 UPSTREAM = "https://git.gtahub.st/api/v1/repos/github/skuza-oss--vodka/releases/latest"
 RID = "rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b"
 DELEGATE = "z6MkkqggdCL9gzKmDcrEYVjT4NW5TbB8E6jmkrnW34sj9oih"
-NODES = ("oak.radicle.garden", "iris.radicle.network")
+# Iris redirects to Oak. Check two independent hosts for the same delegate.
+NODES = ("oak.radicle.garden", "seed.pipapo.org")
 ALLOWED = {"astral-launcher-win.pages.dev", "git.gtahub.st", "api.github.com", "github.com",
            "release-assets.githubusercontent.com", "objects.githubusercontent.com", *NODES}
 PUB = ROOT / "astral" / "release.pub"
@@ -54,6 +56,10 @@ def url(v):
     return f"https://github.com/{PROJECT}/releases/download/linux-v{v}/{name(v)}"
 
 
+def site_url(v):
+    return SITE + "/" + name(v)
+
+
 def verify_url(value):
     address = urllib.parse.urlsplit(value)
     require(address.scheme == "https" and address.hostname in ALLOWED and address.port in (443, None)
@@ -65,6 +71,7 @@ class Redirects(urllib.request.HTTPRedirectHandler):
     max_redirections = 3
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         verify_url(newurl)
+        require(not req.full_url.startswith(SITE+"/"), "Unexpected ASTRAL website redirect.")
         parsed, dest = urllib.parse.urlsplit(req.full_url), urllib.parse.urlsplit(newurl)
         require((parsed.hostname == dest.hostname and parsed.hostname != "git.gtahub.st") or parsed.hostname == "github.com" and
                 dest.hostname in {"release-assets.githubusercontent.com", "objects.githubusercontent.com"},
@@ -83,6 +90,13 @@ def fetch(address, cap=MIB, out=None, report=None):
     with urllib.request.build_opener(Redirects()).open(request, timeout=12 if out is None else 35) as response:
         verify_url(response.geturl())
         length = response.getheader("Content-Length", "")
+        site_package = address.startswith(SITE + "/ASTRAL-Linux-")
+        if site_package:
+            expected = response.getheader("X-Astral-SHA256", "")
+            require(response.geturl() == address and response.getheader("X-Astral-Source") == "r2"
+                    and length == str(cap) and re.fullmatch("[a-f0-9]{64}", expected),
+                    "Unexpected package response from ASTRAL.")
+            content = hashlib.sha256()
         require(response.status == 200 and (not length or length.isdigit() and int(length) <= cap),
                 "Unexpected update response or size.")
         while True:
@@ -92,11 +106,34 @@ def fetch(address, cap=MIB, out=None, report=None):
             count += len(block)
             require(count <= cap and time.monotonic()-start < (30 if out is None else 1800),
                     "Update transfer exceeded its limit.")
+            if site_package:
+                content.update(block)
             dest.write(block)
             if report:
                 report(f"Downloading Linux update · {count*100//cap}%")
         require(not length or count == int(length), "Incomplete response. The current version is still active.")
+        if site_package:
+            require(content.hexdigest() == expected, "Website archive checksum mismatch. Nothing was installed.")
     return dest.getvalue() if out is None else count
+
+
+def download_release(m, out, report, get=fetch):
+    """Only the already approved GitHub asset is eligible as a transport backup."""
+    route = site_url(m["version"])
+    try:
+        return get(route, m["size"], out, report)
+    except urllib.error.HTTPError as exc:
+        if exc.code not in (404, 408, 429) and not 500 <= exc.code < 600:
+            raise
+    except urllib.error.URLError as exc:
+        if isinstance(exc.reason, ssl.SSLError):
+            raise
+    except (TimeoutError, ConnectionError):
+        pass
+    require(out.tell() == 0, "Download interrupted. Your working copy is unchanged.")
+    if report:
+        report("Website unavailable. Using the verified GitHub download…")
+    return get(url(m["version"]), m["size"], out, report)
 
 
 def _signature(message, signature):

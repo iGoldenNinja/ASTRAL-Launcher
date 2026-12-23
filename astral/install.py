@@ -122,7 +122,7 @@ def stage(paths, notice, report=lambda msg:None, get=ch.fetch):
         archive = Path(d)/"download"
         new = private(Path(d)/"extracted")
         with archive.open("xb") as out:
-            n = get(ch.url(v), m["size"], out, report)
+            n = ch.download_release(m, out, report, get)
         require(n == m["size"] and digest(archive) == m["sha256"],
                 "Download checksum mismatch. The working version is unchanged.")
         report("Verifying the release…")

@@ -11,7 +11,8 @@ import subprocess
 from . import ENGINES
 from .core import (Problem, require, checked, output_path, private, cpus, game_folder, space, MIB, digest, atomic, regular)
 from . import mods, hardware, payload, proton, preflight
-from .saves import Vault, inspect
+from .saves import Vault
+from . import stories
 
 RUNS = ("play", "prepare", "check")
 SETUP = {"vodka": ("compiler", "runtime"), "pengvin": ("mesa", "fsr4")}
@@ -24,6 +25,7 @@ class Job:
     cwd: Path
     env: dict
     action: str
+    save_data: Path | None = None
 
     def with_limit(self, n):
         cores = cpus()
@@ -48,6 +50,7 @@ def prefix_dir(paths, cfg):
 
 
 def vodka_env(paths, cfg, base, directory, setup=False):
+    stories.check_prefix(paths,prefix_dir(paths,cfg))
     env = clean_env()
     env.update(
         VODKA_RUNNER="wine" if cfg["runner"]=="wine" else "proton", VODKA_EXPECTED_CORE=str(base / "vodka.exe"),
@@ -271,7 +274,17 @@ def plan(paths, cfg, action):
         else:
             job = pengvin_job(paths, cfg, action, game, directory, adapter, manifest)
         if action == "play":
-            vault.backup("Before "+ENGINES[engine])
+            # Resolve a pin only after runner, GPU, game and mod validation.
+            # Never change the Wine prefix, cache or global XDG paths.
+            if engine == "pengvin":
+                original = "paths.saves="+str(paths.shared)
+                require(job.argv.count(original)==1,"Missing PengVIn save location.")
+                index = job.argv.index(original)
+            job.save_data = stories.Book(paths).prepare(ENGINES[engine])
+            if engine == "vodka":
+                job.env["LARP_LINUX_DATA"] = str(job.save_data)
+            else:
+                job.argv[index] = "paths.saves="+str(job.save_data)
         yield job
 
 

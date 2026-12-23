@@ -69,9 +69,14 @@ def main():
             print(f"{name} · "+(machine.reason(key) or "Device eligible. Setup and gameplay untested."))
         return
     if args.check_updates:
+        from astral import catalog
         statuses, _ = channel.scan()
         for key,text in statuses.items():
             print(f"{ENGINES.get(key,'ASTRAL')} · {text}")
+        for (engine, _), check in catalog.scan(core.Paths.current()).items():
+            label = f"{check.current.title} {check.current.version} · {ENGINES[engine]}"
+            result = check.error or (f"{check.candidate.version} available" if check.candidate else "Up to date")
+            print(label+" · "+result)
         return
     core.require(os.geteuid()!=0, "Start ASTRAL as your normal Linux user.")
     paths=core.Paths.current()

@@ -59,6 +59,9 @@ def css(night):
     .astral .nav:hover label, .astral .nav.active label {{ color:{ink}; }}
     .astral .nav.active {{ border-bottom-color:{tint}; }}
     .astral .nav.active label {{ font-weight:700; }}
+    .astral progressbar text {{ color:{accent}; font-weight:600; }}
+    .astral progressbar trough {{ min-height:7px; border:none; border-radius:6px; background:{select}; }}
+    .astral progressbar progress {{ min-height:7px; border:none; border-radius:6px; background:{tint}; }}
     .astral .mode {{ border-radius:22px; padding:7px 15px; background-color:{select}; color:{accent}; }}
     .astral .primary, .astral .primary:hover {{ color:white; background-color:#655ce7; background-image:linear-gradient(to right,#7861ec,#535be2); }}
     .astral .primary:hover {{ background-image:linear-gradient(to right,#9267ec,#655df0); }}
@@ -75,6 +78,16 @@ def css(night):
     .astral .rail {{ background-color:{panel}; border-top:1px solid {line}; }}
     .astral .engine {{ background-color:transparent; border:1px solid {line}; border-radius:13px; padding:12px 20px; }}
     .astral .engine.selected {{ border-color:{tint}; background-color:{select}; }}
+    .astral .story-slot {{ background:{panel}; border:1px solid {line}; border-radius:13px; padding:13px 16px; }}
+    .astral .story-slot:hover, .astral .story-slot:focus {{ border-color:{tint}; }}
+    .astral .story-slot.selected {{ border-color:{tint}; background:{select}; }}
+    .astral .story-slot .heading {{ font-size:16px; }}
+    .astral .story-slot .slot-name {{ font-size:12px; font-weight:700; color:{accent}; }}
+    .astral .story-slot .slot-info {{ font-size:12px; color:{muted}; }}
+    .astral .story-slot:disabled {{ opacity:0.63; }}
+    .astral .story-hint {{ border-radius:15px; padding:7px 13px; background:alpha({panel},0.94); }}
+    .astral .story-hint label {{ color:{accent}; font-size:13px; font-weight:600; }}
+    .astral .story-note {{ background:{select}; border-radius:12px; padding:10px 15px; }}
     .astral .engine:hover {{ border-color:{tint}; }}
     .astral .engine:disabled {{ background-color:{dark}; opacity:0.74; border-color:{line}; color:{muted}; }}
     .astral .engine:disabled label {{ color:{muted}; }}
@@ -105,6 +118,15 @@ def css(night):
     .astral .icon {{ color:{accent}; }}
     .astral .accent {{ color:{accent}; }}
     .astral .ghost label {{ color:{accent}; }}
+    .astral .activity-button {{ background-color:transparent; padding:7px 10px; }}
+    .astral .activity-button.sharing {{ background-color:{select}; box-shadow:inset 0 -2px #35ae88; }}
+    .astral.activity-pop {{ background-color:{panel}; }}
+    .astral .activity-preview {{ background-image:linear-gradient(to right,#221b3d,#34245a);
+                                border-radius:14px; padding:14px; }}
+    .astral .activity-preview .activity-group {{ font-weight:800; font-size:11px; color:#d6bcff; letter-spacing:1px; }}
+    .astral .activity-preview .activity-title {{ font-weight:700; font-size:15px; color:white; }}
+    .astral .activity-preview .activity-status {{ font-size:12px; color:#dfd8f7; }}
+    .astral .activity-toggle {{ font-weight:600; }}
     """
 
 

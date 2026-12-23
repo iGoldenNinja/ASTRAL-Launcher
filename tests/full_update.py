@@ -19,7 +19,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from astral import VERSION,core,channel as c,install,hardware,window as ui,saves
+from astral import VERSION,core,channel as c,install,hardware,window as ui,saves,presence
 from test_updates import kg,metadata,signed
 from test_runtime import slot
 
@@ -47,6 +47,7 @@ def test(pack,tmp):
     work=core.Paths(*(tmp/k for k in ("config","data","cache","state"))).init()
     vault=saves.Vault(work)
     core.save(work,core.DEFAULTS|dict(auto_checks=True,hint_seen=True,trainer=True,fps="40"))
+    presence.Controller(work).set_enabled(True)
     slot(vault.root,n=12)
     core.atomic(work.data/"library"/"marker",b"mod data")
     core.atomic(work.cache/"pipeline",b"kept")
@@ -66,7 +67,7 @@ def test(pack,tmp):
             original_sign(message,signature)
 
     calls=[]
-    pkg_url=c.url(VERSION)
+    pkg_url=c.site_url(VERSION)
     def get(url,limit=core.MIB,out=None,report=None):
         calls.append(url)
         if url==c.FEED: return notice
@@ -117,6 +118,7 @@ def test(pack,tmp):
         assert calls.count(pkg_url)==1 and len(confirms)==2
         selected=install.selected(work)
         assert selected==install.entry(work,VERSION)
+        assert presence.Controller(work).status()=="ready"
         assert not (work.state/"pending.json").exists()
         assert len(vault.history_list())==1
         assert core.inventory(selected)==core.parse_json((pack/"files.json").read_bytes())
@@ -126,11 +128,12 @@ def test(pack,tmp):
         win.rollback()
         await_gui(lambda:not win.busy)
         assert len(confirms)==3 and not install.selected(work)
+        assert presence.Controller(work).status()=="ready"
         assert selected.exists() and len(vault.history_list())==1
         assert core.inventory(vault.root)==progress and core.read_bytes(work.prefs)==original_cfg
         assert (work.data/"library"/"marker").read_bytes()==b"mod data"
         assert (work.cache/"pipeline").read_bytes()==b"kept"
-        print("PASS rollback, previous copy, verified backup, progress, settings, mods and cache retained")
+        print("PASS rollback, previous copy, verified backup, progress, settings, Discord consent, mods and cache retained")
     try:c.decode(notice)
     except core.Problem:print("PASS production verifier rejects QA notice")
     else:raise AssertionError("Leaked test key")

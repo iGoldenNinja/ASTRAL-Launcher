@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import deque
+from contextlib import nullcontext
 from datetime import datetime
 import os
 import re
@@ -13,7 +14,7 @@ import time
 
 from . import engines, preflight, proton
 from .core import MIB, Problem, atomic, private, read_bytes, require
-from .saves import Vault, inspect, count_label
+from .saves import TITLE, inspect, count_label
 
 ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*\x07)")
 MAX_LOG = 1024 * 512
@@ -50,7 +51,8 @@ def failed(output, code):
 
 
 class Task:
-    def __init__(self, paths, cfg, lock_fd, report=lambda line: None):
+    def __init__(self, paths, cfg, lock_fd, report=lambda line: None, presence=None):
+        self.presence = presence
         self.paths = paths
         self.cfg = cfg.copy()
         self.lock_fd = lock_fd
@@ -70,7 +72,9 @@ class Task:
                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               start_new_session=True, bufsize=0) as proc:
             last, ended, stopped, partial = 0, None, None, b""
-            with selectors.DefaultSelector() as ready:
+            play = self.presence if job.action == "play" else None
+            activity = play.play(proc.pid) if play else nullcontext()
+            with activity, selectors.DefaultSelector() as ready:
                 ready.register(proc.stdout, selectors.EVENT_READ)
                 while True:
                     now = time.monotonic()
@@ -99,6 +103,8 @@ class Task:
                         last = now
                     if code is not None:
                         if ended is None:
+                            if play:
+                                play.stop()
                             ended = now
                         if not ready.get_map() or now-ended > 1.5:
                             self._record(partial.decode(errors="replace"))
@@ -128,8 +134,10 @@ class Task:
                 require(preflight.radv_ready(self.paths), "The build didn't produce the expected local AMD driver.")
                 preflight.choose_local(self.paths, True)
             if action == "play":
-                saved = inspect(Vault(self.paths).root, True)
-                end = f"Game closed. {count_label(len(saved.slots))} found. Check your last save in game."
+                require(job.save_data is not None, "Could not check the active save folder.")
+                saved = inspect(job.save_data/TITLE/"saves", True)
+                where = "main saves" if job.save_data == self.paths.shared else "this separate story"
+                end = f"Game closed. {count_label(len(saved.slots))} in {where}. Check your last save in game."
             else:
                 end = {"check": "Local checks passed. Gameplay still needs a hardware test.",
                        "runtime": "VODKA started and reported the correct save and cache folders. No game was loaded.",

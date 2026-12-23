@@ -1,6 +1,6 @@
-# ASTRAL Linux 1.2.3 · Source and build inputs
+# ASTRAL Linux 1.2.4 · Source and build inputs
 
-For an exact rebuild, download the [complete source kit](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v1.2.3/ASTRAL-Linux-1.2.3-source-kit.tar.gz) and [checksums](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v1.2.3/SHA256SUMS). Check the source archive with sha256sum, extract it and enter ASTRAL-Linux-1.2.3. The browsable Linux Git tree keeps large upstream archives and native binaries in the kit. GitHub’s automatic source archives omit those inputs.
+For an exact rebuild, download the [complete source kit](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v1.2.4/ASTRAL-Linux-1.2.4-source-kit.tar.gz) and [checksums](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v1.2.4/SHA256SUMS). Check the source archive with sha256sum, extract it and enter ASTRAL-Linux-1.2.4. The browsable Linux Git tree keeps large upstream archives and native binaries in the kit. GitHub’s automatic source archives omit those inputs.
 
 The complete source kit contains the launcher source, tests, a complete frozen set of runtime inputs, two engine source snapshots, the PengVIn signed reference evidence and both trainer implementations. The launcher lives in `launch.py` and `astral/`. The original user interface is in `astral/window.py` and `astral/style.py`.
 
@@ -19,12 +19,12 @@ python3 -B tools/package.py --deb "$out/release"
 (cd "$out/release" && sha256sum -c SHA256SUMS)
 ```
 
-The portable tar and Debian package contain only the 59 application files plus Debian metadata, a desktop entry and license. The Debian package contains no maintainer scripts. The fixed package timestamp is 1797859200. Building diagnostic `files.json` and `unsigned-request.json` files cannot sign or publish a release.
+The portable tar and Debian package contain only the 65 application files plus Debian metadata, a desktop entry and license. The Debian package contains no maintainer scripts. The fixed package timestamp is 1797859200. Building diagnostic `files.json` and `unsigned-request.json` files cannot sign or publish a release.
 
 | Linux package | Expected SHA-256 |
 | --- | --- |
-| ASTRAL-Linux-1.2.3-x86_64.tar.gz | `8664d32c918ed980ecd3b82de67bc4bf2d4ed8c461092a8b9d6d1b4a1b28d693` |
-| astral-launcher-linux_1.2.3-1_amd64.deb | `d5fe8a6b9e0244a27d905d33ac1e2ec4180c6b883d3c21e658255ed1dd2f326f` |
+| ASTRAL-Linux-1.2.4-x86_64.tar.gz | `86873fc552cf6551bc8218c24cdedf0a9a45d1c0c7a5f25b793f228c248b59ad` |
+| astral-launcher-linux_1.2.4-1_amd64.deb | `c08d42f1f45ebb8166801c25c0616649e49a6c22e5823e1343b7d50da0e9548b` |
 
 ## Component origins
 
@@ -91,9 +91,15 @@ python3 -B -m unittest discover -s tests -v
 python3 -B tests/save_layouts.py upstream/vodka-src.tar.gz upstream/pengvin-src.tar
 xvfb-run -a -s '-screen 0 1550x990x24' python3 -B tests/screens.py "$out/screens"
 xvfb-run -a -s '-screen 0 1550x990x24' python3 -B tests/switches.py
+xvfb-run -a -s '-screen 0 1550x990x24' python3 -B tests/activity_ui.py "$out/activity"
+xvfb-run -a -s '-screen 0 1550x990x24' python3 -B tests/story_ui.py "$out/stories"
 xvfb-run -a -s '-screen 0 1550x990x24' python3 -B tests/full_update.py "$out/release"
 python3 -B tools/check_host.py upstream
 ```
+
+The Saves tests use disposable player and story records. For optional offline checks with an existing private QA runtime, see `python3 -B tests/story_runners.py --help`. Supply only a dedicated, disposable test prefix. The checks use the shipped VODKA script and PengVIn dry run. They do not test gameplay, rendering or actual slot reloads.
+
+The Discord tests use a disposable Unix socket and a local child process. No connection to a real Discord session is required. The activity UI check uses an empty client list and a temporary profile. It captures a compact day preview and a night preview with sharing enabled.
 
 The host check needs the Rust dependencies in your local Cargo cache. It adds only two test modules to a temporary loader copy. The simulation uses static answers for game queries. The update check uses an ephemeral key, simulated older client and local metadata transport. No authentic feed or private release key is provided. The actual app checks the original public key. Never substitute test inputs for a real release decision.
 

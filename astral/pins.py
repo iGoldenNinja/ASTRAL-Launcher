@@ -1,5 +1,7 @@
 """Frozen component digests for this release."""
 PINS = {
+    "assets/discord.svg": "296286aa112c4400af8e96191ab888f81abd4bd1d5dc7294112a622ef43581b1",
+    "assets/gta_vi.png": "d5fc8732d201469bed7183517ba0487201be3fec80ad18cdde16acc3be7ee1ec",
     "assets/Inter-Latin.ttf": "03492ce7cbb5ca54283b27bc7fd32b91e7f086cdf127d471670ed1d782784300",
     "assets/Inter-OFL.txt": "3b0a5fca3d17942cde889069889dedbbbd075e9b599968c82a95f4d944e9b345",
     "assets/horizon-day.png": "baab844afaa0c45a5b45206f6dd0c85e4b42d79ec2f9c8246a9ed89a6f6dd417",

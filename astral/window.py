@@ -2,13 +2,14 @@
 from __future__ import annotations
 from pathlib import Path
 from datetime import datetime
+from concurrent.futures import ThreadPoolExecutor
 import os
 import sys
 import threading
 import time
 
 from . import VERSION, ENGINES, VODKA, PENGVIN, REVISION
-from . import catalog, channel, core, engines, hardware, install, jobs, mods, payload, saves, proton, preflight
+from . import catalog, channel, core, engines, hardware, install, jobs, mods, payload, presence, saves, proton, preflight, stories
 from .style import (Gtk, Gdk, GdkPixbuf, Pango, font, css, style, pad, box, expand, label,
                     wrap, icon, button, card, heading, Coast)
 from gi.repository import GLib, Gio
@@ -24,6 +25,21 @@ def shown(key):
     if key.isdigit():
         return key+" FPS"
     return NAMES.get(key, key.replace("x"," × "))
+
+
+def story_origin(name):
+    return "Started at the Prologue" if name=="New Prologue" else "Started from "+name
+
+
+def startup_labels(choice):
+    """A continued story is named after its origin, not its current save."""
+    if choice.selected==stories.MAIN:
+        return "Latest · Main saves",""
+    if stories.PIN.fullmatch(choice.selected):
+        return "Pinned · "+choice.label,"Each Play starts a new copy of this save."
+    if stories.STORY.fullmatch(choice.selected):
+        return "Continue · Latest in this story",story_origin(choice.label)+". Play resumes this story’s latest progress."
+    return "Choose a new start","Open Saves to choose where Play starts."
 
 
 def startup_error(message):
@@ -42,13 +58,17 @@ class Window(Gtk.Window):
         self.set_position(Gtk.WindowPosition.CENTER)
         self.paths, self.fd = paths, fd
         self.cfg = core.load(paths)
-        self.vault = saves.Vault(paths)
+        self.discord = presence.Controller(paths)
+        self.book = stories.Book(paths)
+        self.vault = self.book.main
         self.vault.recover()
         self.machine = None
         self.page = "Home"
         self.busy = self.fetching = False
         self.task = self.candidate = self.pop = None
         self.statuses = {}
+        self.mod_checks = {}
+        self.mod_download = self.mod_tick = None
         self.closed = False
         self.provider = Gtk.CssProvider()
         self.widgets = {}
@@ -108,6 +128,84 @@ class Window(Gtk.Window):
         self.theme_toggle = button("",self.switch_theme,"mode",hint="Change theme")
         self.set_theme_image()
         header.pack_end(self.theme_toggle)
+        self.discord_button = button("", self.show_activity, "mode activity-button", hint="Discord activity")
+        self.discord_button.get_child().destroy()
+        self.discord_button.add(self._activity_image("discord.svg", 24))
+        header.pack_end(self.discord_button)
+        self._activity_hint()
+
+    @staticmethod
+    def _activity_image(name, size):
+        path = payload.verified("assets/"+name)
+        pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(path), size, size, True)
+        return Gtk.Image.new_from_pixbuf(pixbuf)
+
+    def _activity_hint(self):
+        hint = "Discord activity enabled" if self.discord.enabled else "Discord activity"
+        self.discord_button.set_tooltip_text(hint)
+        self.discord_button.get_accessible().set_name(hint)
+        ctx = self.discord_button.get_style_context()
+        if self.discord.enabled:
+            ctx.add_class("sharing")
+        else:
+            ctx.remove_class("sharing")
+
+    def show_activity(self):
+        if self.pop:
+            self.pop.popdown()
+        popup = style(Gtk.Popover.new(self.discord_button), "astral activity-pop")
+        self.pop = popup
+        popup.set_position(Gtk.PositionType.BOTTOM)
+        messages = {"off":"Activity sharing is off",
+                    "ready":"Ready for your next game",
+                    "waiting":"Waiting for Discord desktop",
+                    "connected":"Discord confirmed the title and logo",
+                    "partial":"Discord may show a different title or logo"}
+        status = label(messages[self.discord.status()], "activity-status")
+        preview = style(box(self._activity_image("gta_vi.png", 68),
+                            box(label("PLAYING","activity-group"),label(presence.TITLE,"activity-title"),
+                                status,vertical=True,gap=5),gap=15), "activity-preview")
+        toggle = Gtk.Switch()
+        toggle.set_valign(Gtk.Align.CENTER)
+        toggle.get_accessible().set_name("Show gameplay on Discord")
+        toggle.set_active(self.discord.enabled)
+        detail = wrap("Shares the title, logo and elapsed time only while playing a game launched here. "
+                      "Discord desktop must be open. Your activity privacy settings still apply.",width=44)
+        problem = wrap("",width=44)
+        problem.set_no_show_all(True)
+        def update():
+            if self.closed or self.pop is not popup or not popup.get_visible():
+                return False
+            text = messages[self.discord.status()]
+            if status.get_text() != text:
+                status.set_text(text)
+            return True
+        def changed(w, _):
+            if self.discord.enabled == w.get_active():
+                return
+            try:
+                self.discord.set_enabled(w.get_active())
+                problem.hide()
+            except (core.Problem, OSError):
+                w.set_active(self.discord.enabled)
+                problem.set_text("Couldn’t save. Check folder permissions. The previous setting may return after restarting.")
+                problem.show()
+            self._activity_hint()
+            update()
+        def dismissed(*_):
+            if self.pop is popup:
+                self.pop = None
+            popup.destroy()
+        toggle.connect("notify::active", changed)
+        popup.connect("closed", dismissed)
+        title = expand(box(self._activity_image("discord.svg",24),gap=10), label("Discord activity","heading"))
+        title.add(button("",popup.popdown,"ghost","window-close","Close"))
+        control = expand(box(gap=14),label("Show gameplay on Discord", "activity-toggle"))
+        control.add(toggle)
+        popup.add(pad(box(title,preview,control,detail,problem,vertical=True,gap=12),18,16))
+        popup.show_all()
+        popup.popup()
+        GLib.timeout_add(1250,update)
 
     def set_theme_image(self):
         w = self.theme_toggle
@@ -133,6 +231,7 @@ class Window(Gtk.Window):
 
     def _destroy(self,*_):
         self.closed = True
+        self.discord.stop()
         Gtk.StyleContext.remove_provider_for_screen(Gdk.Screen.get_default(),self.provider)
         if Gtk.main_level():
             Gtk.main_quit()
@@ -359,6 +458,18 @@ class Window(Gtk.Window):
         main.set_margin_top(17)
         data.add(main)
         self.widgets["main"]=main
+        choice=self.book.choice()
+        if choice.selected!=stories.MAIN:
+            title,detail=startup_labels(choice)
+            short=title[:38]+("…" if len(title)>38 else "")
+            if stories.PIN.fullmatch(choice.selected):
+                short+="  ·  New copy each Play"
+            shortcut=button(short,lambda:self.show_page("Saves"),"story-hint",
+                            "bookmark-new",hint=title+"\n"+detail+"\nOpen Saves",size=15)
+            shortcut.get_accessible().set_name(title+". "+detail+" Open Saves")
+            shortcut.set_halign(Gtk.Align.START)
+            self.widgets["next-save"]=shortcut
+            data.add(shortcut)
         hero.add_overlay(data)
         hero.set_overlay_pass_through(data,False)
         rail=style(box(vertical=True), "rail")
@@ -669,6 +780,7 @@ class Window(Gtk.Window):
         v.add(self.choices())
         for item in catalog.available(self.engine):
             v.add(self.catalog_card(item))
+        v.add(wrap("Auto updates only appear for ASTRAL supported mods. Check them in Updates.","muted",90))
         v.add(self.group("Mod library"))
         records=mods.entries(self.paths,self.engine)
         if enabled and any(r["enabled"] for r in records):
@@ -707,17 +819,34 @@ class Window(Gtk.Window):
         except GLib.Error as error:
             self.message(str(error), True)
 
+    def with_meter(self, pair, row):
+        if pair != self.mod_download:
+            return row
+        meter = Gtk.ProgressBar()
+        meter.set_show_text(True)
+        meter.set_text(str(self.mod_tick or "Connecting…"))
+        meter.set_fraction(getattr(self.mod_tick, "fraction", 0.0))
+        meter.get_accessible().set_name(catalog.offer(*pair).title+" download")
+        self.widgets["mod-meter"] = meter
+        return box(row, meter, vertical=True, gap=8)
+
     def catalog_card(self, item):
         engine, key = self.engine, item.key
-        have = catalog.installed(self.paths, engine, key, display=True)
-        on = catalog.selected(self.paths, engine, key)
+        try:
+            item = catalog.active(self.paths, engine, key)
+            have = catalog.installed(self.paths, engine, key, display=True)
+            on = catalog.selected(self.paths, engine, key)
+        except (OSError, core.Problem):
+            return card(item.title, "Cannot verify the installed version. Disable it before continuing.",
+                        self.act("Disable",lambda:self.switch_mod(engine,key,False)))
         subtitle = ("Homes, garages and pets · H on foot in free roam." if key == "homestead"
                     else "Changes the weather every few in-game hours. PengVIn only.")
         if engine == "vodka":
             subtitle += " Experimental under Proton."
         actions = [self.act("Project ↗",lambda:self.project(item.page))]
         if not have:
-            download = self.act("Download",lambda:self.get_mod(engine, key), "folder-download",True)
+            busy = self.mod_download == (engine,key)
+            download = self.act("Downloading…" if busy else "Download",lambda:self.get_mod(engine,key),"folder-download",True)
             actions.append(download)
             self.widgets[key+"-download"] = download
         if have or on:
@@ -725,17 +854,73 @@ class Window(Gtk.Window):
             actions.append(toggle)
             self.widgets[key+"-toggle"] = toggle
         state = ("Enabled" if have else "Missing download") if on else ("Downloaded · Off" if have else "Off")
-        return card(item.title+"  "+item.version+"   ·   "+state,subtitle,*actions)
+        row = card(item.title+"  "+item.version+"   ·   "+state,subtitle,*actions)
+        return self.with_meter((engine,key), row)
 
     def get_mod(self, engine, key):
         if self.busy or engine != self.engine:
             return
-        item = catalog.offer(engine, key)
-        size = f"{item.size/core.MIB:.1f} MiB" if item.size >= core.MIB else f"{item.size/1024:.0f} KiB"
+        item = catalog.active(self.paths,engine,key)
+        size = catalog.formatted_size(item.size)
         if self.confirm("Download "+item.title+" for "+ENGINES[engine]+"?",
                 item.page+"\n\n"+size+" of third-party native code and assets. ASTRAL verifies the download "
                 "against the pinned SHA-256. Downloading leaves your Enable setting unchanged.","Download"):
-            self.perform("Downloading "+item.title+"…",lambda:catalog.download(self.paths,engine,key,self.progress))
+            self.perform("Downloading "+item.title+"…",lambda:catalog.download(self.paths,engine,key,self.progress),
+                         package=(engine,key))
+
+    def supported_updates(self, root):
+        root.add(self.group("Mods"))
+        root.add(wrap("Auto updates only appear for ASTRAL supported mods.","muted",90))
+        count = 0
+        for pair, base in catalog.OFFERS.items():
+            engine, key = pair
+            check = self.mod_checks.get(pair)
+            have = catalog.installed(self.paths,engine,key,display=True)
+            if not have and not (check and check.error):
+                continue
+            try:
+                current = catalog.active(self.paths,engine,key)
+            except (OSError, core.Problem):
+                current = base
+            if check and check.current != current:
+                check = None
+            pending = check and check.candidate and have
+            actions = []
+            title = f"{current.title}  ·  {ENGINES[engine]}"
+            if self.fetching:
+                detail = "Checking…"
+            elif pending:
+                item = check.candidate
+                detail = f"{current.version}  →  {item.version}   ·   {catalog.formatted_size(item.size)}"
+                name = "Downloading…" if self.mod_download == pair else "Download"
+                action = self.act(name,lambda p=pair,c=check:self.update_mod(p,c),"folder-download",True)
+                self.widgets["update-"+engine+"-"+key] = action
+                actions.append(action)
+            elif check and check.error:
+                detail = check.error
+            else:
+                detail = current.version+"   ·   "+("Up to date" if check else "Use Check now to check for updates.")
+            row = card(title,detail,*actions,cls="highlight" if pending and not self.fetching else "")
+            root.add(self.with_meter(pair,row))
+            count += 1
+        if not count:
+            root.add(card("No supported mods installed","Download a mod in Mods to check it here.",
+                          self.act("Open Mods",lambda:self.show_page("Mods"))))
+
+    def update_mod(self, pair, check):
+        if self.busy or self.fetching or self.mod_checks.get(pair) != check or not check.candidate:
+            return
+        engine, key = pair
+        item = check.candidate
+        publisher = ("Homestead’s signed list on GTA HUB" if key == "homestead"
+                     else "the published GitHub release digest")
+        if self.confirm("Download "+item.title+" "+item.version+" for "+ENGINES[engine]+"?",
+                f"Installed {check.current.version}   ·   {catalog.formatted_size(item.size)}\n{item.page}\n\n"
+                f"ASTRAL will recheck {publisher} and the file hash. This native mod can change saves. "
+                "Back up first. The previous archive stays on disk. Choose Enable in Mods to use this update."
+                "\n\nSHA-256  "+item.sha, "Download"):
+            self.perform("Checking "+item.title+"…",
+                         lambda:catalog.update(self.paths,engine,key,check,self.progress),package=pair)
 
     def switch_mod(self, engine, key, on):
         if self.busy or engine != self.engine:
@@ -815,21 +1000,17 @@ class Window(Gtk.Window):
                 self.message(str(e),True)
 
     def saves_page(self):
-        v=box(vertical=True,gap=12)
-        v.add(self.page_title("Shared saves","VODKA and PengVIn use one local save folder. Importing replaces the shared set for both.",
-                              self.act("Import folder",self.import_saves,"folder-open",True)))
-        v.add(card("Game progress","Only one ASTRAL session can use this library at a time. A clean exit alone doesn’t prove a save finished.",
-                   self.act("Open folder",lambda:self.open_dir(self.paths.shared)),
-                   self.act("Back up now",self.backup,"document-save")))
-        holder=box(vertical=True,gap=12)
+        v=box(vertical=True,gap=11)
+        v.add(self.page_title("Saves","Choose where Play starts in VODKA and PengVIn.",
+                              box(self.act("Refresh",self.redraw,"view-refresh"),
+                                  self.act("Import folder",self.import_saves,"folder-open"),gap=9)))
+        holder=box(vertical=True,gap=11)
         self.widgets["save_view"]=holder
         v.add(holder)
         if self.busy:
             holder.add(wrap("Your save list will refresh when the current operation finishes.","muted",95))
             return v
-        holder.add(wrap("Checking shared progress and recovery points…","muted",97))
-        # Validate the exact bytes asynchronously. Only the newest live page receives
-        # the result. A corrupt save must not hide its independent recovery options.
+        holder.add(wrap("Checking progress and recovery points…","muted",97))
         def load():
             try:
                 info,issue=saves.inspect(self.vault.root,True),None
@@ -839,7 +1020,11 @@ class Window(Gtk.Window):
                 rows,backup_issue=self.vault.history_list(),None
             except (OSError,core.Problem) as e:
                 rows,backup_issue=[],str(e)
-            return info,issue,rows,backup_issue
+            try:
+                catalog,problem=self.book.catalog(info),None
+            except (OSError,core.Problem) as e:
+                catalog,problem=None,str(e)
+            return info,issue,rows,backup_issue,catalog,problem
         def done(data,error):
             if self.widgets.get("save_view") is not holder or self.busy:
                 return
@@ -853,21 +1038,152 @@ class Window(Gtk.Window):
         self._background(load,done)
         return v
 
-    def render_saves(self,v,info,issue,rows,backup_issue):
-        v.add(self.group("Current progress"))
-        if issue:
-            v.add(wrap("Save check needs attention. "+issue,"accent",85))
-        elif not info.slots:
-            v.add(wrap("No complete game saves yet. Import a copy or create a new story save.","muted",93))
-        else:
-            v.add(wrap(f"{saves.count_label(len(info.slots))}   ·   {saves.size_label(info.size)}   ·   "
-                       "Slot labels come from local manifests.","note",90))
-            for name,display,version in info.slots[:32]:
-                text=" ".join(display.split())
-                slot=" ".join(name.split())[:70]
-                v.add(card(text[:56] or slot,slot if text else "Local save",label("v"+str(version),"chip")))
-            if len(info.slots)>32:
-                v.add(wrap("Showing the first 32 entries. Backups include the full set.","muted",90))
+    @staticmethod
+    def save_time(value):
+        try:
+            return datetime.fromtimestamp(value).strftime("%d %b %Y  ·  %H:%M")
+        except (OSError,ValueError,OverflowError):
+            return "Date unavailable"
+
+    def choose_start(self,key,slot=None):
+        if self.busy:
+            return
+        if key=="prologue" and not self.confirm("Start a new Prologue?",
+                "Create a separate story for both engines. Future launches continue it. "
+                "Choose Latest to return to your main saves.","Create story"):
+            return
+        if slot and not self.confirm("Pin this save?",
+                slot.label+"\n"+slot.name+"  ·  "+self.save_time(slot.stamp)+"\n\n"
+                "Every Play will start a new copy from this point. Choose Continue latest on a separate story "
+                "to keep playing that copy. Your original will stay intact.","Pin save"):
+            return
+        def operation():
+            choice=self.book.select(key,slot.source if slot else stories.MAIN)
+            if key=="prologue":
+                return "New Prologue · Separate story created. Play will continue its latest progress."
+            return "Next launch · "+startup_labels(choice)[0]
+        self.perform("Saving launch choice…",operation)
+
+    def start_button(self,key,title,note,action,selected,locked=False,slot=None):
+        b=style(Gtk.Button(),"story-slot","selected" if selected else "")
+        top=box(gap=9)
+        expand(top,label(note,"slot-name"))
+        top.add(label(("✓  " if selected else "↗  ")+action,"slot-name"))
+        name=label(title,"heading")
+        name.set_ellipsize(Pango.EllipsizeMode.END)
+        name.set_max_width_chars(28)
+        inside=box(top,name,vertical=True,gap=5)
+        if slot:
+            inside.add(label(self.save_time(slot.stamp),"slot-info"))
+        b.add(inside)
+        b.set_sensitive(not self.busy and not locked)
+        description=" · ".join([note,title]+([self.save_time(slot.stamp)] if slot else [])+[action])
+        b.set_tooltip_text(description)
+        b.get_accessible().set_name(description)
+        b.connect("clicked",lambda _:self.choose_start(key,slot))
+        self.widgets["start-"+key]=b
+        return b
+
+    def slot_grid(self,rows,library):
+        grid=Gtk.Grid(column_homogeneous=True,column_spacing=11,row_spacing=10)
+        for i,slot in enumerate(rows):
+            chosen=slot.key==library.choice.selected and not library.issue
+            note=slot.category+"  ·  "+slot.name+("  ·  Latest" if i==0 else "")
+            grid.attach(self.start_button(slot.key,slot.title or slot.category,note,
+                        "Pinned" if chosen else "Pin",chosen,library.used>=stories.MAX_STORIES,slot),
+                        i%2,i//2,1,1)
+        return grid
+
+    def story_row(self,entry,library):
+        story=entry.record
+        current=story.key==library.choice.selected
+        def open_story():
+            try:
+                self.book.story(story.key)
+                self.open_dir(self.book.root/story.key)
+            except (OSError,core.Problem) as e:
+                self.message(str(e),True)
+        use=self.act("✓  Continue latest" if current else "Continue latest",
+                     lambda:self.choose_start(story.key),primary=current)
+        self.widgets["start-"+story.key]=use
+        name=label(story_origin(story.label),"heading")
+        name.set_ellipsize(Pango.EllipsizeMode.END)
+        name.set_max_width_chars(32)
+        name.set_tooltip_text(story_origin(story.label)+". Continue latest resumes this story’s latest progress.")
+        head=box(gap=12)
+        expand(head,box(name,label("Created "+self.save_time(story.created),"note"),vertical=True,gap=5))
+        head.add(self.act("Open folder",open_story,"folder-open"))
+        head.add(use)
+        row=style(box(head,vertical=True,gap=10),"card")
+        if entry.issue:
+            row.add(wrap(entry.issue,"accent",82))
+        if entry.rows:
+            row.add(self.slot_grid(entry.rows,library))
+        elif not entry.issue:
+            row.add(wrap("No saves yet. Continue to start the Prologue."))
+        if entry.backups:
+            drawer=Gtk.Expander(label="Story recovery  ·  "+str(len(entry.backups)))
+            details=box(vertical=True,gap=7)
+            for record in entry.backups:
+                details.add(card(record["id"][:15]+" UTC",saves.count_label(record["slots"]),
+                                 self.act("Restore copy",lambda r=record:self.restore_story(story,r))))
+            drawer.add(details)
+            row.add(drawer)
+        return row
+
+    def restore_story(self,story,record):
+        if self.busy or not self.confirm("Restore this story?",
+                story.label+"\n"+record["id"]+"\n\nOnly this playthrough changes. ASTRAL will keep the current "
+                "progress before restoring. Other stories and main saves stay intact.","Restore story"):
+            return
+        def operation():
+            self.book.restore(story.key,record["id"])
+            return "Story restored. Choose Continue latest to play this copy."
+        self.perform("Restoring a separate story…",operation)
+
+    def render_saves(self,v,info,issue,rows,backup_issue,library,problem):
+        if problem:
+            v.add(wrap(problem,"accent",86))
+            v.add(self.act("Use Latest",lambda:self.choose_start(stories.MAIN)))
+        if library:
+            latest=library.choice.selected==stories.MAIN
+            full=library.used>=stories.MAX_STORIES
+            title,detail=startup_labels(library.choice)
+            summary=box(wrap(title,"heading",55),wrap(detail,"note",75) if detail else None,
+                        vertical=True,gap=4)
+            note=style(box(label("NEXT LAUNCH","group"),summary,gap=15),"story-note")
+            v.add(note)
+            if library.issue:
+                v.add(wrap(library.issue,"accent",85))
+            choices=box(gap=11)
+            choices.set_homogeneous(True)
+            expand(choices,self.start_button("latest","Latest","Main saves","Selected" if latest else "Use",latest))
+            expand(choices,self.start_button("prologue","New Prologue","Start a separate story","Create",False,full))
+            v.add(choices)
+            if full:
+                v.add(wrap("Open a story folder, close the game and launcher, then move the entire folder "
+                           "outside the library to free a space. Keep a backup.","accent",88))
+            v.add(self.group("Main saves"))
+            if issue:
+                v.add(wrap("Save check needs attention. "+issue,"accent",85))
+            elif library.main:
+                v.add(wrap("Pin a save to restart there every time you play. Each launch creates a new story.","note",92))
+                v.add(self.slot_grid(library.main,library))
+            else:
+                v.add(wrap("No main story saves yet. Play normally or import a copy.","muted",85))
+            v.add(self.group(f"Separate stories    {library.used} / {stories.MAX_STORIES}"))
+            if library.used>len(library.stories):
+                v.add(wrap("Some story folders need attention. The files have been kept.","accent",90))
+            if not library.stories:
+                v.add(wrap("Your Prologue and pinned playthroughs will appear here."))
+            for entry in library.stories:
+                v.add(self.story_row(entry,library))
+        v.add(self.group("Main save tools"))
+        detail="A clean exit alone doesn’t prove a save finished."
+        if info:
+            detail=saves.count_label(len(info.slots))+"  ·  "+saves.size_label(info.size)+"\n"+detail
+        v.add(card("Shared progress",detail,self.act("Open folder",lambda:self.open_dir(self.paths.shared)),
+                   self.act("Back up now",self.backup,"document-save")))
         v.add(self.group("Recovery points"))
         v.add(card("Recovery folder","First recovery copy plus up to eight newer backups, within 2 GiB. Identical copies are skipped.",
                    self.act("Open backups",lambda:self.open_dir(self.paths.backups))))
@@ -897,7 +1213,7 @@ class Window(Gtk.Window):
             return
         if self.confirm("Replace the shared save set?",
                 str(source)+"\n\nASTRAL will validate the folder, back up your current progress and copy the selected saves. "
-                "Both engines will use this copy. Keep your original until you have confirmed the correct slot in game.",
+                "Choose Latest to use these main saves. Separate stories stay intact. Keep your original until you verify the slot in game.",
                 "Back up & import"):
             def operation():
                 data=self.vault.import_from(source)
@@ -923,11 +1239,13 @@ class Window(Gtk.Window):
         root.add(self.page_title("Updates","Check public sources without an account. Nothing installs until you approve.",check))
         root.add(card("Check when ASTRAL opens","At most once every 12 hours. Checks ASTRAL, GitHub, GTA HUB and two public Radicle nodes.",
                       self.toggle("auto_checks",self.auto_check)))
-        root.add(self.group("Linux channel"))
         if self.candidate:
+            root.add(self.group("Linux channel"))
             m=channel.decode(self.candidate)
             root.add(card("ASTRAL "+m["version"]+" is available","  ·  ".join(m["notes"]),
                           self.act("Review update",self.update_prompt,"folder-download",True),cls="highlight"))
+        self.supported_updates(root)
+        root.add(self.group("Installed builds"))
         entries=(("launcher","ASTRAL "+VERSION,"Linux preview · separate from the Windows feed"),
                  ("vodka","VODKA "+VODKA,"Experimental · GTA HUB"),
                  ("pengvin","PengVIn "+PENGVIN,"Linux native · Radicle main "+REVISION[:8]))
@@ -964,6 +1282,9 @@ class Window(Gtk.Window):
                     pass
             stamp=(self.paths.state/"last-check").stat().st_mtime
             if 0 <= time.time()-stamp < 43200:
+                self.mod_checks = catalog.pending(self.paths)
+                if self.page == "Updates":
+                    self.redraw()
                 return False
         except OSError:
             pass
@@ -986,7 +1307,7 @@ class Window(Gtk.Window):
                 if not automatic:
                     self.message(error,True)
             else:
-                self.statuses,self.candidate=result
+                (self.statuses,self.candidate),self.mod_checks=result
                 try:
                     core.atomic(self.paths.state/"last-check",b"checked\n")
                     pending=self.paths.state/"pending.json"
@@ -996,11 +1317,22 @@ class Window(Gtk.Window):
                         pending.unlink(missing_ok=True)
                 except OSError:
                     pass
+                try:
+                    catalog.remember(self.paths,self.mod_checks)
+                except (OSError, core.Problem):
+                    pass  # An unavailable notice cache must not suppress other channels.
                 if self.candidate and not self.busy:
                     self.message("A verified Linux release is available.",action=self.update_prompt,title="Review update")
+                elif not self.busy and any(m.candidate for m in self.mod_checks.values()):
+                    self.message("Mod updates are available.",action=lambda:self.show_page("Updates"),title="Review mods")
             if self.page=="Updates":
                 self.redraw()
-        self._background(channel.scan,done)
+        def sources():
+            with ThreadPoolExecutor(2) as pool:
+                builds = pool.submit(channel.scan)
+                mod_results = catalog.scan(self.paths)
+                return builds.result(), mod_results
+        self._background(sources,done)
 
     def update_prompt(self):
         if not self.candidate or self.busy:
@@ -1013,7 +1345,7 @@ class Window(Gtk.Window):
             return
         description=(f"Linux {VERSION} → {m['version']}   ·   {m['size']/core.MIB:.1f} MiB\n"
                      f"VODKA {m['vodka']}   ·   PengVIn {m['pengvin']}\n\n"+"\n".join(m["notes"])+"\n\n"
-                     "Download from GitHub, verify and stage for next start. Your working copy and local data stay in place.")
+                     "Download from the ASTRAL website, verify and stage for next start. GitHub is the backup. Your working copy and local data stay in place.")
         if not self.confirm("Install this Linux update?",description,"Download & stage"):
             return
         def operation():
@@ -1175,7 +1507,7 @@ class Window(Gtk.Window):
             except (core.Problem,OSError) as exc:
                 self.message(str(exc),True,lambda:self.show_settings(0),"Settings")
                 return
-        self.task=jobs.Task(self.paths,self.cfg,self.fd,self.progress)
+        self.task=jobs.Task(self.paths,self.cfg,self.fd,self.progress,presence=self.discord)
         task=self.task
         self.perform(labels[action],lambda:task.run(action),action=="prepare")
 
@@ -1183,23 +1515,36 @@ class Window(Gtk.Window):
         def deliver():
             if self.busy and not self.closed and self.progress_label:
                 self.progress_label.set_text(text[:126])
+                if self.mod_download:
+                    self.mod_tick = text
+                    meter = self.widgets.get("mod-meter")
+                    if meter:
+                        meter.set_text(str(text))
+                        meter.set_fraction(getattr(text, "fraction", 0.0))
             return False
         GLib.idle_add(deliver)
 
-    def perform(self,title,work,cancel=False):
+    def perform(self,title,work,cancel=False,package=None):
         if self.busy:
             return
         self.busy=True
+        self.mod_download, self.mod_tick = package, None
         self.redraw()
         self.message(title,action=self.task.cancel.set if cancel else None,title="Cancel",spinner=True)
         self.progress_label=self.banner.get_child().get_children()[1]
         def done(value,error):
             self.busy=False
             self.progress_label=None
+            if package and not error:
+                self.mod_checks.pop(package, None)
+            self.mod_download = self.mod_tick = None
             self.task=None
             self.redraw()
             if error:
-                self.message(error,True,self.console,"Local log")
+                if error in (stories.MISSING,stories.FULL):
+                    self.message(error,True,lambda:self.show_page("Saves"),"Saves")
+                else:
+                    self.message(error,True,self.console,"Local log")
             else:
                 self.message(str(value))
         self._background(work,done)

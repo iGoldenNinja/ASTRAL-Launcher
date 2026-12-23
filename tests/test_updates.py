@@ -83,7 +83,7 @@ class TestUpdates(unittest.TestCase):
             return json.dumps(dict(id=c.DELEGATE,heads={"main":REVISION},refs={"refs/heads/main":REVISION},delegate=True)).encode()
         if url==c.API+c.PROJECT+"/releases/tags/linux-v"+self.m["version"]:
             return json.dumps(self.github).encode()
-        if url==c.url(self.m["version"]) and out:
+        if url==c.site_url(self.m["version"]) and out:
             return out.write(self.bundle)
         raise AssertionError(url)
 

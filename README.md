@@ -1,14 +1,35 @@
-# ASTRAL 1.2.3 for Linux
+# ASTRAL 1.2.4 for Linux
 
 A launcher for VODKA Experimental and PengVIn with shared saves, display settings, local mods and an optional story trainer.
 
 **Experimental Linux release.** Linux gameplay has not been verified on physical AMD or NVIDIA hardware. Keep an independent copy of your saves and test with a separate profile first.
 
-[Download Linux 1.2.3](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.3) · [Windows](https://astral-launcher-win.pages.dev/) · [View the Linux source](https://github.com/iGoldenNinja/ASTRAL-Launcher/tree/linux-v1.2.3)
+[Download Linux 1.2.4](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.4) · [Windows](https://astral-launcher-win.pages.dev/) · [View the Linux source](https://github.com/iGoldenNinja/ASTRAL-Launcher/tree/linux-v1.2.4)
 
-**Updating from Linux 1.2.1 or 1.2.2** · Choose Updates → Check now → Review update. Approve the download, close ASTRAL and reopen your original shortcut. Use the same Linux account and XDG profile. The Linux update includes both pinned engines and the trainer. Existing saves, settings and installed runtimes stay separate.
+**Updating from Linux 1.2.1, 1.2.2 or 1.2.3** · Choose Updates → Check now → Review update. Approve the download, close ASTRAL and reopen your original shortcut. Use the same Linux account and XDG profile. The Linux update includes both pinned engines and the trainer. Existing saves, settings and installed runtimes stay separate.
 
-**New in 1.2.3**
+## New in 1.2.4
+
+- Open **Saves** to choose where Play starts. **Latest** uses your main library. Confirm **New Prologue** for a fresh story or pin a save to start from a new copy on every Play. Choose **Continue latest** on a story to keep progressing in that copy.
+- Choose the **Discord icon** beside the theme switch to preview **ASTRAL · Grand Theft Auto VI** and opt into sharing when you play. You can turn it off during a game.
+- Check installed, supported mods in **Updates → Mods** and follow the download through verification. Each update needs your approval.
+- Future approved launcher downloads use the ASTRAL website with GitHub as a fallback. Both bundled engines and the trainer stay at their current versions.
+
+### Optional Discord activity
+
+Sharing starts off. Open Discord desktop under the same Linux account. With sharing enabled, ASTRAL sends the Play process ID, title, image reference and start time to the local Discord client. Discord controls who can see it. ASTRAL never requests a Discord login or access token. The launcher omits game paths, save names and locations. Opening the launcher, testing setup and preparing shaders do not share an activity.
+
+If your desktop blocks the local socket, ASTRAL keeps playing and retries while your game is running. Turning sharing off or closing the game closes the connection. Some clients may show the original registration name or different artwork. The Linux integration has been tested with a local simulator. A visible activity on a live Linux Discord account still needs confirmation.
+
+## Checking for mod updates
+
+In **Updates → Mods**, choose **Check now**, or turn on **Check when ASTRAL opens** for checks at most once every 12 hours. Auto updates only appear for ASTRAL supported mods. Only installed catalog packages are checked. Files you drop into the mod library stay outside these checks.
+
+Each update has its own **Download** button. Check the engine, version and size first. Watch the percentage and byte count while the file downloads, then wait for verification. ASTRAL keeps the previous archive and you choose **Enable** in **Mods** to use the new version. Back up the entire save folder before trying a new mod.
+
+Homestead uses the publisher’s signed update lists, separately for VODKA and PengVIn. Random Weather uses GitHub’s published SHA-256 for its PengVIn archive. ASTRAL checks the selected version and hash again when you approve. These checks establish which files were downloaded. Native code runs with your account’s permissions.
+
+**Supported story mods**
 
 - In **Mods**, choose your engine beneath ASTRAL Trainer. [Homestead 0.3.0](https://git.gtahub.st/seven/homestead) has separate downloads for PengVIn and VODKA under Proton. Press **H** on foot in free roam. Proton support is experimental.
 - [Random Weather 1.4.1](https://github.com/mirrox1337/random-weather) appears only with **PengVIn**. Download it and choose **Enable** to change the weather automatically every few in-game hours.
@@ -30,7 +51,7 @@ Start with [First steps](FIRST-STEPS.md). Use your own installed game files. The
 
 The launcher keeps PengVIn visible and disabled on unsupported hardware. On a mixed system it passes the matching AMD adapter ID to PengVIn. The upstream project primarily optimizes for RDNA 4. Hardware detection establishes eligibility only. Rendering, performance and save behavior depend on your computer, drivers and game build.
 
-The two engine choices use the same local save folder and separate shader caches. The game can change your progress while playing. Use **Saves → Back up now** before experimenting. Restoring a recovery point replaces the current shared set. Turning off a mod cannot reverse changes already saved.
+Both engines use your chosen story and separate shader caches. The choice survives restarts and engine switches. Check the mission and slot in game before saving. [First steps](FIRST-STEPS.md#4-share-your-saves) explains the prompts and recovery options. The game can change your progress while playing. Use **Saves → Back up now** before experimenting. Restoring a recovery point replaces the current shared set. Turning off a mod cannot reverse changes already saved.
 
 ## Updates and privacy
 
@@ -38,7 +59,7 @@ Automatic checks are optional. Enable them in Updates or Settings. Checks run wh
 
 The launcher requests public version metadata over HTTPS from the ASTRAL site, GitHub, GTA HUB and two Radicle nodes. The checks do not require an account. They send no game path, hardware report, log or save file. These services receive normal network connection details. Upstream changes appear as notices until a matching Linux package is available. No Radicle identity, node or background update service is created.
 
-ASTRAL verifies an Ed25519 release notice and compares the archive digest with GitHub before offering an update. Review the notes, then choose whether to download. A verified package is extracted into its own directory and must pass a self-test before the next launch. The previous installation and data stay in place. The same package updates the launcher, both pinned engines and the trainer. Additional setup downloads happen separately. A changed engine may require new dependencies or shader preparation.
+ASTRAL verifies an Ed25519 release notice and compares the archive digest with GitHub before offering an update. Review the notes, then choose whether to download. The launcher requests the approved package from the ASTRAL website on Cloudflare R2. GitHub can supply the same package if the website is temporarily unavailable before the transfer starts. A verified package is extracted into its own directory and must pass a self-test before the next launch. The previous installation and data stay in place. The same package updates the launcher, both pinned engines and the trainer. Additional setup downloads happen separately. A changed engine may require new dependencies or shader preparation.
 
 A native plugin and the game run with your account’s permissions. Only use trusted game files and plugins. The launcher does not enforce an operating system sandbox or block all network activity.
 
@@ -51,6 +72,7 @@ This Linux edition has its own GTK launcher. It uses the unmodified VODKA Linux 
 - [PengVIn](https://radicle.network/nodes/oak.radicle.garden/rad%3Az2K8fticzSEZb5PF9YDFk2GHY3V3b) is built from main revision `bd66bedcb0c35edd55cee7e90a3a0a9e207dce47` without the upstream GUI. See [component notes](notices/pengvin/THIRD-PARTY.md).
 - [The private RADV build](notices/radv/README.md) uses the same upstream Mesa revision and PengVIn patch as the optional local build. The companion source kit contains the two engine source snapshots, the launcher and trainer sources, the recorded Git bundles for PengVIn and an offline verifier. The maintainer’s signed main reference covers PengVIn source only. The installation archives are unsigned. ASTRAL signs Linux update notices separately.
 - The [trainer credits](payload/trainer/notices/CREDITS.md) and [controller guide](payload/trainer/Trainer.md) accompany the story trainer. Linux uses the original ASTRAL artwork, menu logic and selection controls with a native PengVIn adapter.
+- The [Discord symbol](https://discord.com/branding) identifies the optional Discord integration. The GTA VI activity preview uses the same graphic as the existing Discord application. These marks belong to their respective owners.
 - Inter uses the [SIL Open Font License](assets/Inter-OFL.txt). See the [project license](LICENSE), [ASTRAL notices](notices/astral/THIRD-PARTY-NOTICES.txt) and notices alongside each component.
 
 This is an independent launcher. This experimental release has no third-party security endorsement.

@@ -2,13 +2,13 @@
 
 This is an experimental release for 64-bit Linux. Physical GPU gameplay and long sessions still need testing. Start with an independent copy of your saves. The current target is Ubuntu 24.04 or another x86-64 desktop with glibc 2.39 or newer, Python 3.11 or newer, GTK 3 and a processor supporting x86-64-v3 including AVX2.
 
-**Already on Linux 1.2.1 or 1.2.2?** Choose Updates → Check now → Review update, approve Download & stage, close ASTRAL and reopen the original shortcut. Use the same user account and XDG folders. Confirm the launcher says 1.2.3. This path keeps the original installation and its recovery option. If you installed the original .deb, its system package version can still show 1.2.1 while your user-selected launcher reports 1.2.3.
+**Already on Linux 1.2.1, 1.2.2 or 1.2.3?** Choose Updates → Check now → Review update, approve Download & stage, close ASTRAL and reopen the original shortcut. Use the same user account and XDG folders. Confirm the launcher says 1.2.4. This path keeps the original installation and its recovery option. If you installed the original .deb, its system package version can still show 1.2.1 while your user-selected launcher reports 1.2.4.
 
 ## 1. Install or unpack
 
 Choose one installation method. Use a regular Linux account. Never run the launcher with sudo.
 
-Start with the [verification guide](https://astral-launcher-win.pages.dev/linux-verify.txt) to check the signed checksum list against the pinned public key. Get the installer or portable archive and SHA256SUMS from the [Linux release](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.3). In a new folder containing only the chosen download and its checksum list, run the following command. Confirm that the exact file you intend to use is listed as OK before continuing. The packages are unsigned.
+Start with the [verification guide](https://astral-launcher-win.pages.dev/linux-verify.txt) to check the signed checksum list against the pinned public key. Get the installer or portable archive and SHA256SUMS from the [Linux release](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.4). In a new folder containing only the chosen download and its checksum list, run the following command. Confirm that the exact file you intend to use is listed as OK before continuing. The packages are unsigned.
 
 ```sh
 sha256sum --ignore-missing -c SHA256SUMS
@@ -17,7 +17,7 @@ sha256sum --ignore-missing -c SHA256SUMS
 For the Ubuntu installer, open a terminal in your download folder and install the local package.
 
 ```sh
-sudo apt install ./astral-launcher-linux_1.2.3-1_amd64.deb
+sudo apt install ./astral-launcher-linux_1.2.4-1_amd64.deb
 ```
 
 Open ASTRAL from the application menu. To use a terminal, run /opt/astral-linux/ASTRAL.sh.
@@ -26,9 +26,9 @@ For a portable copy, install the required desktop packages once. Extract the arc
 
 ```sh
 sudo apt install python3 python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-3.0 librsvg2-common libfontconfig1 libvulkan1 vulkan-tools openssl ca-certificates util-linux curl cabextract adwaita-icon-theme fonts-dejavu-core libelf1t64 libxcb-dri3-0 libwayland-client0 zlib1g libzstd1 libxcb1 libx11-xcb1 libxcb-present0 libxcb-xfixes0 libxcb-sync1 libxcb-randr0 libxcb-shm0 libxshmfence1 libexpat1
-mkdir -p "$HOME/Applications/ASTRAL-1.2.3"
-tar -xzf ASTRAL-Linux-1.2.3-x86_64.tar.gz -C "$HOME/Applications/ASTRAL-1.2.3"
-cd "$HOME/Applications/ASTRAL-1.2.3/ASTRAL"
+mkdir -p "$HOME/Applications/ASTRAL-1.2.4"
+tar -xzf ASTRAL-Linux-1.2.4-x86_64.tar.gz -C "$HOME/Applications/ASTRAL-1.2.4"
+cd "$HOME/Applications/ASTRAL-1.2.4/ASTRAL"
 ./ASTRAL.sh --self-test
 ./ASTRAL.sh
 ```
@@ -77,13 +77,29 @@ Choose Advanced → Build locally to use PengVIn’s original build workflow. Th
 
 Choose Check setup after selecting your files. This is a preflight check. It cannot confirm gameplay. Under Picture, start with default scaling and a conservative frame cap. Settings → Shaders can prepare shaders before playing. The slider limits the logical CPUs available to this manual step. Shader work inside a game is controlled by the engine.
 
+### Optional Discord activity
+
+Choose the **Discord icon** beside the theme switch. Review the preview and turn on **Show gameplay on Discord** to share while running **Play** on either engine. The switch is off by default. You can change it during a game. It affects only activity shared by ASTRAL.
+
+Launch Discord desktop under the same Linux account and check your Discord activity privacy settings. If the status stays on **Waiting for Discord desktop**, check whether your client allows local desktop integrations. You can keep playing without it. Avoid changing socket or system permissions. Some Discord views may use the original application name or show a different logo.
+
 ## 4. Share your saves
 
 Close both games. Make a copy of your existing progress first. Choose Saves → Import folder and select the data folder containing 7952987A, the 7952987A folder itself or its saves folder. This preview expects the local player’s versioned container layout. Raw story files or cloud archives need conversion by the originating engine before import.
 
 Import replaces the full shared set and leaves the source untouched. ASTRAL keeps a verified recovery point of existing progress first. Backups retain the first recovery copy plus eight newer copies within 2 GiB. Identical backups are skipped. Damaged data preserved during a restore goes into a separate recovery folder for manual inspection.
 
-Load a separate slot and make a new manual save. Exit normally, then verify the exact slot in both engines. A zero exit code cannot confirm that a save finished. Avoid running a standalone engine against the same directory while ASTRAL is open.
+### Choose what Play opens
+
+**Latest** is the default on a fresh install or an upgrade from an earlier launcher. The game opens your usual main library. The choice follows you across both engines and restarts. You can change it when the game and other launcher tasks have stopped.
+
+- **New Prologue** asks you to confirm **Create story**. This selects a new empty story. Later launches continue that story.
+- Select a manual or automatic save in the main library or a separate story. Check the mission when shown, slot and local date, then confirm **Pin save**. Each Play creates a fresh story containing that slot and its player and profile records where available. The original stays untouched. A failed launch may still leave a copy. If the pinned slot changes or disappears, choose a save again.
+- **Continue latest** uses the same story on future launches so you can keep making progress in it. Choose **Latest** to return to the main library.
+- Cancel either confirmation to keep the previous selection. Import and the main recovery tools always affect the main library. You can use **Story recovery** on a separate story after it has a backup. Before continuing existing progress ASTRAL backs it up, keeping the first copy and up to two newer ones per story.
+- Keep up to 32 separate stories. To free a space, select **Latest**, choose **Open folder** on a story, close the game and the launcher, then move that entire story folder outside the library. Keep a separate backup. Older launchers only see the main library.
+
+The launcher prepares the files. The game decides which slot to load. Physical gameplay and cross-engine reloads still need testing. Check the mission and slot before playing. If they look wrong, exit without saving. Test on a copy, make a new manual save and wait for the save icon to disappear. Exit normally, then verify the exact slot in both engines. A zero exit code cannot confirm that a save finished. Avoid running a standalone engine against the same directory while ASTRAL is open.
 
 ## 5. Try the trainer and mods
 
@@ -94,7 +110,7 @@ The native PengVIn trainer is experimental. Windows-only inventory transactions,
 ### Download a story mod
 
 1. Back up the entire save folder. Select an engine below the trainer in **Mods**. Click **Project** to review the author’s instructions and terms.
-2. Choose **Download**. The publisher supplies the files directly. ASTRAL checks the pinned size and SHA-256 before saving the archive and rechecks it before use. Downloading does not enable a mod.
+2. Choose **Download**. The card shows the percentage and data transferred, then **Verifying**. The publisher supplies the files directly. ASTRAL checks the pinned size and SHA-256 before saving the archive and rechecks it before use. Downloading does not enable a mod.
 3. Click **Enable**, confirm and start story build 1.0.2.1. Native mods run with your account’s permissions. Use only mods you trust. Select **Disable** before your next launch to stop loading one. Records and settings remain on disk.
 
 [Homestead 0.3.0](https://git.gtahub.st/seven/homestead) adds homes, garages and pets. Press **H** on foot in free roam. Use the native version with PengVIn, or the experimental Windows version with VODKA through Proton. You choose separately for each engine. Purchases and edits may affect other slots.
@@ -107,9 +123,15 @@ Avoid importing a second copy of these mods. To troubleshoot, try one at a time.
 
 Drop a trusted .asi or .dll into the VODKA library, or a native .so or mod.toml package folder into PengVIn. Enable imports individually. Turn manually imported mods off before using the trainer. Disabling a mod leaves the original file untouched.
 
+### Updating installed mods
+
+Open **Updates → Mods**. Auto updates only appear for ASTRAL supported mods. Select **Check now** for a manual check. With **Check when ASTRAL opens** enabled, a startup check runs at most once every 12 hours. Files added manually remain yours to maintain.
+
+Each engine has its own Homestead package. Random Weather only has a PengVIn package. Review the version, engine, download size and digest. Choose **Download** to approve that package. ASTRAL checks the publisher again, verifies the archive and keeps your previous files. Use **Enable** in **Mods** to try the new version. If a check fails, use **Check now** later.
+
 ## 6. Updates and recovery
 
-Enable automatic checks in Updates, or use Check now. No GitHub account is needed. You approve the download. Reopen the original shortcut to use the new release. The Linux feed is separate from Windows. A new upstream version is informational until a verified Linux bundle is available. From a terminal, use ./ASTRAL.sh --check-updates for a read-only check.
+Enable automatic checks in Updates, or use Check now. No GitHub account is needed. You approve the download. Reopen the original shortcut to use the new release. The Linux feed is separate from Windows. A new upstream engine version is informational until a verified Linux bundle is available. From a terminal, use ./ASTRAL.sh --check-updates for a read-only check.
 
 Settings → Local log shows recent results. Logs may contain file paths. Keep them private. For a recovery launch, open a terminal in the original folder.
 
@@ -124,7 +146,9 @@ Use Updates → Previous version or run ./ASTRAL.sh --rollback with the launcher
 Default folders follow XDG. Progress and settings stay separate from program files.
 
 - Shared saves live in ~/.local/share/astral-linux/shared/7952987A/saves
-- Recovery points live in ~/.local/share/astral-linux/recovery
+- Separate stories and their backups live in ~/.local/share/astral-linux/stories
+- Your startup selection lives in ~/.config/astral-linux/startup-save.json
+- Main recovery points live in ~/.local/share/astral-linux/recovery
 - Settings live in ~/.config/astral-linux/settings.json
 - Logs live in ~/.local/state/astral-linux
 - Engine caches live in ~/.cache/astral-linux
