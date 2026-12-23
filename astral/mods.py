@@ -9,7 +9,7 @@ import shutil
 import tempfile
 import tomllib
 
-from . import ENGINES
+from . import ENGINES, catalog
 from .core import (ROOT, MIB, GAME_EXE, TITLE_SHA, Problem, atomic, read_bytes, parse_json,
                    require, regular, private, write_json, digest, inventory, copy_files, space)
 from .pins import PINS
@@ -35,7 +35,7 @@ def policy(engine):
 def story(game, engine):
     policy(engine)
     require(digest(game/GAME_EXE, 256*MIB) == TITLE_SHA,
-            "The trainer needs the supported story executable version 1.0.2.1. Disable it or choose that version.")
+            "Selected story mods require game 1.0.2.1. Disable them or choose that version.")
 
 
 def _file_kind(p, engine):
@@ -160,29 +160,42 @@ def trainer_into(paths, engine, dest):
 def session(paths, engine, game, trainer, load=True):
     enabled = [row for row in entries(paths, engine) if row["enabled"]] if load else []
     trainer = bool(load and trainer)
-    if enabled or trainer:
+    picks = [i for i in catalog.available(engine) if load and catalog.selected(paths, engine, i.key)]
+    if enabled or trainer or picks:
         policy(engine)
-    if trainer:
+    if trainer or picks:
         story(game, engine)
+    if picks:
+        reserved = {s.casefold().replace("_", "-") for item in picks for s in (item.key, Path(item.library).stem)}
+        for row in enabled:
+            names = {row["id"], *(Path(n).stem for n in row["bytes"])}
+            require(not any(n.casefold().replace("_", "-") in reserved for n in names),
+                    "Disable the duplicate in your mod library before launching.")
+    if trainer:
         # Two native loaders or unknown ASIs beside ViceHook must never be activated implicitly.
         require(not enabled, "Disable the other mods for this engine before using the trainer. Their files will stay in your library.")
-    if not (enabled or trainer) and engine == "vodka":
+    if not (enabled or trainer or picks) and engine == "vodka":
         yield None
         return
     parent = private(paths.data / "sessions")
     with tempfile.TemporaryDirectory(prefix=engine+"-", dir=parent) as folder:
         dest = Path(folder)
         prefs = trainer_into(paths, engine, dest) if trainer else None
+        for item in picks:
+            catalog.stage(paths, engine, item.key, dest)
         for row in enabled:
             src = verify(paths, engine, row)
             copy_files(src, dest, row["bytes"])
         if engine == "pengvin":
             # Suppress upstream implicit migration. Only explicitly opted-in packages are staged.
             ids = ["Astral"] if trainer else [row["id"] for row in enabled]
+            ids.extend(item.key for item in picks)
             state = "[enabled]\n"+"".join(json.dumps(key)+" = true\n" for key in ids)
             atomic(dest/".pengvin/state.toml", state.encode())
         try:
             yield dest
         finally:
+            if any(item.key == "homestead" for item in picks):
+                catalog.keep_log(paths, engine, dest)
             if prefs and prefs[0].exists():
                 atomic(prefs[1], validated_prefs(prefs[0]))

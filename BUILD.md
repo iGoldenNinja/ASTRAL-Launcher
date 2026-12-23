@@ -1,6 +1,6 @@
-# ASTRAL Linux 1.2.2 · Source and build inputs
+# ASTRAL Linux 1.2.3 · Source and build inputs
 
-For an exact rebuild, download the [complete source kit](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v1.2.2/ASTRAL-Linux-1.2.2-source-kit.tar.gz) and [checksums](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v1.2.2/SHA256SUMS). Check the source archive with sha256sum, extract it and enter ASTRAL-Linux-1.2.2. The browsable Linux Git tree keeps large upstream archives and native binaries in the kit. GitHub’s automatic source archives omit those inputs.
+For an exact rebuild, download the [complete source kit](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v1.2.3/ASTRAL-Linux-1.2.3-source-kit.tar.gz) and [checksums](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v1.2.3/SHA256SUMS). Check the source archive with sha256sum, extract it and enter ASTRAL-Linux-1.2.3. The browsable Linux Git tree keeps large upstream archives and native binaries in the kit. GitHub’s automatic source archives omit those inputs.
 
 The complete source kit contains the launcher source, tests, a complete frozen set of runtime inputs, two engine source snapshots, the PengVIn signed reference evidence and both trainer implementations. The launcher lives in `launch.py` and `astral/`. The original user interface is in `astral/window.py` and `astral/style.py`.
 
@@ -23,8 +23,8 @@ The portable tar and Debian package contain only the 59 application files plus D
 
 | Linux package | Expected SHA-256 |
 | --- | --- |
-| ASTRAL-Linux-1.2.2-x86_64.tar.gz | `4d738254fefd75de8cd852ff427ad29040f86810b3d587e31de4fb1273d5692e` |
-| astral-launcher-linux_1.2.2-1_amd64.deb | `dceea4cd0371ff52c334a7ee3f41bc784ae14411781608c99e27ad21594b3bf6` |
+| ASTRAL-Linux-1.2.3-x86_64.tar.gz | `8664d32c918ed980ecd3b82de67bc4bf2d4ed8c461092a8b9d6d1b4a1b28d693` |
+| astral-launcher-linux_1.2.3-1_amd64.deb | `d5fe8a6b9e0244a27d905d33ac1e2ec4180c6b883d3c21e658255ed1dd2f326f` |
 
 ## Component origins
 
@@ -98,3 +98,14 @@ python3 -B tools/check_host.py upstream
 The host check needs the Rust dependencies in your local Cargo cache. It adds only two test modules to a temporary loader copy. The simulation uses static answers for game queries. The update check uses an ephemeral key, simulated older client and local metadata transport. No authentic feed or private release key is provided. The actual app checks the original public key. Never substitute test inputs for a real release decision.
 
 These tests establish packaging, rendering command and data-layout behavior. Validate real game launches, rendering, controls, exact-slot saving and reloading, normal suspend and restart on physical hardware before making compatibility or performance claims.
+
+## Optional story mod checks
+
+The normal offline test suite covers the engine allowlist, publisher URLs, native mod policy, disabled defaults, changed files, rejected paths and separate preferences. Run the following from the complete source kit under a regular user to exercise the GTK controls and the published downloads.
+
+```sh
+xvfb-run -a -s '-screen 0 1550x990x24' python3 -B tests/catalog_ui.py
+python3 -B tests/catalog_downloads.py --download
+```
+
+The second command downloads both Homestead packages and Random Weather from their publishers to a temporary profile. It stages the packages and checks data retention, independent switches and corruption handling without executing the libraries. The optional test fixture in `tests/catalog_host.rs` exercises discovery and native entry points when appended to the pinned PengVIn loader's mods module in a disposable checkout. That test runs third-party code. Use a disposable environment with no game or personal files. The fixture needs `ASTRAL_TEST_FOLDER` set to the verified session directory and `ASTRAL_TEST_KEYS` set to the expected comma-separated package IDs. Offline host tests do not exercise live gameplay.

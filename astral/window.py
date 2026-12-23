@@ -8,7 +8,7 @@ import threading
 import time
 
 from . import VERSION, ENGINES, VODKA, PENGVIN, REVISION
-from . import channel, core, engines, hardware, install, jobs, mods, payload, saves, proton, preflight
+from . import catalog, channel, core, engines, hardware, install, jobs, mods, payload, saves, proton, preflight
 from .style import (Gtk, Gdk, GdkPixbuf, Pango, font, css, style, pad, box, expand, label,
                     wrap, icon, button, card, heading, Coast)
 from gi.repository import GLib, Gio
@@ -665,8 +665,11 @@ class Window(Gtk.Window):
         trainer.add(wrap("One switch covers both engines. PengVIn uses a native preview with a smaller set of actions. "
                          "Save edits can persist after you disable the trainer.","muted",96))
         v.add(trainer)
-        v.add(self.group("Mod library"))
+        v.add(self.group("Downloads for "+ENGINES[self.engine]))
         v.add(self.choices())
+        for item in catalog.available(self.engine):
+            v.add(self.catalog_card(item))
+        v.add(self.group("Mod library"))
         records=mods.entries(self.paths,self.engine)
         if enabled and any(r["enabled"] for r in records):
             v.add(wrap("The trainer needs its own session. Turn off other mods or disable the trainer to play.","accent",90))
@@ -695,6 +698,54 @@ class Window(Gtk.Window):
         if not records:
             v.add(wrap("No additional "+ENGINES[self.engine]+" mods have been imported.","note",80))
         return v
+
+    def project(self, address):
+        if address not in (catalog.HOMESTEAD, catalog.WEATHER, channel.VODKA_PAGE):
+            return
+        try:
+            Gio.AppInfo.launch_default_for_uri(address, None)
+        except GLib.Error as error:
+            self.message(str(error), True)
+
+    def catalog_card(self, item):
+        engine, key = self.engine, item.key
+        have = catalog.installed(self.paths, engine, key, display=True)
+        on = catalog.selected(self.paths, engine, key)
+        subtitle = ("Homes, garages and pets · H on foot in free roam." if key == "homestead"
+                    else "Changes the weather every few in-game hours. PengVIn only.")
+        if engine == "vodka":
+            subtitle += " Experimental under Proton."
+        actions = [self.act("Project ↗",lambda:self.project(item.page))]
+        if not have:
+            download = self.act("Download",lambda:self.get_mod(engine, key), "folder-download",True)
+            actions.append(download)
+            self.widgets[key+"-download"] = download
+        if have or on:
+            toggle = self.act("Disable" if on else "Enable",lambda:self.switch_mod(engine,key,not on),"",not on)
+            actions.append(toggle)
+            self.widgets[key+"-toggle"] = toggle
+        state = ("Enabled" if have else "Missing download") if on else ("Downloaded · Off" if have else "Off")
+        return card(item.title+"  "+item.version+"   ·   "+state,subtitle,*actions)
+
+    def get_mod(self, engine, key):
+        if self.busy or engine != self.engine:
+            return
+        item = catalog.offer(engine, key)
+        size = f"{item.size/core.MIB:.1f} MiB" if item.size >= core.MIB else f"{item.size/1024:.0f} KiB"
+        if self.confirm("Download "+item.title+" for "+ENGINES[engine]+"?",
+                item.page+"\n\n"+size+" of third-party native code and assets. ASTRAL verifies the download "
+                "against the pinned SHA-256. Downloading leaves your Enable setting unchanged.","Download"):
+            self.perform("Downloading "+item.title+"…",lambda:catalog.download(self.paths,engine,key,self.progress))
+
+    def switch_mod(self, engine, key, on):
+        if self.busy or engine != self.engine:
+            return
+        item = catalog.offer(engine, key)
+        if on and not self.confirm("Enable "+item.title+" for "+ENGINES[engine]+"?",
+                "This third-party mod runs native code on your next story launch. Only enable mods you trust. "
+                "Back up your saves first. Changes can persist across slots. Disable to stop loading it.","Enable"):
+            return
+        self.perform("Checking "+item.title+"…",lambda:catalog.enable(self.paths,engine,key,on))
 
     def set_trainer(self):
         if self.cfg["trainer"]:
@@ -870,7 +921,7 @@ class Window(Gtk.Window):
         check.set_sensitive(not self.fetching and not self.busy)
         self.widgets["check"]=check
         root.add(self.page_title("Updates","Check public sources without an account. Nothing installs until you approve.",check))
-        root.add(card("Check when ASTRAL opens","At most once every 12 hours. Contacts the ASTRAL site, GitHub and two public Radicle nodes.",
+        root.add(card("Check when ASTRAL opens","At most once every 12 hours. Checks ASTRAL, GitHub, GTA HUB and two public Radicle nodes.",
                       self.toggle("auto_checks",self.auto_check)))
         root.add(self.group("Linux channel"))
         if self.candidate:
@@ -878,11 +929,14 @@ class Window(Gtk.Window):
             root.add(card("ASTRAL "+m["version"]+" is available","  ·  ".join(m["notes"]),
                           self.act("Review update",self.update_prompt,"folder-download",True),cls="highlight"))
         entries=(("launcher","ASTRAL "+VERSION,"Linux preview · separate from the Windows feed"),
-                 ("vodka","VODKA "+VODKA,"Experimental · GitHub"),
+                 ("vodka","VODKA "+VODKA,"Experimental · GTA HUB"),
                  ("pengvin","PengVIn "+PENGVIN,"Linux native · Radicle main "+REVISION[:8]))
         for k,name,where in entries:
             result=self.statuses.get(k,"Checking…" if self.fetching else "Not checked")
-            root.add(card(name,where,wrap(result,"note",40)))
+            actions = [wrap(result,"note",36)]
+            if k == "vodka":
+                actions.append(self.act("Project ↗",lambda:self.project(channel.VODKA_PAGE)))
+            root.add(card(name,where,*actions))
         root.add(wrap("When a verified Linux update is ready, one package updates the launcher, both engines and their trainer files together. "
                       "Upstream notices do not install development code. Your saves, mods and settings stay separate.","muted",102))
         ptr=install.pointers(self.paths)

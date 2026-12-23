@@ -1,13 +1,5 @@
 {
-  "linux": {
-    "ASTRAL-Linux-1.2.2-source-kit.tar.gz": "75167159e39596d2a0042cb1a27e2ee1067a6b1574960f8a3842958bf9beee61",
-    "ASTRAL-Linux-1.2.2-x86_64.tar.gz": "4d738254fefd75de8cd852ff427ad29040f86810b3d587e31de4fb1273d5692e",
-    "SHA256SUMS": "12c3e3b93b322fe87fee5b024e838f40d40c6ae1f292ef8c00a6c25e5bd91e1f",
-    "SHA256SUMS.sig": "6d5be5028c23f1b6cd3091defdb5aa3a054488720a79f025898fa4d5b48da40b",
-    "astral-launcher-linux_1.2.2-1_amd64.deb": "dceea4cd0371ff52c334a7ee3f41bc784ae14411781608c99e27ad21594b3bf6",
-    "linux-x86_64.json": "ae2e05861c0dc63bdb8715513fbcef346e315a0501919b7f2c975eaee13fca30"
-  },
-  "previous": {
+  "earlier": {
     "ASTRAL-Linux-1.2.1-source-kit.tar.gz": "a9790ea0d3fc58d3a74eadeea299b777fe9c50ef6ba7a935a32d5e1d38bff7c3",
     "ASTRAL-Linux-1.2.1-x86_64.tar.gz": "2736a8559207049665ad24e99fd92c8064b24fb50dc762d2d08e014d8d8b7c2e",
     "SHA256SUMS": "f53ae58b27695d10b88c17250a9980199cc7dcaa2bfeb6d16c570f18b2c76fa6",
@@ -15,24 +7,41 @@
     "astral-launcher-linux_1.2.1-1_amd64.deb": "69dddd40234abbb4f8d496f99e9cedf21f2a9a3124e3fe79896901282637fce4",
     "linux-x86_64.json": "5b062012989be14a0e437e62b9242b25aba7faffa0738b37a885c865daa3352d"
   },
+  "linux": {
+    "ASTRAL-Linux-1.2.3-source-kit.tar.gz": "d97de74b7d4a8172e7af27e093a572b0c1bf8b841886ffceb5567a6dd1226fca",
+    "ASTRAL-Linux-1.2.3-x86_64.tar.gz": "8664d32c918ed980ecd3b82de67bc4bf2d4ed8c461092a8b9d6d1b4a1b28d693",
+    "SHA256SUMS": "d32d11147716cff2f6d46920b2860847bda17d2d902488e5e26e7263d953641f",
+    "SHA256SUMS.sig": "4e7fb498e4e735ee1cd1e197bdcfd2f69382513c40c769231ac4a44ae4c48af8",
+    "astral-launcher-linux_1.2.3-1_amd64.deb": "d5fe8a6b9e0244a27d905d33ac1e2ec4180c6b883d3c21e658255ed1dd2f326f",
+    "linux-x86_64.json": "12c94e71454545cea081b551b8330183df9565b5b47874da7e53eb033a22b5dd"
+  },
+  "previous": {
+    "ASTRAL-Linux-1.2.2-source-kit.tar.gz": "75167159e39596d2a0042cb1a27e2ee1067a6b1574960f8a3842958bf9beee61",
+    "ASTRAL-Linux-1.2.2-x86_64.tar.gz": "4d738254fefd75de8cd852ff427ad29040f86810b3d587e31de4fb1273d5692e",
+    "SHA256SUMS": "12c3e3b93b322fe87fee5b024e838f40d40c6ae1f292ef8c00a6c25e5bd91e1f",
+    "SHA256SUMS.sig": "6d5be5028c23f1b6cd3091defdb5aa3a054488720a79f025898fa4d5b48da40b",
+    "astral-launcher-linux_1.2.2-1_amd64.deb": "dceea4cd0371ff52c334a7ee3f41bc784ae14411781608c99e27ad21594b3bf6",
+    "linux-x86_64.json": "ae2e05861c0dc63bdb8715513fbcef346e315a0501919b7f2c975eaee13fca30"
+  },
+  "previous_windows": "98c4d15baae407065c8d6fe053816fbf47a79afe3930cce19b33cc63be59519c",
   "windows": {
-    "SETUP.txt": "f605c210252e09e705ac3cce829dd48097bac2f7454dc9a5eac07a4b6efa4ae1",
-    "SHA256SUMS.txt": "0528cf075b1cc7cf2db10569eec5f9d9fef789c4e262d423b2d4f514fda626b5",
-    "VERIFICATION.txt": "25fafdae207c0c7e17bd0392c4ddc4add9921724c21c5d15761e4d5e3bbd268f",
-    "WINDOWS-CONTENTS.sha256": "2cfd36663c308a17e002f9785b25fcec71f7a902b7dd596962ef66b8cc2f8fce",
+    "SETUP.txt": "077d2e8f951a9a577dc755d753baf659329a233f24bc2549dd7bed245a476f4a",
+    "SHA256SUMS.txt": "9f7e1a8935825800aa05414147cc777cf114771e5dd2c94826ba8d5059a16866",
+    "VERIFICATION.txt": "4729682ff4ddcfa2a89b601f85140ed32d5c1bd4c2532ff4d0850a4c8343b674",
+    "WINDOWS-CONTENTS.sha256": "70c971e8622f712e7e52f7be97663dc73f46523b86cc47089b74764932279ffa",
     "_headers": "47b36b1b7b98e8c11877e45a1b9366f34a53f62bb7105e9be3325d426d21958d",
-    "_redirects": "09006a793260ea0db4167abd482b17055e21b5750716b24ca491a3a77350c55e",
+    "_redirects": "91dd28a69d0e0d47cb02cc09ef58528f317261c8a486355cc6840b9aaba71c98",
     "assets/Inter-OFL.txt": "3b0a5fca3d17942cde889069889dedbbbd075e9b599968c82a95f4d944e9b345",
     "assets/horizon-day.png": "baab844afaa0c45a5b45206f6dd0c85e4b42d79ec2f9c8246a9ed89a6f6dd417",
     "assets/horizon-night.png": "473b94cda4311c44e026fd7befd2f7bf7cfb1c61017ca33f943f697b0d05d1c9",
     "assets/horizon-star.svg": "f68ae5d26e6e8c6651abccf32b06e602c036cc4f9e31eecf6bb01aca5577fa47",
     "assets/inter-latin.woff2": "3100e775e8616cd2611beecfa23a4263d7037586789b43f035236a2e6fbd4c62",
     "history.css": "b9214bd065141fe4fd41167a1d841d44c47fce555437b6fa5dbd789210cea8ad",
-    "history.html": "7daf873a4016463c53988e6c173d45aeb9a2b6fa7350b08ac4df9e34226936e6",
-    "history.json": "75f597df3aecc95e3a5411f9f795887bdf5dfa37047f95e40d9208d09deb407a",
-    "index.html": "78679a96b3087f86c778b22f79fed3c698492b5413ebe878e5f68b55906076ad",
+    "history.html": "b1a1d68a3308112f6b06177850024a755ea2da93d683c11b76d52a1269946370",
+    "history.json": "b03b3e930faec50b9f76c68809b7532e5a83f2880bce0901fc20aafe92f52676",
+    "index.html": "2d7fc680514cac5c8e6e783c2e36cb8c5f669cc8fbbf77eb240a5d6681666187",
     "style.css": "a5bda3456e4141d11b84607d95eaf23f631acd0247731857f2f999237e34293b",
     "theme.js": "8314dd2c0f2ceb85787da5c17932d51419fdab1babdf9e0f937f5f91c814376d",
-    "updates/stable.json": "98c4d15baae407065c8d6fe053816fbf47a79afe3930cce19b33cc63be59519c"
+    "updates/stable.json": "f5a9c1294bb371a382ea965dcfc569846999e855ec8ae20503f916f8b0b32440"
   }
 }

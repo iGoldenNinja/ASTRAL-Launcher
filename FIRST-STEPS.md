@@ -2,13 +2,13 @@
 
 This is an experimental release for 64-bit Linux. Physical GPU gameplay and long sessions still need testing. Start with an independent copy of your saves. The current target is Ubuntu 24.04 or another x86-64 desktop with glibc 2.39 or newer, Python 3.11 or newer, GTK 3 and a processor supporting x86-64-v3 including AVX2.
 
-**Already on Linux 1.2.1?** Choose Updates → Check now → Review update, approve Download & stage, close ASTRAL and reopen the original shortcut. Use the same user account and XDG folders. Confirm the launcher says 1.2.2. This path keeps the original installation and its recovery option. If you installed the original .deb, its system package version can still show 1.2.1 while your user-selected launcher reports 1.2.2.
+**Already on Linux 1.2.1 or 1.2.2?** Choose Updates → Check now → Review update, approve Download & stage, close ASTRAL and reopen the original shortcut. Use the same user account and XDG folders. Confirm the launcher says 1.2.3. This path keeps the original installation and its recovery option. If you installed the original .deb, its system package version can still show 1.2.1 while your user-selected launcher reports 1.2.3.
 
 ## 1. Install or unpack
 
 Choose one installation method. Use a regular Linux account. Never run the launcher with sudo.
 
-Start with the [verification guide](https://astral-launcher-win.pages.dev/linux-verify.txt) to check the signed checksum list against the pinned public key. Get the installer or portable archive and SHA256SUMS from the [Linux release](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.2). In a new folder containing only the chosen download and its checksum list, run the following command. Confirm that the exact file you intend to use is listed as OK before continuing. The packages are unsigned.
+Start with the [verification guide](https://astral-launcher-win.pages.dev/linux-verify.txt) to check the signed checksum list against the pinned public key. Get the installer or portable archive and SHA256SUMS from the [Linux release](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.3). In a new folder containing only the chosen download and its checksum list, run the following command. Confirm that the exact file you intend to use is listed as OK before continuing. The packages are unsigned.
 
 ```sh
 sha256sum --ignore-missing -c SHA256SUMS
@@ -17,7 +17,7 @@ sha256sum --ignore-missing -c SHA256SUMS
 For the Ubuntu installer, open a terminal in your download folder and install the local package.
 
 ```sh
-sudo apt install ./astral-launcher-linux_1.2.2-1_amd64.deb
+sudo apt install ./astral-launcher-linux_1.2.3-1_amd64.deb
 ```
 
 Open ASTRAL from the application menu. To use a terminal, run /opt/astral-linux/ASTRAL.sh.
@@ -26,9 +26,9 @@ For a portable copy, install the required desktop packages once. Extract the arc
 
 ```sh
 sudo apt install python3 python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-3.0 librsvg2-common libfontconfig1 libvulkan1 vulkan-tools openssl ca-certificates util-linux curl cabextract adwaita-icon-theme fonts-dejavu-core libelf1t64 libxcb-dri3-0 libwayland-client0 zlib1g libzstd1 libxcb1 libx11-xcb1 libxcb-present0 libxcb-xfixes0 libxcb-sync1 libxcb-randr0 libxcb-shm0 libxshmfence1 libexpat1
-mkdir -p "$HOME/Applications/ASTRAL-1.2.2"
-tar -xzf ASTRAL-Linux-1.2.2-x86_64.tar.gz -C "$HOME/Applications/ASTRAL-1.2.2"
-cd "$HOME/Applications/ASTRAL-1.2.2/ASTRAL"
+mkdir -p "$HOME/Applications/ASTRAL-1.2.3"
+tar -xzf ASTRAL-Linux-1.2.3-x86_64.tar.gz -C "$HOME/Applications/ASTRAL-1.2.3"
+cd "$HOME/Applications/ASTRAL-1.2.3/ASTRAL"
 ./ASTRAL.sh --self-test
 ./ASTRAL.sh
 ```
@@ -91,7 +91,21 @@ Mods → ASTRAL Trainer → Enable applies to both engines on the next launch. I
 
 The native PengVIn trainer is experimental. Windows-only inventory transactions, vehicle spawning, paint and equipment actions are unavailable. Controls and other effects need real hardware validation. The full VODKA menu also needs a Linux gameplay check. Read the trainer guide for limitations.
 
-Drop a trusted .asi or .dll into the VODKA library, or a native .so or mod.toml package folder into PengVIn. Enable imports individually. Other native mods must be disabled while using the trainer. Disabling a mod leaves the original file untouched.
+### Download a story mod
+
+1. Back up the entire save folder. Select an engine below the trainer in **Mods**. Click **Project** to review the author’s instructions and terms.
+2. Choose **Download**. The publisher supplies the files directly. ASTRAL checks the pinned size and SHA-256 before saving the archive and rechecks it before use. Downloading does not enable a mod.
+3. Click **Enable**, confirm and start story build 1.0.2.1. Native mods run with your account’s permissions. Use only mods you trust. Select **Disable** before your next launch to stop loading one. Records and settings remain on disk.
+
+[Homestead 0.3.0](https://git.gtahub.st/seven/homestead) adds homes, garages and pets. Press **H** on foot in free roam. Use the native version with PengVIn, or the experimental Windows version with VODKA through Proton. You choose separately for each engine. Purchases and edits may affect other slots.
+
+[Random Weather 1.4.1](https://github.com/mirrox1337/random-weather) is available only with PengVIn. It chooses new weather every few in-game hours. Selecting VODKA leaves it out of the session. Switching back restores your PengVIn choice.
+
+Avoid importing a second copy of these mods. To troubleshoot, try one at a time. Keep the private mod-records folder in your ASTRAL data directory when moving profiles. It can contain data outside your game saves.
+
+### Import a local mod
+
+Drop a trusted .asi or .dll into the VODKA library, or a native .so or mod.toml package folder into PengVIn. Enable imports individually. Turn manually imported mods off before using the trainer. Disabling a mod leaves the original file untouched.
 
 ## 6. Updates and recovery
 

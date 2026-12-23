@@ -78,7 +78,7 @@ class TestUpdates(unittest.TestCase):
         if url==c.FEED:
             return self.notice
         if url==c.UPSTREAM:
-            return json.dumps(dict(tag_name="v"+VODKA,draft=False,prerelease=False,assets=[])).encode()
+            return json.dumps(dict(tag_name="v"+VODKA,html_url=c.VODKA_PAGE+"/releases/tag/v"+VODKA,draft=False,prerelease=False,assets=[])).encode()
         if url.endswith("/remotes/"+c.DELEGATE):
             return json.dumps(dict(id=c.DELEGATE,heads={"main":REVISION},refs={"refs/heads/main":REVISION},delegate=True)).encode()
         if url==c.API+c.PROJECT+"/releases/tags/linux-v"+self.m["version"]:

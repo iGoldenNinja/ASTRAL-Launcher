@@ -24,11 +24,12 @@ SITE = "https://astral-launcher-win.pages.dev"
 FEED = SITE + "/updates/linux-x86_64.json"
 PROJECT = "iGoldenNinja/ASTRAL-Launcher"
 API = "https://api.github.com/repos/"
-UPSTREAM = API + "skuza-oss/vodka/releases/latest"
+VODKA_PAGE = "https://git.gtahub.st/github/skuza-oss--vodka"
+UPSTREAM = "https://git.gtahub.st/api/v1/repos/github/skuza-oss--vodka/releases/latest"
 RID = "rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b"
 DELEGATE = "z6MkkqggdCL9gzKmDcrEYVjT4NW5TbB8E6jmkrnW34sj9oih"
 NODES = ("oak.radicle.garden", "iris.radicle.network")
-ALLOWED = {"astral-launcher-win.pages.dev", "api.github.com", "github.com",
+ALLOWED = {"astral-launcher-win.pages.dev", "git.gtahub.st", "api.github.com", "github.com",
            "release-assets.githubusercontent.com", "objects.githubusercontent.com", *NODES}
 PUB = ROOT / "astral" / "release.pub"
 KEY_HASH = "6e5a1bf7dfbd53a066bfb427a46b2047375919f50196c89453711df990a4499a"
@@ -65,7 +66,7 @@ class Redirects(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         verify_url(newurl)
         parsed, dest = urllib.parse.urlsplit(req.full_url), urllib.parse.urlsplit(newurl)
-        require(parsed.hostname == dest.hostname or parsed.hostname == "github.com" and
+        require((parsed.hostname == dest.hostname and parsed.hostname != "git.gtahub.st") or parsed.hostname == "github.com" and
                 dest.hostname in {"release-assets.githubusercontent.com", "objects.githubusercontent.com"},
                 "Unexpected update redirect.")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
@@ -169,9 +170,14 @@ def vodka(get=fetch):
     info = parse_json(get(UPSTREAM))
     require(info.get("draft") is False and info.get("prerelease") is False, "No stable release.")
     tag = info["tag_name"].removeprefix("v")
+    require(info["tag_name"] == "v"+tag and info.get("html_url") == VODKA_PAGE+"/releases/tag/v"+tag,
+            "Unexpected VODKA project or tag.")
     if version(tag) <= version(VODKA):
         return "Up to date · "+VODKA
-    available = any(row.get("name")=="vodka-linux-x86_64.tar.gz" for row in info["assets"])
+    name = "vodka-linux-x86_64.tar.gz"
+    matches = [row for row in info["assets"] if row.get("name") == name]
+    available = len(matches) == 1 and matches[0].get("browser_download_url") == (
+        VODKA_PAGE+"/releases/download/v"+tag+"/"+name)
     return ("New upstream "+tag+" · awaiting a checked Linux bundle." if available
             else "New upstream tag, no matching Linux archive.")
 

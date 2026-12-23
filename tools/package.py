@@ -57,9 +57,9 @@ def portable(target, files):
 def record(pkg,files):
     return dict(format=1, channel=channel.CHANNEL,version=VERSION,size=pkg.stat().st_size,sha256=core.digest(pkg),
                 vodka=VODKA,pengvin=PENGVIN,pengvin_revision=REVISION,tree=install.tree_id(files),
-                notes=["PengVIn includes its patched RADV driver. No development packages or system driver changes needed.",
-                       "Set up missing VODKA components and test the runtime in one guided step, with your approval.",
-                       "Check setup now explains missing dependencies and game drive restrictions. Both engines stay at the same versions."])
+                notes=["Download Homestead under Mods for PengVIn or experimental VODKA. Random Weather is available only for PengVIn.",
+                       "Each mod is optional. Choose Download, then Enable. Back up your saves first.",
+                       "VODKA release checks now use GTA HUB. Both bundled engine versions are unchanged."])
 
 
 def deb(target,archive):
