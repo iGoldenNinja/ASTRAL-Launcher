@@ -2,13 +2,13 @@
 
 This is an experimental release for 64-bit Linux. Physical GPU gameplay and long sessions still need testing. Start with an independent copy of your saves. The current target is Ubuntu 24.04 or another x86-64 desktop with glibc 2.39 or newer, Python 3.11 or newer, GTK 3 and a processor supporting x86-64-v3 including AVX2.
 
-**Already on Linux 1.2.1, 1.2.2 or 1.2.3?** Choose Updates → Check now → Review update, approve Download & stage, close ASTRAL and reopen the original shortcut. Use the same user account and XDG folders. Confirm the launcher says 1.2.4. This path keeps the original installation and its recovery option. If you installed the original .deb, its system package version can still show 1.2.1 while your user-selected launcher reports 1.2.4.
+**Already on Linux 1.2.1 through 1.2.4?** Choose Updates → Check now → Review update, approve Download & stage, close ASTRAL and reopen the original shortcut. Use the same user account and XDG folders. Confirm the launcher says 1.2.5. This path keeps the original installation and its recovery option. If you installed the original .deb, its system package version can still show 1.2.1 while your user-selected launcher reports 1.2.5.
 
 ## 1. Install or unpack
 
 Choose one installation method. Use a regular Linux account. Never run the launcher with sudo.
 
-Start with the [verification guide](https://astral-launcher-win.pages.dev/linux-verify.txt) to check the signed checksum list against the pinned public key. Get the installer or portable archive and SHA256SUMS from the [Linux release](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.4). In a new folder containing only the chosen download and its checksum list, run the following command. Confirm that the exact file you intend to use is listed as OK before continuing. The packages are unsigned.
+Start with the [verification guide](https://astral-launcher-win.pages.dev/linux-verify.txt) to check the signed checksum list against the pinned public key. Get the installer or portable archive and SHA256SUMS from the [Linux release](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.5). In a new folder containing only the chosen download and its checksum list, run the following command. Confirm that the exact file you intend to use is listed as OK before continuing. The packages are unsigned.
 
 ```sh
 sha256sum --ignore-missing -c SHA256SUMS
@@ -17,7 +17,7 @@ sha256sum --ignore-missing -c SHA256SUMS
 For the Ubuntu installer, open a terminal in your download folder and install the local package.
 
 ```sh
-sudo apt install ./astral-launcher-linux_1.2.4-1_amd64.deb
+sudo apt install ./astral-launcher-linux_1.2.5-1_amd64.deb
 ```
 
 Open ASTRAL from the application menu. To use a terminal, run /opt/astral-linux/ASTRAL.sh.
@@ -26,9 +26,9 @@ For a portable copy, install the required desktop packages once. Extract the arc
 
 ```sh
 sudo apt install python3 python3-gi python3-gi-cairo python3-cairo gir1.2-gtk-3.0 librsvg2-common libfontconfig1 libvulkan1 vulkan-tools openssl ca-certificates util-linux curl cabextract adwaita-icon-theme fonts-dejavu-core libelf1t64 libxcb-dri3-0 libwayland-client0 zlib1g libzstd1 libxcb1 libx11-xcb1 libxcb-present0 libxcb-xfixes0 libxcb-sync1 libxcb-randr0 libxcb-shm0 libxshmfence1 libexpat1
-mkdir -p "$HOME/Applications/ASTRAL-1.2.4"
-tar -xzf ASTRAL-Linux-1.2.4-x86_64.tar.gz -C "$HOME/Applications/ASTRAL-1.2.4"
-cd "$HOME/Applications/ASTRAL-1.2.4/ASTRAL"
+mkdir -p "$HOME/Applications/ASTRAL-1.2.5"
+tar -xzf ASTRAL-Linux-1.2.5-x86_64.tar.gz -C "$HOME/Applications/ASTRAL-1.2.5"
+cd "$HOME/Applications/ASTRAL-1.2.5/ASTRAL"
 ./ASTRAL.sh --self-test
 ./ASTRAL.sh
 ```
@@ -85,7 +85,11 @@ Launch Discord desktop under the same Linux account and check your Discord activ
 
 ## 4. Share your saves
 
-Close both games. Make a copy of your existing progress first. Choose Saves → Import folder and select the data folder containing 7952987A, the 7952987A folder itself or its saves folder. This preview expects the local player’s versioned container layout. Raw story files or cloud archives need conversion by the originating engine before import.
+Close both games and keep an independent backup. Open **Saves → VODKA & LARP saves**. When your main library is empty, **Existing saves found** on Home opens the same list. Check the source path, slot count and newest date. Choose **Import saves** and confirm to copy one profile. Select **Latest** to play your imported progress.
+
+The background search checks common home and XDG locations, the game folder, local game volumes and common Wine or Proton prefixes. It skips network mounts, linked directories and common backup locations. Nothing is uploaded or copied by the search. Use **Refresh** after connecting a drive.
+
+For unusual layouts or backups, choose **Saves → Import folder** and select the data folder containing 7952987A, the 7952987A folder itself or its saves folder. This preview expects the local player’s versioned container layout. Raw story files or cloud archives need conversion by the originating engine before import.
 
 Import replaces the full shared set and leaves the source untouched. ASTRAL keeps a verified recovery point of existing progress first. Backups retain the first recovery copy plus eight newer copies within 2 GiB. Identical backups are skipped. Damaged data preserved during a restore goes into a separate recovery folder for manual inspection.
 

@@ -1,6 +1,6 @@
-# ASTRAL downloads for Windows 1.2.3 and Linux 1.2.4
+# ASTRAL downloads for Windows 1.2.4 and Linux 1.2.5
 
-The [Windows release](https://github.com/iGoldenNinja/ASTRAL-Launcher/tree/v1.2.3) contains the Windows templates and their build tools. The [Linux release](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.4) contains the six Linux download files. The Linux source kit predates the website and can be used to rebuild the application independently.
+The [Windows release](https://github.com/iGoldenNinja/ASTRAL-Launcher/tree/v1.2.4) contains the Windows templates and their build tools. The [Linux release](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.5) contains the six Linux download files. The Linux source kit predates the website and can be used to rebuild the application independently.
 
 ## Build the two-platform site
 
@@ -16,7 +16,7 @@ The renderer checks the pinned input digests in [inputs.json](inputs.json), adds
 
 ## Stage before offering updates
 
-For the first deployment, keep the stable Windows 1.2.2 notice and the [signed Linux 1.2.3 notice](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v1.2.3/linux-x86_64.json). Check the digests of both against the archived production deployment. Pass both files to the renderer.
+For the first deployment, keep the stable Windows 1.2.3 notice and the [signed Linux 1.2.4 notice](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v1.2.4/linux-x86_64.json). Check the digests of both against the archived production deployment. Pass both files to the renderer.
 
 ```sh
 python3 -B website/render.py windows-site linux-files web-stage \
@@ -24,4 +24,4 @@ python3 -B website/render.py windows-site linux-files web-stage \
   --previous-windows-feed previous/updates/stable.json
 ```
 
-Use the same R2 package manifest on both builds. Confirm the public packages, hashes, signatures, source links, release history and download recovery before enabling either update. Only the two files under `updates/` should change between deployments. Windows remains the stable GitHub release. Linux updates use their own signed channel and the `linux-v1.2.4` prerelease tag.
+Use the same R2 package manifest on both builds. Confirm the public packages, hashes, signatures, source links, release history and download recovery before enabling either update. Only the two files under `updates/` should change between deployments. Windows remains the stable GitHub release. Linux updates use their own signed channel and the `linux-v1.2.5` prerelease tag.

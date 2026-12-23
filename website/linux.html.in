@@ -1,19 +1,19 @@
 <section class="hero" aria-labelledby="release">
       <div class="wrap">
-        <p class="version">Linux 1.2.4 <span aria-hidden="true"></span> Experimental</p>
+        <p class="version">Linux 1.2.5 <span aria-hidden="true"></span> Experimental</p>
         <h1 id="release">ASTRAL for Linux</h1>
         <p class="intro">@INTRO@</p>
         <div class="actions">
-          <a class="download" href="./astral-launcher-linux_1.2.4-1_amd64.deb" download>
+          <a class="download" href="./astral-launcher-linux_1.2.5-1_amd64.deb" download>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg>
             Ubuntu .deb
           </a>
-          <a class="browse" href="./ASTRAL-Linux-1.2.4-x86_64.tar.gz" download>
+          <a class="browse" href="./ASTRAL-Linux-1.2.5-x86_64.tar.gz" download>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h16v4H4zM5 8v12h14V8M10 12h4"/></svg>
             Portable .tar.gz
           </a>
         </div>
-        <p class="meta"><a href="./linux-setup.txt">Setup guide</a> <span aria-hidden="true">·</span> <a href="#verify">Verify downloads</a> <span aria-hidden="true">·</span> <a href="https://github.com/iGoldenNinja/ASTRAL-Launcher/tree/linux-v1.2.4">Browse on GitHub</a></p>
+        <p class="meta"><a href="./linux-setup.txt">Setup guide</a> <span aria-hidden="true">·</span> <a href="#verify">Verify downloads</a> <span aria-hidden="true">·</span> <a href="https://github.com/iGoldenNinja/ASTRAL-Launcher/tree/linux-v1.2.5">Browse on GitHub</a></p>
         <p class="field-note">Gameplay on physical GPUs is unverified. Start with a copy of your saves. Both packages are unsigned.</p>
       </div>
     </section>
@@ -35,7 +35,7 @@
     <section class="wrap setup linux-setup" aria-labelledby="choices">
       <div class="bar">
         <h2 id="choices">Choose an engine</h2>
-        <a href="https://github.com/iGoldenNinja/ASTRAL-Launcher/blob/linux-v1.2.4/FIRST-STEPS.md">Read the installation guide ↗</a>
+        <a href="https://github.com/iGoldenNinja/ASTRAL-Launcher/blob/linux-v1.2.5/FIRST-STEPS.md">Read the installation guide ↗</a>
       </div>
       <div class="engines">
         <article>
@@ -52,15 +52,16 @@
       <h2>Before you play</h2>
       <ol>
         <li><h3>Link your files</h3><p>Use your own game files. Choose the folder with <code>game_scarlett_master.exe</code> beside the RPF archives and original libraries. Choose <strong>Check setup</strong> to see what’s missing.</p></li>
-        <li><h3>Protect your progress</h3><p>Close both engines. Import a copy of your saves and choose <strong>Back up now</strong>. Test a new slot in each engine. Saves are shared, while shader caches stay separate.</p></li>
+        <li><h3>Protect your progress</h3><p>Close both engines and back up your saves. Check the source and destination before importing. Test a new slot in each engine. Saves are shared, while shader caches stay separate.</p></li>
         <li><h3>Try the trainer</h3><p>On story build 1.0.2.1, enable the trainer in <strong>Mods</strong> before launching. Press F4 or RB/R1 + D-pad Down. PengVIn omits inventory transactions, vehicle spawning, paint and equipment actions.</p></li>
       </ol>
       <div class="tip">
-        <p><strong>New in 1.2.4</strong> · Open the Discord icon beside the theme switch to preview <strong>ASTRAL · Grand Theft Auto VI</strong>. Sharing is off by default. Turn it on to share only while you play. Discord desktop and your activity privacy settings apply. Some views may show the original application name or artwork.</p>
+        <p><strong>New in 1.2.5</strong> · Go to <strong>Saves → VODKA &amp; LARP saves</strong>. Check the folder, slots and newest date. Use <strong>Refresh</strong> after connecting a drive or <strong>Import folder</strong> for custom locations. Confirmation backs up and replaces the main saves, including autosaves. The original stays in place.</p>
+        <p><strong>Optional Discord activity</strong> · Open the Discord icon beside the theme switch to preview <strong>ASTRAL · Grand Theft Auto VI</strong>. Sharing is off by default. Turn it on to share only while you play. Discord desktop and your activity privacy settings apply. Some views may show the original application name or artwork.</p>
         @STORY_CHOICES@<p><strong>Mods → Downloads</strong> · Choose <a href="https://git.gtahub.st/seven/homestead">Homestead</a> for either engine, or <a href="https://github.com/mirrox1337/random-weather">Random Weather</a> for PengVIn only. Back up your saves before enabling mods. Homestead on Proton is experimental.</p>
         <p><strong>Updates → Mods</strong> · ASTRAL checks supported mods that you installed through the launcher. Review the engine and version, approve a download and follow its progress through verification. Choose <strong>Enable</strong> to use the new version.</p>
-        <p><strong>Linux updates</strong> · From 1.2.1, 1.2.2 or 1.2.3, open <strong>Updates → Check now → Review update</strong>. Approve the download, close ASTRAL and reopen the same shortcut. Future updates use this website with a GitHub fallback. The launcher verifies the signed notice and GitHub digest.</p>
-        <p><strong>Recovery</strong> · After an in-app update, choose <strong>Updates → Previous version</strong>. Earlier downloads and checksums remain available for <a href="https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.3">Linux 1.2.3</a>, <a href="https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.2">Linux 1.2.2</a> and <a href="https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.1">Linux 1.2.1</a>.</p>
+        <p><strong>Linux updates</strong> · From 1.2.1 through 1.2.4, open <strong>Updates → Check now → Review update</strong>. Approve the download, close ASTRAL and reopen the same shortcut. Future updates use this website with a GitHub fallback. The launcher verifies the signed notice and GitHub digest.</p>
+        <p><strong>Recovery</strong> · After an in-app update, choose <strong>Updates → Previous version</strong>. Earlier downloads and checksums remain available for <a href="https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.4">Linux 1.2.4</a>, <a href="https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.3">Linux 1.2.3</a>, <a href="https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.2">Linux 1.2.2</a> and <a href="https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.1">Linux 1.2.1</a>.</p>
         <p><strong>What to expect</strong> · Both engines keep their existing versions. <a href="https://git.gtahub.st/github/skuza-oss--vodka">GTA HUB</a> hosts VODKA updates. The new in-game performance and settings panels are specific to the Windows ASTRAL engine. Physical Linux gameplay and Discord visibility still need confirmation.</p>
       </div>
     </section>
@@ -74,14 +75,14 @@
           <a href="./linux-release.pub" download>Public key</a>
           <a href="./linux-verify.txt">Verification steps</a>
         </div>
-        <p>For a local rebuild, use the <a href="./ASTRAL-Linux-1.2.4-source-kit.tar.gz" download>complete source kit</a> with both engines’ build inputs. The automatic GitHub source archives omit large inputs.</p>
+        <p>For a local rebuild, use the <a href="./ASTRAL-Linux-1.2.5-source-kit.tar.gz" download>complete source kit</a> with both engines’ build inputs. The automatic GitHub source archives omit large inputs.</p>
       </div>
     </section>
   </main>
   <footer>
     <div class="wrap bar">
-      <span>ASTRAL 1.2.4 · Linux x86-64</span>
-      <a href="https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.4">Linux release notes ↗</a>
+      <span>ASTRAL 1.2.5 · Linux x86-64</span>
+      <a href="https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/linux-v1.2.5">Linux release notes ↗</a>
       <a href="./">Looking for Windows?</a>
     </div>
   </footer>

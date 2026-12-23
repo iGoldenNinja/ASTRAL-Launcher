@@ -17,6 +17,15 @@
     "size": 31292547,
     "version": "01a2a1a737eb781686e360bba3e6794d"
   },
+  "/ASTRAL-1.2.4-Windows.zip": {
+    "github": "https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/v1.2.4/astral-portable-v2-win64.zip",
+    "key": "releases/windows/1.2.4/df26fbaf0ac70506f1ecbfe14c1544d57fe27cfec0429287e2f851662f3a0d32/ASTRAL-1.2.4-Windows.zip",
+    "mime": "application/zip",
+    "name": "ASTRAL-1.2.4-Windows.zip",
+    "sha256": "df26fbaf0ac70506f1ecbfe14c1544d57fe27cfec0429287e2f851662f3a0d32",
+    "size": 31354958,
+    "version": "01a2a419599c7eb38eb5e2449717bccd"
+  },
   "/ASTRAL-Linux-1.2.3-x86_64.tar.gz": {
     "github": "https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v1.2.3/ASTRAL-Linux-1.2.3-x86_64.tar.gz",
     "key": "releases/linux/1.2.3/8664d32c918ed980ecd3b82de67bc4bf2d4ed8c461092a8b9d6d1b4a1b28d693/ASTRAL-Linux-1.2.3-x86_64.tar.gz",
@@ -35,6 +44,15 @@
     "size": 73966275,
     "version": "01a2a1a78d1270e2935169ecc41800a8"
   },
+  "/ASTRAL-Linux-1.2.5-x86_64.tar.gz": {
+    "github": "https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v1.2.5/ASTRAL-Linux-1.2.5-x86_64.tar.gz",
+    "key": "releases/linux/1.2.5/92db9705b3e0a4242c7e4f327d87501db949dd777a99c896612fd35a296e3bf4/ASTRAL-Linux-1.2.5-x86_64.tar.gz",
+    "mime": "application/gzip",
+    "name": "ASTRAL-Linux-1.2.5-x86_64.tar.gz",
+    "sha256": "92db9705b3e0a4242c7e4f327d87501db949dd777a99c896612fd35a296e3bf4",
+    "size": 73968376,
+    "version": "01a2a419b20d7ea5b49586ba22cb74c6"
+  },
   "/astral-launcher-linux_1.2.3-1_amd64.deb": {
     "github": "https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v1.2.3/astral-launcher-linux_1.2.3-1_amd64.deb",
     "key": "releases/linux/1.2.3/d5fe8a6b9e0244a27d905d33ac1e2ec4180c6b883d3c21e658255ed1dd2f326f/astral-launcher-linux_1.2.3-1_amd64.deb",
@@ -52,5 +70,14 @@
     "sha256": "c08d42f1f45ebb8166801c25c0616649e49a6c22e5823e1343b7d50da0e9548b",
     "size": 73981476,
     "version": "01a2a1a7eca37fb38491c639628584ff"
+  },
+  "/astral-launcher-linux_1.2.5-1_amd64.deb": {
+    "github": "https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v1.2.5/astral-launcher-linux_1.2.5-1_amd64.deb",
+    "key": "releases/linux/1.2.5/48e49b37b82dd648008272ec0133744470e7d923477802c1f98ceb4d1325f666/astral-launcher-linux_1.2.5-1_amd64.deb",
+    "mime": "application/vnd.debian.binary-package",
+    "name": "astral-launcher-linux_1.2.5-1_amd64.deb",
+    "sha256": "48e49b37b82dd648008272ec0133744470e7d923477802c1f98ceb4d1325f666",
+    "size": 73984478,
+    "version": "01a2a41a111d782da554b8c72804c621"
   }
 }
