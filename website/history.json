@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.2.2",
+    "windows_sha256": "cffa312efb8bcf1e5ff917bf219effb5ccb91959eb8c2734d29b1f26f87b1af1",
+    "source_sha256": "e48ae6e90c2fb2028d023af31c18fa1f3e99d27d002b5c417ace4e45a3637ec0",
+    "notes": "Optional Homestead download and switch under Mods. VODKA checks GTA HUB. LARP checks LARP City, with a verified 1.3.1 archive for missing or older installations.",
+    "compatibility": "Upgrade from 1.1.4, 1.1.5, 1.2.0 or 1.2.1. Install cleanly from 1.1.2. Back up saves before using story mods on game 1.0.2.1. See the setup guide for engine support."
+  },
+  {
     "version": "1.2.1",
     "windows_sha256": "22c0ef54ad206a1deffcebe0cb36b1241c29ef4728018dc055be98149351a718",
     "source_sha256": "3f1416a4fdcb8dca489bbf1f75f13489b8205e17b974d03bc6f78f23ac6361cd",

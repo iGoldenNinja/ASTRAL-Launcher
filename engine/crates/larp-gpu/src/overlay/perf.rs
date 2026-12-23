@@ -97,7 +97,8 @@ static COPIED: AtomicU32 = AtomicU32::new(u32::MAX);
 
 /// The frame line's figures of the second just counted (`host`'s meter).
 /// Starts the advisor's worker the first time.
-pub(crate) fn second(busy_percent: f64, copied_mb: f64) {
+pub(crate) fn second(busy_percent: f64, copied_mb: f64, frames: u32, elapsed: std::time::Duration) {
+    native_average::record(frames, elapsed);
     BUSY.store((busy_percent as f32).to_bits(), Ordering::Relaxed);
     COPIED.store((copied_mb as f32).to_bits(), Ordering::Relaxed);
     super::advisor::start();
@@ -109,36 +110,37 @@ pub(super) fn gpu_busy() -> Option<f32> {
     Some(f32::from_bits(BUSY.load(Ordering::Relaxed))).filter(|b| !b.is_nan())
 }
 
-/// F10 samples on demand, even with F9 off. Count the game's frame starts,
-/// so frames added by the swap chain never inflate this rate.
-pub fn settings_stats() -> (Option<f32>, Option<larp_overlay::Vram>) {
-    use std::sync::Mutex;
+mod native_average;
 
-    static LAST: Mutex<Option<(Instant, u64)>> = Mutex::new(None);
-    let fps = {
-        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
-        settings_fps(&mut last, Instant::now(), crate::frame::current())
+// These are host overlay options only. Reading them on the sampling
+// worker avoids adding configuration work to the per-frame path.
+static AVERAGE_SECONDS: AtomicU32 = AtomicU32::new(30);
+static SHOW_AVERAGE: AtomicU32 = AtomicU32::new(1);
+static PRIMARY_NATIVE: AtomicU32 = AtomicU32::new(0);
+static GRAPH: AtomicU32 = AtomicU32::new(1);
+static LOWS: AtomicU32 = AtomicU32::new(1);
+static RESOLUTION: AtomicU32 = AtomicU32::new(1);
+static PIPELINES: AtomicU32 = AtomicU32::new(1);
+
+pub fn set_panel_detail(key: &str, value: u32) {
+    let setting = match key {
+        "panel_window" if matches!(value, 0 | 10 | 30 | 60) => &AVERAGE_SECONDS,
+        "panel_average" => &SHOW_AVERAGE,
+        "panel_primary" => &PRIMARY_NATIVE,
+        "panel_graph" => &GRAPH,
+        "panel_lows" => &LOWS,
+        "panel_resolution" => &RESOLUTION,
+        "panel_pipelines" => &PIPELINES,
+        _ => return,
     };
+    setting.store(value, Ordering::Relaxed);
+}
+
+/// The same native-frame history drives F10 even when F9 is hidden.
+pub fn settings_stats() -> (Option<f32>, Option<larp_overlay::Vram>) {
+    let fps = native_average::read(AVERAGE_SECONDS.load(Ordering::Relaxed));
     let groups = crate::host::host().and_then(|h| h.video_memory_groups());
     (fps, groups.map(|[local, _]| vram(local)))
-}
-
-fn settings_fps(last: &mut Option<(Instant, u64)>, now: Instant, frames: u64) -> Option<f32> {
-    let (at, count) = last.replace((now, frames))?;
-    let seconds = now.duration_since(at).as_secs_f32();
-    // Discard a stale sample after the menu was closed.
-    (seconds > 0.0 && seconds <= 2.0).then(|| frames.saturating_sub(count) as f32 / seconds)
-}
-
-#[test]
-fn settings_samples_only_the_intervals_while_open() {
-    let mut last = None;
-    let start = Instant::now();
-    let mut sample = |ms, count| settings_fps(&mut last, start + std::time::Duration::from_millis(ms), count);
-    assert_eq!(sample(0, 200), None);
-    assert_eq!(sample(500, 230), Some(60.0));
-    assert_eq!(sample(8000, 560), None);
-    assert_eq!(sample(8500, 580), Some(40.0));
 }
 
 fn vram([budget, used, ..]: [u64; 4]) -> larp_overlay::Vram {
@@ -693,14 +695,22 @@ mod sampler {
         fn view_with(&self, fg: FrameGen, diagnosis: Option<advisor::Diagnosis>) -> PerfView {
             let full = Size::of(self.toggles) == Size::Full;
             let rate = self.rate();
+            let window = super::AVERAGE_SECONDS.load(Ordering::Relaxed);
+            let graph = super::GRAPH.load(Ordering::Relaxed) != 0;
             PerfView {
+                native_average: (super::SHOW_AVERAGE.load(Ordering::Relaxed) != 0).then(|| {
+                    larp_overlay::perf::NativeAverage { fps: super::native_average::read(window), seconds: window }
+                }),
+                native_first: super::PRIMARY_NATIVE.load(Ordering::Relaxed) != 0,
+                hide_graph: !graph,
+                hide_pipelines: super::PIPELINES.load(Ordering::Relaxed) == 0,
                 version: overlay::version().into(),
                 fps: rate.map(|(fps, _)| fps as f32),
                 frame_ms: rate.map(|(_, ms)| ms),
-                frames_ms: self.times.iter().copied().collect(),
+                frames_ms: if graph { self.times.iter().copied().collect() } else { Vec::new() },
                 frame_generation: rate.and_then(|(fps, _)| self.generated(fg, fps)),
-                render: crate::dlss::dispatch_sizes().map(|[rw, rh, ow, oh]| ([rw, rh], [ow, oh])),
-                lows: super::frame_lows(self.minute.iter().copied()),
+                render: (super::RESOLUTION.load(Ordering::Relaxed) != 0).then(crate::dlss::dispatch_sizes).flatten().map(|[rw, rh, ow, oh]| ([rw, rh], [ow, oh])),
+                lows: (super::LOWS.load(Ordering::Relaxed) != 0).then(|| super::frame_lows(self.minute.iter().copied())).flatten(),
                 limiter: diagnosis.filter(|d| full || d.is_memory()).and_then(|d| d.limiter()),
                 full: full.then(|| Box::new(self.full())),
             }

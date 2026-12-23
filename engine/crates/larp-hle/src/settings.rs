@@ -75,6 +75,13 @@ fn definitions() -> impl Iterator<Item = &'static Setting> {
 fn layer_default(def: &Setting) -> Option<&'static str> {
     match def.key {
         "panel_position" => Some("top-right"),
+        "panel_primary" => Some("output"),
+        "panel_window" => Some("30s"),
+        "panel_average" => Some("on"),
+        "panel_graph" => Some("on"),
+        "panel_lows" => Some("on"),
+        "panel_resolution" => Some("on"),
+        "panel_pipelines" => Some("on"),
         "overlay_opacity" => Some("80%"),
         _ => def.target.layer_default(),
     }
@@ -333,7 +340,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         Target::DrawScale => parse_scale_env(&text, 0.20, 1.50),
         Target::CrowdDensity | Target::TrafficDensity => parse_scale_env(&text, 0.0, 1.50),
         Target::PanelScale => match s.key {
-            "panel_position" => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
+            key if key.starts_with("panel_") && key != "panel_scale" => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(text.trim())).map(|c| c.value),
             "menu_scale" => parse_panel_scale_env(&text, 75, 115),
             "overlay_opacity" => parse_panel_scale_env(&text, 40, 100),
             _ => parse_panel_scale_env(&text, 75, 200),
@@ -1922,11 +1929,13 @@ mod tests {
         };
         press(TOGGLE);
         press(NEXT_PAGE);
-        press(UP);
-        press(UP); // Overlay opacity
-        press(UP); // Settings menu size
-        press(UP); // Performance overlay position
-        press(UP); // Performance overlay size
+        // Exercise real navigation even when new F9 rows change their order.
+        let selected = || menu::selected_option_is(&state().as_ref().unwrap().menu, "panel_scale");
+        for _ in 0..SETTINGS.len() {
+            if selected() { break; }
+            press(UP);
+        }
+        assert!(selected(), "Performance overlay size is missing from Display");
         if case == "50" {
             // An invalid override leaves the saved choice editable.
             assert_eq!(panel_scale(), 75);

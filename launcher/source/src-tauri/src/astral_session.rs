@@ -3,6 +3,8 @@
 
 #[cfg(windows)]
 pub(crate) use win::{external_game, single_instance};
+#[cfg(all(test, windows))]
+pub(crate) use win::astral_game;
 
 #[cfg(not(windows))]
 pub(crate) fn external_game() -> Option<String> { None }
@@ -38,6 +40,8 @@ mod win {
         fn Process32FirstW(snapshot: RawHandle, entry: *mut ProcessEntry) -> i32;
         fn Process32NextW(snapshot: RawHandle, entry: *mut ProcessEntry) -> i32;
         fn CreateMutexW(attributes: *const c_void, owner: i32, name: *const u16) -> RawHandle;
+        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> RawHandle;
+        fn QueryFullProcessImageNameW(handle: RawHandle, flags: u32, name: *mut u16, count: *mut u32) -> i32;
         fn GetLastError() -> u32;
     }
 
@@ -72,7 +76,7 @@ mod win {
             if error != ERROR_ALREADY_EXISTS {
                 return Some(handle);
             }
-            let title = wide("ASTRAL Launcher 1.2.2");
+            let title = wide("ASTRAL Launcher 1.2.3");
             // SAFETY: the title is nul-terminated. Windows validates the HWND on each call.
             unsafe {
                 let window = FindWindowW(null(), title.as_ptr());
@@ -93,6 +97,20 @@ mod win {
         })
     }
 
+    pub(crate) fn astral_game(pid: u32) -> bool {
+        use std::{ffi::OsString,os::windows::ffi::OsStringExt,path::Path};
+        if pid == std::process::id() { return false; }
+        // SAFETY: query-only handle with no inheritance, owned until the query completes.
+        let h = unsafe { OpenProcess(0x1000, 0, pid) };
+        if h.is_null() { return false; }
+        let _handle = unsafe { OwnedHandle::from_raw_handle(h) };
+        let mut buffer = vec![0u16; 32768];
+        let mut count = buffer.len() as u32;
+        // SAFETY: count is the capacity in writable UTF-16 code units.
+        let result = unsafe { QueryFullProcessImageNameW(h, 0, buffer.as_mut_ptr(), &mut count) };
+        result != 0 && crate::engine_name::is_engine(Path::new(&OsString::from_wide(&buffer[..count as usize])))
+    }
+
     pub(crate) fn external_game() -> Option<String> {
         const TH32CS_SNAPPROCESS: u32 = 2;
         // SAFETY: a process-only snapshot needs no PID or process access rights.
@@ -109,6 +127,9 @@ mod win {
         while more != 0 {
             let end = entry.exe.iter().position(|&ch| ch == 0).unwrap_or(entry.exe.len());
             let name = &entry.exe[..end];
+            if name_is(name, b"astral.exe") && astral_game(entry.pid) {
+                return Some(format!("ASTRAL (PID {})", entry.pid));
+            }
             if name_is(name, b"vodka.exe") || name_is(name, b"astral-lab.exe") {
                 return Some(format!("VODKA (PID {})", entry.pid));
             }

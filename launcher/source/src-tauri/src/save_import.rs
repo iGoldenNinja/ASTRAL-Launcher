@@ -22,7 +22,7 @@ pub(crate) fn plain_dir(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.is_dir() && !linked(&m))
 }
 
-fn data_file(path: &Path) -> bool {
+pub(crate) fn data_file(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && !linked(&m) && m.len() > 0)
 }
 
@@ -100,6 +100,12 @@ fn current_version(dir: &Path) -> io::Result<Option<(PathBuf, save_layout::Manif
         io::ErrorKind::InvalidData,
         "no complete committed save version",
     ))
+}
+
+// Return only the presentation metadata needed by the launcher. Keep the
+// runtime manifest and its visibility local to the layout implementation.
+pub(crate) fn story_version(dir: &Path) -> io::Result<Option<(PathBuf, String, Vec<String>)>> {
+    Ok(current_version(dir)?.map(|(path, m)| (path, m.name, m.blobs)))
 }
 
 pub(crate) fn story_slots(saves: &Path) -> (usize, u64) {

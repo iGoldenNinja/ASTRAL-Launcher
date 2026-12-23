@@ -13,7 +13,7 @@ export interface ModList {
   mods: NativeMod[]
   noMods: boolean
   trainer?: 'ready' | 'build' | 'game' | 'nativeOff' | 'policy' | 'custom' | 'adjacent' | 'package' | 'storage'
-  homestead?: { installed: boolean; state: ModList['trainer'] }
+  homestead?: { installed: boolean; state: ModList['trainer']; version?: string; sha256?: string; size?: number }
   warnings: string[]
   vise: Vise | null
 }
@@ -33,7 +33,7 @@ export function trainerHint(state: ModList['trainer']): string {
     case 'custom': return t('Remove the extra mods folder selection to use the trainer.')
     case 'adjacent': return t('Disable adjacent plugins first, including any other ViceHook.')
     case 'storage': case 'package': return t('Trainer files could not be verified. Reinstall this release in an empty folder.')
-    default: return t('Requires ASTRAL 1.2.2 or VODKA 0.8.1 and game 1.0.2.1.')
+    default: return t('Requires ASTRAL 1.2.3 or VODKA 0.8.1 and game 1.0.2.1.')
   }
 }
 
@@ -58,32 +58,58 @@ export function renderTrainer(state: ModList['trainer'], enabled: boolean, busy:
   </section>`
 }
 
-export function renderHomestead(info: ModList['homestead'], enabled: boolean, busy: boolean, downloading: boolean): string {
+export type ModTransfer = { received: number; size: number; verifying: boolean }
+
+export function transferText(p: ModTransfer): string {
+  if (!Number.isSafeInteger(p.size) || p.size <= 0 || !Number.isSafeInteger(p.received)) return 'Connecting…'
+  const done = Math.max(0, Math.min(p.received, p.size))
+  const size = (n: number) => (n / 1048576).toFixed(1)
+  if (p.verifying) return 'Verifying · 100% · ' + size(p.size) + ' MiB'
+  return Math.min(99, Math.floor(100 * done / p.size)) + '% · ' + size(done) + ' / ' + size(p.size) + ' MiB'
+}
+
+export function updateModMeter(container: ParentNode, p: ModTransfer): void {
+  const meter = container.querySelector<HTMLProgressElement>('[data-mod-meter]')
+  const label = container.querySelector<HTMLElement>('[data-mod-size]')
+  if (!meter || !label) return
+  meter.hidden = false
+  meter.max = Math.max(1, p.size)
+  meter.value = p.received
+  label.textContent = transferText(p)
+  if (p.verifying) {
+    const button = container.querySelector<HTMLButtonElement>('#homestead-download')
+    if (button) button.textContent = 'Verifying…'
+  }
+}
+
+export function renderHomestead(info: ModList['homestead'], enabled: boolean, busy: boolean, downloading: boolean, progress?: ModTransfer): string {
   const state = info?.state
   const installed = info?.installed === true
   const action = enabled ? t('Disable') : t('Enable')
   const hint = state === 'build' || state === 'game'
-    ? 'Select ASTRAL 1.2.2 or VODKA 0.8.1 / 0.9.0 with story build 1.0.2.1.'
+    ? 'Select ASTRAL 1.2.3 or VODKA 0.8.1 / 0.9.0 with story build 1.0.2.1.'
     : state === 'custom' ? 'Clear the extra mods folder to use Homestead.' : trainerHint(state)
   const canEnable = !busy && installed && state === 'ready'
-  const label = downloading ? 'Downloading and verifying…' : enabled ? canEnable || (busy && installed && !hint) ? t('Enabled') : 'Suspended' : installed ? 'Downloaded · Off' : '0.3.0'
+  const size = info?.size || 80059869
+  const live = progress || { received: 0, size, verifying: false }
+  const label = downloading ? info?.version || '0.3.0' : enabled ? canEnable || (busy && installed && !hint) ? t('Enabled') : 'Suspended' : installed ? 'Downloaded · Off' : info?.version || '0.3.0'
   return `<section class="card trainer-card homestead-card" aria-labelledby="homestead-title">
     <div class="trainer-top">
-      <div class="trainer-title"><i aria-hidden="true"></i><h2 id="homestead-title">Homestead</h2><small role="status">${esc(label)}</small></div>
+      <div class="trainer-title"><i aria-hidden="true"></i><h2 id="homestead-title">Homestead</h2><small role="status">${installed && info?.version ? esc(info.version)+' · ' : ''}${esc(label)}</small></div>
       <div class="mod-buttons">
         <button class="btn sm ghost" data-action="open-link" data-link="homestead">Project ↗</button>
-        ${!installed ? `<button class="btn sm primary" id="homestead-download" data-action="homestead-download" ${busy || !info ? 'disabled' : ''}>Download · 76 MiB</button>` : ''}
+        ${!installed ? `<button class="btn sm primary" id="homestead-download" data-action="homestead-download" ${busy || !info ? 'disabled' : ''}>${downloading ? live.verifying ? 'Verifying…' : 'Downloading…' : 'Download · '+(size/1048576).toFixed(1)+' MiB'}</button>` : ''}
         ${installed || enabled ? `<button class="btn sm ${enabled ? '' : 'primary'}" id="homestead-toggle" data-action="homestead-toggle"
           aria-label="${esc(action)} Homestead" aria-describedby="homestead-note" ${busy || (!enabled && !canEnable) ? 'disabled' : ''}>${esc(action)}</button>` : ''}
       </div>
     </div>
-    <p class="trainer-keys">Homes, garages and pets · Press H on foot in free roam.</p>
+    ${downloading ? `<div class="mod-meter"><progress data-mod-meter aria-label="Homestead download" max="${live.size}" value="${live.received}"></progress><span data-mod-size role="status">${transferText(live)}</span></div>` : '<p class="trainer-keys">Homes, garages and pets · Press H on foot in free roam.</p>'}
     <p class="setting-desc" id="homestead-note">Native story mod by seven · GTA HUB. Back up your save folder first. Changes apply on the next launch and can persist across slots.</p>
     ${hint && !downloading ? `<p class="trainer-help">${esc(hint)}</p>` : ''}
   </section>`
 }
 
-export function renderMods(list: ModList | undefined, extra: string, nativeOff: boolean, busy: boolean, trainer = false, homestead = false, downloading = false) {
+export function renderMods(list: ModList | undefined, extra: string, nativeOff: boolean, busy: boolean, trainer = false, homestead = false, downloading = false, progress?: ModTransfer) {
   const refresh = `<button class="btn sm" id="mods-refresh" data-action="mods-refresh">${icons.refresh}${esc(t('Refresh'))}</button>`
   if (!list) return `<div class="mod-head">${refresh}</div>`
   function folder(kind: string, path: string, title: string) {
@@ -127,14 +153,14 @@ export function renderMods(list: ModList | undefined, extra: string, nativeOff: 
     </section>` : ''
   return `<div class="mods-page">
     ${list.trainer ? renderTrainer(list.trainer, trainer, busy) : ''}
-    ${list.homestead ? renderHomestead(list.homestead, homestead, busy, downloading) : ''}
+    ${list.homestead ? renderHomestead(list.homestead, homestead, busy, downloading, progress) : ''}
     <div class="mod-head"><p class="setting-desc">${esc(t('Only add mods you trust. Copy .dll or .asi files directly into the mods folder.'))}</p>${refresh}</div>
     ${busy ? `<p class="callout" role="status">${esc(t('Stop the current operation before changing mods.'))}</p>` : ''}
     ${list.warnings.length ? `<details class="mod-warning"><summary>${esc(t('Check your mod folders.'))}</summary>
       ${list.warnings.map(warning => `<bdi class="mod-path">${esc(warning)}</bdi>`).join('')}</details>` : ''}
     <section class="card">
       ${row(t('Native mods'), { kind: 'native' }, !disabled, list.noMods ? 'LARP_NO_MODS=1' : '', list.noMods)}
-      ${native || `<p class="setting-desc">${esc(t('Select the game folder and vodka.exe.'))}</p>`}
+      ${native || `<p class="setting-desc">${esc(t('Select the game folder and engine.'))}</p>`}
       ${list.mods.length === 0 ? `<p class="setting-desc">${esc(t('No native mods found.'))}</p>` : ''}
       <div class="mod-head">
         <div><strong>${esc(t('Extra mods folder'))}</strong>

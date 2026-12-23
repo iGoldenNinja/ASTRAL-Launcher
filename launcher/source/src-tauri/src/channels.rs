@@ -21,6 +21,8 @@ fn check_version(value:&str)->Result<()>{
 
 fn executable(dir:&Path,id:&str)->PathBuf{
     if id=="larp"{dir.join("Larp/bin/larp.exe")}
+    else if id=="fork" && dir.join("runtime/ASTRAL.exe").is_file(){dir.join("runtime/ASTRAL.exe")}
+    else if id=="fork" && crate::engine_name::is_engine(&dir.join("ASTRAL.exe")) && dir.join("ASTRAL.exe").is_file(){dir.join("ASTRAL.exe")}
     else if id=="fork" && dir.join("runtime/vodka.exe").is_file(){dir.join("runtime/vodka.exe")}
     else{dir.join("vodka.exe")}
 }
@@ -78,12 +80,12 @@ fn new_install(base: &Path) -> Result<bool> {
                 matches!(name, "portable-start" | "ASTRAL.exe" | "ASTRAL-Horizon.ico" |
                                "Inter-OFL.txt" | "Archivo-OFL.txt" | "LICENSE.txt")
             } else {
-                matches!(name, "vodka.exe" | "LICENSE.txt")
+                matches!(name, "vodka.exe" | "ASTRAL.exe" | "LICENSE.txt")
             };
             ensure!(allowed && path.symlink_metadata()?.is_file(), "{CLEAN_INSTALL}");
         }
     }
-    ensure!(parent.join("runtime/vodka.exe").is_file(), "{CLEAN_INSTALL}");
+    ensure!(parent.join("runtime/vodka.exe").is_file() ^ parent.join("runtime/ASTRAL.exe").is_file(), "{CLEAN_INSTALL}");
     Ok(true)
 }
 
@@ -91,7 +93,10 @@ fn new_install(base: &Path) -> Result<bool> {
 // another person's installation, or reconstruct missing live configuration.
 pub(crate) fn open_library(base:&Path)->Result<()>{
     let marker=base.join("portable-start");
-    if !new_install(base).context(CLEAN_INSTALL)? {return recover(base)}
+    if !new_install(base).context(CLEAN_INSTALL)? {
+        recover(base)?;
+        return crate::engine_name::reconcile(base);
+    }
     let registry=base.join("builds.json");
     let file=base.join("launcher-config.json");
     if !registry.exists() && !file.exists(){
@@ -113,7 +118,7 @@ pub(crate) fn open_library(base:&Path)->Result<()>{
     astral::identify(base,&c)?;
     settings::atomic_write(&base.join(GENERATION),PORTABLE_V2)?;
     fs::remove_file(marker)?;
-    Ok(())
+    crate::engine_name::reconcile(base)
 }
 
 const STARTUP_PREF: &str = "check-updates-on-start.txt";
@@ -136,7 +141,7 @@ fn startup_checks(base: &Path) -> bool {
 #[derive(Serialize)]
 #[serde(rename_all="camelCase")]
 pub(crate) struct Library{
-    startup_checks:bool, startup_due:bool, pending:Vec<Release>, shared:bool,save_path:PathBuf,initialized:bool,
+    startup_checks:bool, startup_due:bool, pending:Vec<Release>, pending_mod:Option<crate::homestead::Update>, shared:bool,save_path:PathBuf,initialized:bool,
 }
 
 fn info(base:&Path)->Result<Library>{
@@ -144,7 +149,7 @@ fn info(base:&Path)->Result<Library>{
     let pool=shared_saves::data_dir(base);
     let initialized=pool.join("7952987A/saves").is_dir();
     Ok(Library{startup_checks:startup_checks(base), startup_due:false,
-        pending:OFFERS.lock().unwrap().clone(), shared,initialized,save_path:if shared{pool}else{Config::load(base)?.paths.data_dir}})
+        pending_mod:crate::homestead::pending(), pending:OFFERS.lock().unwrap().clone(), shared,initialized,save_path:if shared{pool}else{Config::load(base)?.paths.data_dir}})
 }
 
 #[tauri::command]
@@ -361,6 +366,61 @@ fn activate(base:&Path,stage:tempfile::TempDir,id:&str,version:&str)->Result<boo
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn clean_kit_distinguishes_launcher_runtime_and_rejects_ambiguous_games() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().join("app");
+        let runtime = temp.path().join("runtime");
+        fs::create_dir(&base).unwrap();
+        fs::create_dir(&runtime).unwrap();
+        fs::write(base.join("portable-start"), PORTABLE_V2).unwrap();
+        fs::write(base.join("ASTRAL.exe"), b"launcher").unwrap();
+        fs::write(runtime.join("ASTRAL.exe"), b"engine").unwrap();
+        fs::write(runtime.join("vodka.exe"), b"ambiguous").unwrap();
+        assert!(open_library(&base).is_err());
+        fs::remove_file(runtime.join("vodka.exe")).unwrap();
+        open_library(&base).unwrap();
+        let c = Config::load(&base).unwrap();
+        assert_eq!(astral::identify(&base, &c).unwrap(), "fork");
+        assert_eq!(c.paths.larp_exe, runtime.join("ASTRAL.exe"));
+        assert_eq!(executable(temp.path(),"fork"), c.paths.larp_exe);
+        assert_eq!(executable(&runtime,"vodka"), runtime.join("vodka.exe"));
+        assert_eq!(executable(&base,"fork"), base.join("vodka.exe"));
+        assert!(crate::config::validate_path("larpExe", &c.paths.larp_exe).is_ok());
+        assert!(crate::config::validate_path("larpExe", &base.join("ASTRAL.exe")).is_err());
+    }
+
+    #[test]
+    fn migrate_verified_fork_preserves_other_builds_and_recovers_either_write() {
+        let Some(exe) = std::env::var_os("ASTRAL_QA_FORK_EXE") else {return};
+        for selected in ["fork","vodka","larp"] {
+            let temp = tempfile::tempdir().unwrap();
+            let base = kit(temp.path());
+            let dir = temp.path().join("runtime");
+            let old = dir.join("vodka.exe");
+            let new = dir.join("ASTRAL.exe");
+            let mut c = astral::switch(&base,selected).unwrap();
+            let expected = c.paths.cache_dir.clone();
+            let index = fs::read(base.join("builds.json")).unwrap();
+            let cfg = fs::read(base.join("launcher-config.json")).unwrap();
+            fs::copy(&exe,&old).unwrap();
+            open_library(&base).unwrap();
+            assert!(new.is_file() && !old.exists());
+            for (file, data) in [("builds.json",&index),("launcher-config.json",&cfg)] {
+                fs::write(base.join(file),data).unwrap();
+                open_library(&base).unwrap();
+                c=Config::load(&base).unwrap();
+                assert_eq!(astral::identify(&base,&c).unwrap(),selected);
+                assert_eq!(c.paths.cache_dir,expected);
+                assert_eq!(astral::builds(&base).unwrap().iter().find(|b| b.id=="fork").unwrap().paths.larp_exe,new);
+            }
+            assert_eq!(astral::switch(&base,"fork").unwrap().paths.larp_exe,new);
+            assert_eq!(fs::read(base.join("ASTRAL.exe")).unwrap(),b"previous launcher");
+            assert_eq!(fs::read(astral::switch(&base,"vodka").unwrap().paths.larp_exe).unwrap(),b"vodka");
+            assert_eq!(fs::read(astral::switch(&base,"larp").unwrap().paths.larp_exe).unwrap(),b"larp");
+        }
+    }
+
     fn kit(path:&Path)->PathBuf{
         let base=path.join("app");
         fs::create_dir_all(&base).unwrap();

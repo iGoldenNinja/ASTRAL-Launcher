@@ -18511,7 +18511,7 @@ impl Meter {
         }
         let gpu_percent = card_clock_line(frames, ms, card_us);
         evidence_sample(interval_frames, interval_draws, dropped_count, indirect_count, gpu_percent);
-        crate::overlay::perf::second(gpu_percent, copy_mb);
+        crate::overlay::perf::second(gpu_percent, copy_mb, interval_frames, elapsed);
         crate::hostmem::second();
         crate::heaps::second();
         crate::heapfeed::line(frames);
@@ -21319,7 +21319,7 @@ fn make_window(width: u32, height: u32) -> windows::core::Result<HWND> {
         CreateWindowExW(
             WINDOW_EX_STYLE(0),
             CLASS,
-            w!("ASTRAL 1.2.1"),
+            w!("ASTRAL 1.2.3"),
             WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,
             CW_USEDEFAULT,

@@ -211,6 +211,11 @@ fn option<'a>(s: &'a State, key: &str) -> Option<&'a Opt> {
 }
 
 #[cfg(test)]
+pub(super) fn selected_option_is(menu: &Menu, key: &str) -> bool {
+    matches!(menu.selected(), Some(Item::Option(name)) if name == key)
+}
+
+#[cfg(test)]
 pub(crate) fn first_binding_row() -> usize {
     catalog::groups(Tab::KeyBindings).iter().flat_map(|g| g.items)
         .position(|&item| item == Item::Control(Id::Bind(0))).unwrap()

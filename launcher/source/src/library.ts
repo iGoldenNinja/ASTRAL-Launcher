@@ -1,13 +1,14 @@
 import {invoke} from '@tauri-apps/api/core'
 import {listen} from '@tauri-apps/api/event'
 import {esc} from './ui'
+import {transferText, type ModTransfer} from './mods'
 import {strokeIcon} from './horizon'
 import './library.css'
 
 const names={fork:'ASTRAL',vodka:'VODKA',larp:'LARP'}
 type ID=keyof typeof names
 type Item={id:ID;version:string;installed:boolean;active:boolean}
-type Info={startupChecks:boolean;startupDue:boolean;pending:Release[];shared:boolean;savePath:string;initialized:boolean}
+type Info={startupChecks:boolean;startupDue:boolean;pending:Release[];pendingMod?:ModUpdate|null;shared:boolean;savePath:string;initialized:boolean}
 type Session={folder:string;id:ID;stamp:number;bytes:number}
 type BackupInventory={
   path:string;limit:number;byteLimit:number;sessions:Session[]
@@ -15,14 +16,18 @@ type BackupInventory={
 }
 type Release={id:ID;version:string;filename:string;newer:boolean;url:string;sha256:string;size:number}
 type Transfer={id:ID;received:number;size:number}
-type Action={kind:'download';release:Release}|{kind:'save';action:ID|'on'|'off'}
-type Model={importSaves:()=>void;refresh?:()=>Promise<void>;builds:Item[];blocked:()=>boolean;flush:()=>Promise<void>}
+type ModUpdate={installed:string;version:string;size:number;sha256:string;newer:boolean}
+type Action={kind:'mod';release:ModUpdate}|{kind:'download';release:Release}|{kind:'save';action:ID|'on'|'off'}
+type Model={refreshMods:()=>Promise<void>;importSaves:()=>void;refresh?:()=>Promise<void>;builds:Item[];blocked:()=>boolean;flush:()=>Promise<void>}
 let model:Model
 let info:Info
 let dialog:HTMLDialogElement
 let backups:BackupInventory|string|null=null
 let backupRequest=0
 let mode:'versions'|'saves'='versions'
+let modOffer:ModUpdate|null|undefined
+let modError=''
+let installedModVersion=''
 const releases=new Map<ID,Release>()
 const errors=new Map<ID,string>()
 let working=false, scanning=false, status='', problem=false
@@ -39,15 +44,17 @@ export function saveFolder(original:string):string{return info?.shared?info.save
 export function saveSummary():string{return info?.shared?'Graphics and saves are shared across builds.':'Graphics are shared. Each build has its own saves.'}
 function updateNotice():void{
   const updates=ids.map(id=>releases.get(id)).filter((r):r is Release=>!!r).filter(r=>r.newer && (r.id==='fork' || model.builds.some(b=>b.id===r.id && b.installed)))
+  const labels=updates.map(u=>(u.id==='fork'?'ASTRAL Launcher':names[u.id])+' '+u.version)
+  if(modOffer?.newer)labels.push('Homestead '+modOffer.version)
   const badge=document.querySelector<HTMLElement>('#h-library i')
   if (badge) {
-    badge.hidden=updates.length===0
-    badge.textContent=String(updates.length)
+    badge.hidden=labels.length===0
+    badge.textContent=String(labels.length)
   }
   const toast=document.querySelector<HTMLElement>('#h-available')
   if (!toast) return
-  toast.hidden=updates.length===0 || reviewed || dialog.open
-  toast.textContent=updates.map(u=>(u.id==='fork'?'ASTRAL Launcher':names[u.id])+' '+u.version).join(' · ')+' available  →'
+  toast.hidden=labels.length===0 || reviewed || dialog.open
+  toast.textContent=labels.join(' · ')+' available  →'
 }
 function row(id:ID):string{
   const b=model.builds.find(v=>v.id===id)!
@@ -67,12 +74,40 @@ function row(id:ID):string{
     ${r?.newer?`<button type="button" class="btn sm primary" data-fetch="${id}" ${scanning||working?'disabled':''}>${b.installed?'Review':'Install'} · ${pretty(r.size)}</button>`:''}
     </div>`
 }
+export function syncHomestead(installed: boolean, version?: string): void {
+  const next = installed ? version || '0.3.0' : ''
+  if (installedModVersion === next) return
+  installedModVersion = next
+  if (modOffer?.installed !== next) {
+    modOffer = undefined
+    modError = ''
+  }
+  if (dialog?.open && mode === 'versions' && !working && !prompt) paint()
+  else if (dialog) updateNotice()
+}
+
+function modUpdates():string{
+  const r=modOffer
+  const current=r?.installed || installedModVersion
+  const state=modError || (scanning ? 'Checking…' : r?.newer ? 'Version '+r.version+' available'
+    : r ? 'Up to date' : r === null && !current ? 'Install Homestead from Mods to check for updates.'
+    : 'Use Check now to check installed mods.')
+  const row=current?`<div class="lib-build">
+    <i class="lib-mark fork" aria-hidden="true"></i>
+    <div class="lib-name"><strong>Homestead</strong><small>Installed ${esc(current)}</small></div>
+    <div class="lib-state ${r?.newer?'new':modError?'err':''}">${esc(state)}<small>${r?'Signed by the publisher':'GTA HUB · seven'}</small></div>
+    ${r?.newer?`<button type="button" class="btn sm primary" data-update-mod="homestead" ${working||scanning?'disabled':''}>Download · ${(r.size/1048576).toFixed(1)} MiB</button>`:''}
+  </div>`:`<p class="${modError?'err':''}">${esc(state)}</p>`
+  return `<section id="lib-mods" aria-labelledby="lib-mods-title"><strong id="lib-mods-title">Mods</strong>
+    <small>Auto updates only appear for ASTRAL supported mods.</small>${row}</section>`
+}
 function versions():string{
   return `<div class="lib-list">${ids.map(row).join('')}</div>
+    ${modUpdates()}
     <section id="lib-feed">
       <div class="lib-line"><strong id="lib-start-label">Check for updates at startup</strong>
         <button type="button" class="lib-toggle" role="switch" aria-labelledby="lib-start-label" aria-checked="${info.startupChecks}" data-startup ${working?'disabled':''}></button></div>
-      <small>ASTRAL checks its website and verifies new versions with GitHub. VODKA checks GTA HUB and LARP checks LARP City. Only a confirmed download can install a build.</small>
+      <small>ASTRAL checks its website and GitHub, then downloads from Cloudflare R2 with GitHub as a backup. VODKA and installed Homestead packages check GTA HUB. LARP checks LARP City. Downloads need your approval.</small>
       <div class="lib-line"><strong>Earlier versions</strong>
         <button type="button" class="btn sm" data-history>Release history ↗</button></div>
       <small>For a manual rollback, back up your saves first. Download and check the chosen ZIP, then extract it in a separate empty folder. Startup checks never install an update automatically.</small>
@@ -127,10 +162,17 @@ function saves():string{
       </div>`:''}`
 }
 function review(a:Action):string{
+  if(a.kind==='mod'){
+    const r=a.release
+    return `<h3>Download Homestead ${esc(r.version)}?</h3>
+      <p>Installed ${esc(r.installed)} · ${(r.size/1048576).toFixed(1)} MiB from seven on GTA HUB.</p>
+      <p>Back up your saves first. This native mod runs with your permissions. ASTRAL will recheck the publisher’s signature and file hash. The new version stays off until you enable it in Mods.</p>
+      <code>SHA-256  ${esc(r.sha256)}</code>`
+  }
   if(a.kind==='download'){
     const r=a.release
     return `<h3>Install ${r.id==='fork'?'ASTRAL Launcher':names[r.id]} ${esc(r.version)}?</h3>
-      <p>Download ${esc(r.filename)} (${pretty(r.size)}) from ${r.id==='fork'?'GitHub':r.id==='vodka'?'GTA HUB':r.url.startsWith('https://git.gtahub.st/')?'the verified GTA HUB archive (LARP City is unavailable, so newer releases may exist)':'LARP City'} and verify its SHA-256 before installing it in a new folder. The previous version stays on disk.</p>
+      <p>Download ${esc(r.filename)} (${pretty(r.size)}) from ${r.id==='fork'?'the ASTRAL website (GitHub backup)':r.id==='vodka'?'GTA HUB':r.url.startsWith('https://git.gtahub.st/')?'the verified GTA HUB archive (LARP City is unavailable, so newer releases may exist)':'LARP City'} and verify its SHA-256 before installing it in a new folder. The previous version stays on disk.</p>
       <p>${r.id==='fork'?'This updates ASTRAL Launcher and its game engine. Close and reopen ASTRAL to use the new version.':'Your ASTRAL launcher and saves stay in place.'} Local mods in the old build folder will stay there.</p>
       <code>${esc(r.url)}</code><code>SHA-256  ${esc(r.sha256)}</code>`
   }
@@ -143,17 +185,17 @@ function paint():void{
   updateNotice()
   if(!dialog.open)return
   const expanded=dialog.querySelector<HTMLDetailsElement>('#lib-backups details')?.open
-  dialog.innerHTML=`<header><div><b>Updates & saves</b><small>ASTRAL Launcher 1.2.2</small></div>
+  dialog.innerHTML=`<header><div><b>Updates & saves</b><small>ASTRAL Launcher 1.2.3</small></div>
     <button aria-label="Close" type="button" class="lib-x" data-dismiss ${working?'disabled':''}>${close}</button></header>
     <main>${prompt?`<section class="lib-review">${review(prompt)}<progress hidden></progress></section>`:`
       <div class="lib-tabs">
-        <button type="button" data-mode="versions" aria-pressed="${mode==='versions'}">Build updates</button>
+        <button type="button" data-mode="versions" aria-pressed="${mode==='versions'}">Builds &amp; mods</button>
         <button type="button" data-mode="saves" aria-pressed="${mode==='saves'}">Saved games</button>
       </div>
       ${mode==='versions'?versions():saves()}`}
     </main><footer><span role="status" class="${problem?'err':''}">${esc(status || (mode==='versions'?'Downloads require your approval.':'Save changes apply on your next launch.'))}</span>
     ${prompt?`<button type="button" class="btn sm" data-back ${working?'disabled':''}>Cancel</button>
-      <button type="button" class="btn sm primary" data-confirm ${working?'disabled':''}>${prompt.kind==='download'?'Download & install':'Confirm'}</button>`:
+      <button type="button" class="btn sm primary" data-confirm ${working?'disabled':''}>${prompt.kind==='mod'?'Download':prompt.kind==='download'?'Download & install':'Confirm'}</button>`:
       mode==='versions'?`<button type="button" class="btn sm primary" data-scan ${scanning||working?'disabled':''}>${scanning?'Checking…':'Check now'}</button>`:
       `${info.shared&&!info.initialized?'<button class="btn sm primary" type="button" data-save="on">Prepare shared saves</button>':''}<button class="btn sm" type="button" data-dismiss>Done</button>`}
     </footer>`
@@ -168,13 +210,17 @@ function report(text:string,err=false):void{
 async function scan():Promise<void>{
   if(scanning||working)return
   scanning=true
+  modOffer=undefined
+  modError=''
   errors.clear()
   releases.clear()
   report('')
+  const modsCheck=invoke<ModUpdate|null>('scan_mod_updates').then(r=>{modOffer=r}).catch(e=>{modError='Homestead · '+String(e)})
   await Promise.all(ids.map(async id=>{
     try{releases.set(id,await invoke<Release>('scan_channel',{id}))}
     catch(e){errors.set(id,String(e))}
   }))
+  await modsCheck
   scanning=false
   if(!prompt && mode==='versions')report(errors.size?'Some checks failed. Local builds are still available.':'',!!errors.size)
   else updateNotice()
@@ -192,10 +238,23 @@ export function openLibrary(tab:'versions'|'saves'='versions'):void{
 async function confirmAction(a:Action):Promise<void>{
   if(model.blocked())throw Error('Exit the game and finish other operations first.')
   working=true
-  report(a.kind==='download'?'Verifying release…':'Backing up saves…')
+  report(a.kind==='mod'?'Checking the publisher’s signature…':a.kind==='download'?'Verifying release…':'Backing up saves…')
   try{
     await model.flush()
-    if(a.kind==='download'){
+    if(a.kind==='mod'){
+      const {version,sha256}=a.release
+      try{
+        await invoke('update_homestead',{version,sha256})
+      }catch(error){
+        modOffer=undefined
+        modError='Homestead · Check again to retry. Your previous files were kept.'
+        prompt=null
+        throw error
+      }
+      modOffer={...a.release,installed:version,newer:false}
+      status='Homestead '+version+' verified. Open Mods and choose Enable.'
+      await model.refreshMods()
+    }else if(a.kind==='download'){
       const {id,version,sha256}=a.release
       const restart=await invoke<boolean>('install_channel',{id,version,sha256})
       model.builds.splice(0,model.builds.length,...await invoke<Item[]>('astral_builds'))
@@ -249,6 +308,7 @@ export async function prepareLibrary(options:Model):Promise<void>{
         if(mode==='saves')void loadBackups()
       }
       if('back' in d)prompt=null
+      if(d.updateMod==='homestead' && modOffer?.newer && !scanning)prompt={kind:'mod',release:modOffer}
       if(d.fetch){
         const release=releases.get(d.fetch as ID)
         if(release?.newer)prompt={kind:'download',release}
@@ -257,6 +317,18 @@ export async function prepareLibrary(options:Model):Promise<void>{
       if('confirm' in d&&prompt){await confirmAction(prompt);return}
       report('')
     }catch(error){report(String(error),true)}
+  })
+  await listen<ModTransfer>('homestead-transfer',({payload:p})=>{
+    if(!working||!dialog.open||prompt?.kind!=='mod')return
+    const meter=dialog.querySelector('progress')
+    if(meter){
+      meter.hidden=false
+      meter.setAttribute('aria-label','Homestead download')
+      meter.max=p.size
+      meter.value=p.received
+    }
+    const label=dialog.querySelector('[role=status]')
+    if(label)label.textContent=transferText(p)
   })
   await listen<Transfer>('channel-transfer',({payload:p})=>{
     if(!working||!dialog.open)return
@@ -273,6 +345,7 @@ export function checkAtStartup():void{
   else {
     reviewed=true
     for(const r of info.pending||[])if(r.newer)releases.set(r.id,r)
+    if(info.pendingMod?.newer)modOffer=info.pendingMod
     updateNotice()
   }
 }

@@ -111,6 +111,8 @@ pub struct LaunchOptions {
     pub ultrawide: bool,
     pub astral_trainer: bool,
     pub astral_homestead: bool,
+    #[serde(default)]
+    pub astral_homestead_sha: String,
     pub disable_native_mods: bool,
     pub allow_tearing: bool,
     pub vsync: bool,
@@ -155,6 +157,7 @@ impl Default for LaunchOptions {
             ultrawide: false,
             astral_trainer: false,
             astral_homestead: false,
+            astral_homestead_sha: String::new(),
             disable_native_mods: true,
             allow_tearing: true,
             vsync: false,
@@ -486,6 +489,7 @@ pub fn is_launcher_exe(path: &Path) -> bool {
         .is_some_and(|n| {
             n.eq_ignore_ascii_case("vodka-launcher.exe")
                 || n.eq_ignore_ascii_case("larp-launcher.exe")
+                || (n.eq_ignore_ascii_case("astral.exe") && !crate::engine_name::is_engine(path))
         });
     if by_name {
         return true;
@@ -514,11 +518,11 @@ pub fn validate_path(key: &str, path: &Path) -> Result<()> {
                     && path
                         .extension()
                         .is_some_and(|ext| ext.eq_ignore_ascii_case("exe")),
-                "Select the VODKA executable (vodka.exe)"
+                "Select the game engine executable"
             );
             ensure!(
                 !is_launcher_exe(path),
-                "That is the launcher itself (vodka-launcher.exe). Select vodka.exe instead."
+                "Select the game engine in the runtime folder. This file opens the launcher."
             );
         }
         "dataDir" => {

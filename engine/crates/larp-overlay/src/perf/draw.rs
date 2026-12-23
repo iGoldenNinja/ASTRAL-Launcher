@@ -22,7 +22,23 @@ impl Layout<'_> {
                     let x = ((r.center().x - measure(&version, VALUE) * 0.5).max(start)).min(end - measure(&version, VALUE));
                     left(&mut canvas, x, y, &version, VALUE, t.muted);
                 }
-                Block::Rate { displayed, real } => rate(&mut canvas, t, r, displayed, real),
+                Block::Rate { displayed, real } => rate(&mut canvas, t, r, displayed, real, "native"),
+                Block::NativeRate { native, output } => rate(&mut canvas, t, r, native, Some(output), "output"),
+                Block::Average(avg) => {
+                    let value = avg.fps.filter(|v| v.is_finite() && *v >= 0.0)
+                        .map(|v| format!("{:.1}", v.min(9999.0))).unwrap_or_else(|| "–".to_owned());
+                    let window = if avg.seconds == 0 { "Session".to_owned() } else { format!("{} s", avg.seconds) };
+                    let stacked = r.height > ROW;
+                    let end = left(&mut canvas, r.x, if stacked { y - 10.0 } else { y },
+                        "Average FPS (native)", LABEL, t.muted);
+                    let data = format!("{value}  ·  {window}");
+                    let room = if stacked { r.width } else { r.right() - end - 4.0 };
+                    if stacked {
+                        left(&mut canvas, r.x, y + 10.0, &fit(&data, TITLE, room), TITLE, t.accent);
+                    } else {
+                        right(&mut canvas, r.right(), y, &fit(&data, VALUE, room), VALUE, t.accent);
+                    }
+                }
                 Block::Resolution(view) => resolution(&mut canvas, t, r, view),
                 Block::Graph(view) => graph::draw(&mut canvas, t, r, view),
                 Block::Lows(lows) => trio(&mut canvas, t, r, lows),
@@ -73,7 +89,7 @@ pub(super) fn right(c: &mut Canvas, x: f32, y: f32, text: &str, style: TextStyle
     start
 }
 
-fn rate(c: &mut Canvas, t: &Theme, r: Rect, displayed: f32, real: Option<f32>) {
+fn rate(c: &mut Canvas, t: &Theme, r: Rect, displayed: f32, real: Option<f32>, secondary: &str) {
     let units = TextStyle::new(Face::ItalicBold, 13.0);
     let digits = |fps: f32| format!("{:.0}", fps.clamp(0.0, 9999.0));
     let displayed = digits(displayed);
@@ -86,7 +102,7 @@ fn rate(c: &mut Canvas, t: &Theme, r: Rect, displayed: f32, real: Option<f32>) {
     if let Some(value) = real {
         let y = r.bottom() - 8.0;
         let x = left(c, r.x, y, &digits(value), TextStyle::new(Face::Bold, 14.0), t.fg);
-        left(c, x + 5.0, y, "real FPS", VALUE, t.muted);
+        left(c, x + 5.0, y, secondary, VALUE, t.muted);
     }
 }
 
@@ -195,7 +211,7 @@ mod tests {
     fn four_digit_rate_keeps_the_side_column_inside_the_padding() {
         let theme = Theme::EMBER;
         let mut canvas = Canvas::new(crate::Size::new(135.0, 49.0), 1.0, theme.bg);
-        rate(&mut canvas, &theme, Rect::new(PAD, 0.0, 111.0, 49.0), 1248.0, Some(1312.0));
+        rate(&mut canvas, &theme, Rect::new(PAD, 0.0, 111.0, 49.0), 1248.0, Some(1312.0), "native");
         let picture = canvas.finish(0.0);
         for row in picture.pixels.chunks_exact(135) {
             assert!(row[123..].iter().all(|pixel| *pixel == theme.bg.0));

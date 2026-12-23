@@ -1105,7 +1105,16 @@ fn read(c: &Container, names: Option<Vec<String>>) -> Result<Vec<(String, Vec<u8
     let version = current_named(&c.dir, &c.name)
         .map_err(|e| io_error!("load_read_base", e))?
         .ok_or(BLOB_NOT_FOUND)?;
-    read_version(&version, names)
+    let result = read_version(&version, names)?;
+    // Report actual story data reads, excluding header-only enumeration. Never
+    // put user-provided strings, file paths or save contents in this diagnostic.
+    if let Some(slot) = version.name.strip_prefix("SARC")
+        && slot.len() == 4 && slot.bytes().all(|b| b.is_ascii_digit())
+        && result.iter().any(|(name, data)| name == "Save Game Data" && !data.is_empty())
+    {
+        tracing::info!(slot, "story save data read");
+    }
+    Ok(result)
 }
 
 fn read_version(

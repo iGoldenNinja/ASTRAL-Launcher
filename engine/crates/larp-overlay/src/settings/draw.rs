@@ -16,8 +16,8 @@ pub(super) fn panel(view: &SettingsView, theme: &Theme, scale: f32, opacity: u32
         info(&mut canvas, theme, view);
     }
     footer(&mut canvas, theme, view);
-    canvas.outline(PANEL, 10.0, 1.0, theme.line);
-    canvas.finish(10.0)
+    canvas.outline(PANEL, 8.0, 1.0, theme.line);
+    canvas.finish(8.0)
 }
 
 fn text(c: &mut Canvas, x: f32, y: f32, s: &str, style: TextStyle, colour: Rgb) -> f32 {
@@ -31,16 +31,19 @@ fn centred(c: &mut Canvas, rect: Rect, s: &str, style: TextStyle, colour: Rgb) {
 
 fn header(c: &mut Canvas, t: &Theme, view: &SettingsView) {
     widgets::logo(c, t, Point::new(LOGO.x, LOGO.y), LOGO.width);
+    text(c, LOGO.right() + 8.0, LOGO.center().y, WORDMARK, BRAND, t.fg);
     for (i, rect) in tabs(view) {
-        let colour = if i == view.tab {
-            widgets::accent_slab(c, t, slab(rect));
-            t.on_accent
-        } else if view.hover == Some(Target::Tab(i)) {
-            t.fg
-        } else {
-            t.muted
-        };
+        let selected = i == view.tab;
+        let hover = view.hover == Some(Target::Tab(i));
+        if hover {
+            c.surface(rect, 7.0, t.surface);
+        }
+        let colour = if selected { t.accent } else if hover { t.fg } else { t.muted };
         centred(c, rect.inset(5.0), &view.tabs[i], TAB, colour);
+        if selected {
+            let line = Rect::new(rect.x + 9.0, LEAD.y - 4.0, (rect.width - 18.0).max(0.0), 3.0);
+            c.rounded(line, 1.5, t.accent);
+        }
     }
     let hover = view.hover == Some(Target::Close);
     if hover {
@@ -54,37 +57,40 @@ fn header(c: &mut Canvas, t: &Theme, view: &SettingsView) {
 }
 
 fn lead(c: &mut Canvas, t: &Theme, view: &SettingsView) {
+    c.surface(LEAD, 0.0, t.surface);
     for y in [LEAD.y, LEAD.bottom() - 1.0] {
         c.fill(rule(LEAD.x, y, LEAD.right()), t.line);
     }
     let middle = LEAD.center().y;
-    let mut width = LEAD.width;
-    if let Some(fps) = view.fps.filter(|v| v.is_finite() && *v >= 0.0) {
-        let unit = TextStyle::new(Face::ItalicBold, 14.0);
-        let number = TextStyle::new(Face::ItalicBlack, 32.0);
-        let y = baseline(middle, number);
-        let unit_x = LEAD.right() - measure("FPS", unit);
-        let digits = format!("{fps:.0}");
-        let x = unit_x - 6.0 - measure(&digits, number);
-        c.text(Point::new(x, y), &digits, number, t.fg);
-        c.text(Point::new(unit_x, y), "FPS", unit, t.muted);
-        width = x - EDGE - 16.0;
-    }
+    let (digits, style) = rate_text(view.fps);
+    text(c, RATE.x, middle, &digits, style, t.fg);
+    let unit_x = RATE.right() - measure(RATE_LABEL, RATE_STYLE);
+    text(c, unit_x, middle + 1.0, RATE_LABEL, RATE_STYLE, t.accent);
+
+    let divider = RATE.right() + INSET;
+    let x = divider + INSET;
+    c.fill(Rect::new(divider, LEAD.y + 13.0, 1.0, LEAD.height - 26.0), t.line_strong);
+    let right = if view.vram.is_some() {
+        c.fill(Rect::new(VRAM.x, LEAD.y + 13.0, 1.0, LEAD.height - 26.0), t.line_strong);
+        VRAM.x - INSET
+    } else {
+        LEAD.right() - EDGE
+    };
+    let width = right - x;
     if let Some(limit) = &view.limiter {
-        let mut detail = String::new();
-        for s in [&limit.figure, &limit.tip].into_iter().flatten().filter(|s| !s.is_empty()) {
-            if !detail.is_empty() {
-                detail.push(' ');
-            }
-            detail.push_str(s);
-            if !s.ends_with(['.', '!', '?']) {
-                detail.push('.');
-            }
-        }
-        let y = if detail.is_empty() { middle } else { middle - 9.5 };
+        let title = TextStyle::new(Face::Bold, 16.0);
+        let tip = limit.tip.as_deref().unwrap_or_default().trim();
+        let y = if tip.is_empty() { middle } else { middle - 10.0 };
         let colour = if limit.urgent { t.warn } else { t.fg };
-        text(c, EDGE, y, &fit(&limit.headline, TITLE, width), TITLE, colour);
-        text(c, EDGE, middle + 11.5, &fit(&detail, NOTE, width), NOTE, t.muted);
+        let headline = fit(&limit.headline, title, width);
+        let end = x + text(c, x, y, &headline, title, colour);
+        if let Some(figure) = &limit.figure {
+            let stat = fit(figure, NOTE, (right - end - 12.0).max(0.0));
+            text(c, right - measure(&stat, NOTE), y, &stat, NOTE, t.muted);
+        }
+        text(c, x, middle + 11.0, &fit(tip, NOTE, width), NOTE, t.muted);
+    } else {
+        text(c, x, middle, "Native FPS excludes generated frames.", BODY, t.muted);
     }
 }
 
@@ -104,7 +110,11 @@ fn list(c: &mut Canvas, t: &Theme, view: &SettingsView) {
                     if *major {
                         c.fill(rule(LABEL_X, rect.y, right), t.line);
                     }
-                    text(c, LABEL_X, y, &fit(title, style, right - LABEL_X), style, t.fg);
+                    let title = fit(title, style, right - LABEL_X);
+                    let end = LABEL_X + text(c, LABEL_X, y, &title, style, t.accent);
+                    if !major && end + 20.0 < right {
+                        c.fill(rule(end + 12.0, y, right), t.line);
+                    }
                     let mut y = rect.y + line.note_top;
                     for note in &line.notes {
                         text(c, LABEL_X, y + NOTE_HEIGHT / 2.0, note, NOTE, t.muted);
@@ -124,7 +134,10 @@ fn list(c: &mut Canvas, t: &Theme, view: &SettingsView) {
 fn row(c: &mut Canvas, t: &Theme, view: &SettingsView, i: usize, rect: Rect, setting: &Setting) {
     let selected = view.selected == i;
     if selected {
-        c.surface(rect, 8.0, t.surface);
+        c.surface(rect, 7.0, t.surface);
+        c.rounded(Rect::new(rect.x + 3.0, rect.y + 8.0, 3.0, rect.height - 16.0), 1.5, t.accent);
+    } else if view.hover == Some(Target::Row(i)) {
+        c.surface(rect, 7.0, t.panel);
     }
     let y = rect.center().y;
     let control = control_rect(&setting.control, y);
@@ -184,17 +197,19 @@ fn card(c: &mut Canvas, t: &Theme, rect: Rect) {
 }
 
 fn vram(c: &mut Canvas, t: &Theme, memory: &Vram) {
-    card(c, t, VRAM);
-    let y = VRAM.y + 24.0;
+    let y = VRAM.y + 21.5;
     let bold = TextStyle::new(Face::Bold, BODY.size);
-    text(c, BAR.x, y, "VRAM in use", bold, t.fg);
+    let label = text(c, BAR.x, y, "VRAM in use", bold, t.fg);
     let gb = |bytes: u64| bytes as f64 / 1_073_741_824.0;
-    let limit = memory.target.unwrap_or(memory.budget);
-    let suffix = if limit == 0 { " GB".into() } else { format!(" of {:.1} GB", gb(limit)) };
-    let x = BAR.right() - measure(&suffix, BODY);
-    let used = format!("{:.1}", gb(memory.used));
-    text(c, x - measure(&used, bold), y, &used, bold, t.fg);
-    text(c, x, y, &suffix, BODY, t.muted);
+    let limit = memory.target.filter(|&n| n > 0).unwrap_or(memory.budget);
+    let mut reading = format!("{:.1}", gb(memory.used));
+    if limit > 0 {
+        reading.push_str(&format!(" of {:.1}", gb(limit)));
+    }
+    reading.push_str(" GB");
+    let value = fit(&reading, BODY, (BAR.width - label - 8.0).max(0.0));
+    let ink = if limit > 0 && memory.used > limit { t.warn } else { t.muted };
+    text(c, BAR.right() - measure(&value, BODY), y, &value, BODY, ink);
     widgets::vram_bar(c, t, BAR, memory);
 }
 
@@ -216,6 +231,9 @@ fn info(c: &mut Canvas, t: &Theme, view: &SettingsView) {
     for line in &layout.about {
         text(c, x, y, line, BODY, t.muted);
         y += NOTE_HEIGHT;
+    }
+    if layout.fact_count > 0 {
+        c.fill(rule(x, layout.facts_y - 6.0, x + INNER), t.line);
     }
     y = layout.facts_y + NOTE_HEIGHT / 2.0;
     for (label, value) in view.info.facts.iter().take(layout.fact_count) {
@@ -250,5 +268,8 @@ fn footer(c: &mut Canvas, t: &Theme, view: &SettingsView) {
     if let Some(status) = &view.status {
         let s = fit(&status.text, style, (x - left - 7.0).max(0.0));
         text(c, left, y, &s, style, if status.problem { t.danger } else { t.fg });
+    } else if left + 165.0 < x && view.rows.iter().any(|r| matches!(r, Row::Setting(s) if s.changed)) {
+        c.circle(Point::new(left, y), DOT_RADIUS, t.accent);
+        text(c, left + 10.0, y, "Changed from default", style, t.muted);
     }
 }

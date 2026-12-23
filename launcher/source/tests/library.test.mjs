@@ -113,11 +113,11 @@ test('Cancel clears the selected release and a later confirmation must be explic
   assert.deepEqual(installs,[{id:'vodka',version:'2.0.0',sha256:release.sha256}])
 })
 
-async function updateHarness({checks=true,due=true,installed=true,offline=false,pending=[]}={}){
+async function updateHarness({checks=true,due=true,installed=true,offline=false,pending=[],pendingMod=null,mod=null,modOffline=false}={}){
   const handlers={},calls=[],notifications={hidden:true},badge={hidden:true}
   const builds=['fork','vodka','larp'].map(id=>({id,version:'1.1.4',installed:id==='fork'&&installed,active:id==='fork'}))
   const release={id:'fork',filename:'astral-portable-v2-win64.zip',sha256:'b'.repeat(64),version:'1.1.5',size:25000000,newer:installed,url:'https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/v1.1.5'}
-  const info={startupChecks:checks,startupDue:due,pending,shared:true,initialized:true,savePath:''}
+  const info={startupChecks:checks,startupDue:due,pending,pendingMod,shared:true,initialized:true,savePath:''}
   class Element{
     constructor(dataset){this.dataset=dataset}
     closest(){return this}
@@ -132,6 +132,11 @@ async function updateHarness({checks=true,due=true,installed=true,offline=false,
       calls.push({cmd,...input})
       if(cmd==='library_info')return info
       if(cmd==='open_link')return
+      if(cmd==='scan_mod_updates'){
+        if(modOffline)throw Error('Publisher unavailable')
+        return mod
+      }
+      if(cmd==='update_homestead')return
       if(cmd==='scan_channel'){
         if(offline)throw Error('offline')
         return input.id==='fork'?release:{...release,id:input.id,newer:false}
@@ -146,7 +151,7 @@ async function updateHarness({checks=true,due=true,installed=true,offline=false,
     {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText
   new Script(js).runInNewContext(context)
   const lib=context.exports
-  await lib.prepareLibrary({builds,blocked:()=>false,flush:async()=>{}})
+  await lib.prepareLibrary({builds,blocked:()=>false,flush:async()=>{},refreshMods:async()=>{calls.push({cmd:'refresh'})}})
   lib.checkAtStartup()
   lib.checkAtStartup()
   await new Promise(resolve=>setImmediate(resolve))
@@ -210,4 +215,63 @@ test('Home setup and game errors take precedence over update banners',()=>{
   const css=readFileSync(new URL('../src/library.css',import.meta.url),'utf8')
   assert.match(css,/#app-frame:has\(#notice:not\(\[hidden\]\)\) #h-available \{display:none\}/)
   assert.match(css,/#app-frame:not\(\.is-home\) #h-available/)
+})
+
+test('Homestead appears under Mods with separate approval, retained offers and no build change',async()=>{
+  const mod={installed:'0.3.0',version:'0.3.1',size:80059869,sha256:'d'.repeat(64),newer:true}
+  const {lib,calls,dialog,badge,notifications,click}=await updateHarness({mod})
+  assert.equal(calls.filter(c=>c.cmd==='scan_mod_updates').length,1)
+  assert.equal(badge.textContent,'2')
+  assert.ok(!dialog.open && !notifications.hidden)
+  assert.match(notifications.textContent,/Homestead 0\.3\.1/)
+  lib.openLibrary()
+  assert.match(dialog.innerHTML,/Auto updates only appear for ASTRAL supported mods\./)
+  assert.match(dialog.innerHTML,/data-update-mod="homestead"/)
+  await click({updateMod:'homestead'})
+  assert.match(dialog.innerHTML,/Download Homestead 0\.3\.1/)
+  assert.ok(dialog.innerHTML.includes(mod.sha256))
+  await click({back:''})
+  assert.equal(calls.filter(c=>c.cmd==='update_homestead').length,0)
+  const reload=await updateHarness({due:false,pendingMod:mod})
+  assert.equal(reload.calls.length,1)
+  assert.equal(reload.badge.textContent,'1')
+  assert.ok(!reload.badge.hidden && reload.notifications.hidden)
+  await click({updateMod:'homestead'})
+  await click({confirm:''})
+  assert.deepEqual(calls.filter(c=>c.cmd==='update_homestead'),[
+    {cmd:'update_homestead',version:mod.version,sha256:mod.sha256}])
+  assert.equal(calls.filter(c=>c.cmd==='refresh').length,1)
+  assert.equal(calls.filter(c=>c.cmd==='install_channel').length,0)
+  assert.equal(badge.textContent,'1')
+  assert.doesNotMatch(dialog.innerHTML,/data-update-mod=/)
+})
+
+test('Disabled checks, missing mod and unreachable publisher do not interrupt other updates',async()=>{
+  const disabled=await updateHarness({checks:false,due:false})
+  assert.equal(disabled.calls.length,1)
+  disabled.lib.openLibrary()
+  await disabled.click({scan:''})
+  assert.equal(disabled.calls.filter(c=>c.cmd==='scan_mod_updates').length,1)
+  assert.match(disabled.dialog.innerHTML,/Install Homestead from Mods/)
+  assert.doesNotMatch(disabled.dialog.innerHTML,/data-update-mod=/)
+  const offline=await updateHarness({modOffline:true})
+  assert.ok(!offline.dialog.open)
+  assert.match(offline.notifications.textContent,/ASTRAL Launcher/)
+  offline.lib.openLibrary()
+  assert.match(offline.dialog.innerHTML,/Publisher unavailable/)
+  assert.match(offline.dialog.innerHTML,/data-fetch="fork"/)
+  assert.doesNotMatch(offline.dialog.innerHTML,/data-update-mod=/)
+})
+
+test('First install replaces the empty Mods hint without enabling background checks',async()=>{
+  const {lib,dialog,click,calls}=await updateHarness({checks:false,due:false})
+  lib.openLibrary()
+  await click({scan:''})
+  const count=calls.length
+  assert.match(dialog.innerHTML,/Install Homestead from Mods/)
+  lib.syncHomestead(true,'0.3.0')
+  assert.doesNotMatch(dialog.innerHTML,/Install Homestead from Mods/)
+  assert.match(dialog.innerHTML,/Installed 0\.3\.0/)
+  assert.match(dialog.innerHTML,/Use Check now/)
+  assert.equal(calls.length,count)
 })

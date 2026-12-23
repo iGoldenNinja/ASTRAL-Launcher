@@ -9,7 +9,7 @@ registerHooks({
     return next(/^(\.\/locales\/|\.\/(controls|ui|i18n)$)/.test(specifier) ? specifier + '.ts' : specifier, context)
   },
 })
-const { renderMods, renderTrainer, trainerHint } = await import('../src/mods.ts')
+const { renderMods, renderTrainer, trainerHint, transferText, updateModMeter } = await import('../src/mods.ts')
 
 function fixture() {
   return {
@@ -136,4 +136,26 @@ test('Homestead can always be switched off after a conflict or missing download'
     html = renderMods(list, '', false, true, false, true)
     assert.match(html, /id="homestead-toggle"[^>]* disabled/)
   }
+})
+
+test('Homestead transfer uses real bytes, distinguishes verification and resets on retry', () => {
+  const list = { ...fixture(), homestead: { installed: false, version: '0.3.0', state: 'ready', size: 80059869 } }
+  const p = { received: 40029935, size: 80059869, verifying: false }
+  const downloading = renderMods(list, '', false, true, false, false, true, p)
+  assert.match(downloading, /50% · 38.2 \/ 76.4 MiB/)
+  assert.match(downloading, /data-mod-meter.*max="80059869" value="40029935"/)
+  assert.doesNotMatch(downloading, /homestead-toggle/)
+  const waiting = renderMods(list, '', false, true, false, false, true)
+  assert.match(waiting, /0% · 0.0 \/ 76.4 MiB/)
+  const failed = renderMods(list, '', false, false)
+  assert.doesNotMatch(failed, /data-mod-meter|Verifying/)
+  const elements = { '[data-mod-meter]':{}, '[data-mod-size]':{}, '#homestead-download':{} }
+  const ui = {querySelector: selector => elements[selector]}
+  updateModMeter(ui, p)
+  assert.equal(elements['[data-mod-meter]'].value, p.received)
+  updateModMeter(ui, { ...p, received: p.size, verifying:true })
+  assert.match(elements['[data-mod-size]'].textContent, /^Verifying · 100%/)
+  assert.match(elements['#homestead-download'].textContent, /Verifying/)
+  assert.equal(transferText({ ...p, size:0 }), 'Connecting…')
+  assert.match(transferText({ ...p, received: p.size+1 }), /^99%/)
 })

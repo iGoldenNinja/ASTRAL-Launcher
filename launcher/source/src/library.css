@@ -84,3 +84,7 @@
 
 .lib-project {background:none;border:0;color:var(--fg-muted);font:inherit;font-size:11px;padding:3px 2px;cursor:pointer}
 .lib-project:hover,.lib-project:focus-visible {text-decoration:underline;color:inherit}
+
+#lib-mods { margin:12px 0 8px; border-top:1px solid var(--line); padding-top:13px }
+#lib-mods>small, #lib-mods>p { display:block; color:var(--fg-muted); font-size:12px; margin:4px 0; line-height:1.45 }
+#lib-mods>p.err { color:var(--danger) }

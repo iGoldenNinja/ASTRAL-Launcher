@@ -14,7 +14,7 @@ export type Language =
   | 'pl'
   | 'tr'
   | 'ko'
-export type Tab = 'Play' | 'Setup' | 'Settings' | 'Mods' | 'Runtimes' | 'Console'
+export type Tab = 'Play' | 'Setup' | 'Settings' | 'Mods' | 'Saves' | 'Runtimes' | 'Console'
 export type ProcessKind = 'play' | 'shaders' | 'profile'
 export type SettingsTab = 'graphics' | 'upscaling' | 'keybinds' | 'game' | 'advanced'
 export type SprintMode = 'click' | 'hold' | 'tap' | 'holda'
@@ -59,6 +59,7 @@ export interface LaunchOptions {
   ultrawide: boolean
   astralTrainer: boolean
   astralHomestead: boolean
+  astralHomesteadSha: string
   disableNativeMods: boolean
   allowTearing: boolean
   vsync: boolean

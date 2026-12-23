@@ -66,3 +66,8 @@
   .mod-head, .mod-folder { align-items: flex-start; gap: 8px; }
   .mod-row, .mod-folder { padding-inline: 6px; }
 }
+
+.mod-meter { display:flex; align-items:center; gap:15px; min-height:24px; font-weight:600; font-size:13px; font-variant-numeric:tabular-nums }
+.mod-meter progress { accent-color:var(--accent); flex:1; min-width:60px; height:12px }
+.mod-meter span { white-space:nowrap }
+@media(max-width:510px){.mod-meter { flex-wrap:wrap; gap:4px }}

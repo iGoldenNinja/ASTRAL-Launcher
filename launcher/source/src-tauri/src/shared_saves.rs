@@ -278,7 +278,10 @@ fn session_record(path: &Path) -> Result<Option<Session>> {
 }
 
 fn inventory(base: &Path) -> Result<SessionIndex> {
-    let root = pool(base);
+    inventory_at(&pool(base))
+}
+
+fn inventory_at(root: &Path) -> Result<SessionIndex> {
     let path = root.join("backups");
     let mut sessions = Vec::new();
     if !matches!(fs::symlink_metadata(&root), Err(e) if e.kind() == io::ErrorKind::NotFound) {
@@ -381,7 +384,7 @@ pub(crate) async fn session_backups(state: tauri::State<'_, crate::Launcher>) ->
 // Hash names, entry types and contents, including empty directories and any
 // extra files. Keep the exact set checked so a new entry cannot be swept up by
 // recursive removal. The marker is private metadata, outside the save tree.
-fn inspect_copy(root: &Path) -> Result<(u64, String, Vec<(PathBuf, bool)>)> {
+pub(crate) fn inspect_copy(root: &Path) -> Result<(u64, String, Vec<(PathBuf, bool)>)> {
     use sha2::{Digest, Sha256};
     require_dir(root)?;
     let mut hash = Sha256::new();
@@ -461,7 +464,7 @@ fn snapshot(base: &Path, id: &str) -> Result<()> {
 fn keep_previous(index: &SessionIndex, budget: u64, incoming: u64) -> Result<usize> {
     let mut used = incoming;
     let mut keep = 0;
-    for record in index.sessions.iter().take(SESSION_LIMIT - 1) {
+    for record in index.sessions.iter().take(index.limit - 1) {
         let (bytes, partial) = measure_tree(&index.path.join(&record.folder));
         ensure!(!partial, "Could not measure backup {}. Close open files and check permissions.", record.folder);
         let Some(total) = used.checked_add(bytes).filter(|&n| n <= budget) else { break };
@@ -475,10 +478,30 @@ fn keep_previous(index: &SessionIndex, budget: u64, incoming: u64) -> Result<usi
 }
 
 fn snapshot_with(base: &Path, id: &str, budget: u64, copy: impl FnOnce(&Path, &Path) -> Result<u64>) -> Result<()> {
+    snapshot_at(&pool(base), id, budget, SESSION_LIMIT, copy)
+}
+
+// A continued story has its own two recovery points, separate from the main
+// library. Never rotate a player's main backups on behalf of an isolated run.
+pub(crate) fn backup_story(root: &Path, id: &str) -> Result<()> {
+    require_dir(root)?;
+    require_dir(&root.join("data"))?;
+    require_dir(&root.join("data").join(TITLE))?;
+    let path = root.join("backups");
+    if !path.try_exists()? { fs::create_dir(&path)?; }
+    require_dir(&path)?;
+    snapshot_at(root, id, 512 << 20, RECOVERY_FLOOR, copy_tree)
+        .context("Could not back up this story. Your game was not started.")
+}
+
+fn snapshot_at(root: &Path, id: &str, budget: u64, limit: usize,
+               copy: impl FnOnce(&Path, &Path) -> Result<u64>) -> Result<()> {
     ensure!(IDS.contains(&id), "Unknown build");
-    let tree = saves(&data_dir(base));
+    let tree = saves(&root.join("data"));
+    require_dir(&tree)?;
     if fs::read_dir(&tree)?.next().transpose()?.is_none() { return Ok(()); }
-    let old = inventory(base)?;
+    let mut old = inventory_at(root)?;
+    old.limit = limit;
     let now = u64::try_from(SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis())?;
     let stamp = match old.sessions.first() {
         Some(last) => now.max(last.stamp.checked_add(1).context("Invalid backup timestamp")?),
@@ -583,6 +606,27 @@ mod tests {
         fs::write(path.join("blobs"), 1_u32.to_le_bytes()).unwrap();
         fs::write(path.join("0"), contents).unwrap();
         path.join("0").strip_prefix(data).unwrap().to_owned()
+    }
+
+    #[test]
+    fn story_recovery_is_independent_and_bounded() -> Result<()> {
+        let f = fixture();
+        let base = f.path();
+        initialize(base)?;
+        let root = base.join("stories-shared/story-0123456789ab");
+        let data = root.join("data");
+        let rel = story(&data, "SARC0003", "v1", b"progress");
+        for i in 0_u8..4 {
+            fs::write(data.join(&rel), [i])?;
+            backup_story(&root, "fork")?;
+        }
+        let index = inventory_at(&root)?;
+        assert_eq!(index.sessions.len(), 2);
+        for (i, session) in index.sessions.iter().enumerate() {
+            assert_eq!(fs::read(index.path.join(&session.folder).join(&rel))?, [3 - i as u8]);
+        }
+        assert!(inventory(base)?.sessions.is_empty());
+        Ok(())
     }
 
     #[test]

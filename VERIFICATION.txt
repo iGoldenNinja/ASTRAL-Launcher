@@ -1,8 +1,22 @@
-ASTRAL Launcher 1.2.2 for Windows x64
+ASTRAL Launcher 1.2.3 for Windows x64
 
-Both ASTRAL.exe and vodka.exe are unsigned. Use the Windows ZIP and
+Both app/ASTRAL.exe and runtime/vodka.exe are unsigned. Use the Windows ZIP and
 checksums from the same release. The GitHub and website ZIP names differ.
 The contents match when their SHA-256 digests agree.
+
+Verify the extracted files before opening ASTRAL. To work with prior
+updaters the ZIP uses runtime/vodka.exe. First start renames that pinned
+file to runtime/ASTRAL.exe. It retains the exact recorded SHA-256.
+
+Optional Discord activity starts off. It connects locally to the Discord
+desktop client only for Play and sends the game PID, title, artwork and
+start time. Review your activity privacy settings before enabling it.
+
+Check Saves with a disposable profile. Latest follows the normal library.
+Pinning a valid slot and pressing Play twice creates two independent stories.
+Confirm the chosen slot in each story and verify the originals did not change.
+New Prologue begins empty. Continue latest uses that story's own progress.
+Save and reload before relying on a story or changing builds.
 
 Integrity
 
@@ -64,7 +78,7 @@ Checks you can repeat in a disposable environment
     generation both ways. Check for a dark panel in the top right when
     no preference is set. Change the corner in F10 and test save and reset.
 
-Optional downloads in 1.2.2
+Optional downloads introduced in 1.2.2
 
 Homestead 0.3.0 comes directly from seven on GTA HUB on request.
 Windows ZIP SHA-256

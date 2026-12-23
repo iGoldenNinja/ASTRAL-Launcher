@@ -1,4 +1,4 @@
-# Build ASTRAL 1.2.2 for Windows x64
+# Build ASTRAL 1.2.3 for Windows x64
 
 The release uses the ASTRAL launcher in **launcher/source** and the runtime in **engine**. The launcher nested under engine is upstream reference material. Build from the tagged checkout or verified source ZIP. Use a new working folder on local NTFS, separate from your game and previous installation.
 
@@ -59,7 +59,7 @@ For engine unit tests use the engine flags and a fresh target directory. From en
 cargo test --locked --offline --release --lib -p larp-gpu -p larp-hle -p larp-overlay -p larp-formats -- --test-threads=3
 ~~~
 
-The runtime is based on [VODKA 0.8.0](https://git.gtahub.st/github/skuza-oss--vodka/releases/tag/v0.8.0). ASTRAL embeds the stamp VODKA-BUILD-ID:ASTRAL-1.2.2; in both executables. Packaging renames larp-launcher.exe to app/ASTRAL.exe. The executable files are unsigned. The source guard in engine/crates/larp-core/src/policy.rs uses the compile-time CARGO_MANIFEST_DIR. This path protects a source tree from accidental game data placement. A different root may change the runtime bytes. Other tools and environment differences can affect reproducibility too.
+The runtime is based on [VODKA 0.8.0](https://git.gtahub.st/github/skuza-oss--vodka/releases/tag/v0.8.0). ASTRAL embeds the stamp VODKA-BUILD-ID:ASTRAL-1.2.3; in both executables. Packaging renames larp-launcher.exe to app/ASTRAL.exe. The executable files are unsigned. The source guard in engine/crates/larp-core/src/policy.rs uses the compile-time CARGO_MANIFEST_DIR. This path protects a source tree from accidental game data placement. A different root may change the runtime bytes. Other tools and environment differences can affect reproducibility too.
 
 ## Rebuild the optional story trainer
 
@@ -88,10 +88,10 @@ Keep the full [shader inventory](SHADERS.txt) together including the NVIDIA over
 
 The launcher uses BLAKE3 to check VSH5 key-bound bodies and VICBLOB1 payloads before creating NTFS hard links. The runtime rechecks the files and handles device compatibility. Only enable new version pairs in shared_shaders.rs after verifying both file formats, cache keys and temporary-file replacement on both sides. Never link a cache from an engine that modifies a shared file in place.
 
-Use a clean Git checkout with automatic line-ending conversion disabled. The packaging verifier needs the local security/1.2.2-rc branch pointing at the release commit. A source ZIP alone lacks Git history. Use a fresh checkout of the release tag to reconstruct the offline Git bundle. Save the two reference ZIPs under their original names in the build-work folder above.
+Use a clean Git checkout with automatic line-ending conversion disabled. The packaging verifier needs the local security/1.2.3-rc branch pointing at the release commit. A source ZIP alone lacks Git history. Use a fresh checkout of the release tag to reconstruct the offline Git bundle. Save the two reference ZIPs under their original names in the build-work folder above.
 
 ~~~powershell
-git switch -c security/1.2.2-rc v1.2.2
+git switch -c security/1.2.3-rc v1.2.3
 python -B tools/package_candidate.py "$work\astral-portable-v2-win64.zip" "$work\vodka-win64.zip" "$work\engine\release\vodka.exe" "$work\app\release\larp-launcher.exe" "$work\kit" --public-ready --trainer-asi "$work\trainer-build\Astral.asi" --vicehook-dll "$work\vicehook\bin\ViceHook.dll"
 if ($LASTEXITCODE) { throw 'Packaging failed' }
 python -B tools/verify_candidate.py "$work\kit" --git .
@@ -116,3 +116,7 @@ cargo test --release --locked --offline -- --ignored upstream_kit_roundtrip live
 ```
 
 No Homestead package is included in either ASTRAL archive. Review its public project and terms before using it.
+
+For an offline Homestead receipt and staging check, set `ASTRAL_HOMESTEAD_QA` to a disposable folder containing the original `Homestead-0.3.0.zip`, the publisher’s tag metadata as `release.json`, `mod.txt` and `pengvin.txt` with their corresponding `.minisig` files. Run `cargo test --release --locked --offline publisher_archive_round_trip -- --ignored`. Keep those third-party fixtures out of the launcher and source distribution.
+
+Run `cargo test --release --locked --offline website_matches_github_release -- --ignored` for a live, read-only check of the current Windows release. Cargo uses local dependencies while the test itself contacts the public release endpoints.

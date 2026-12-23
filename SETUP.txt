@@ -1,4 +1,4 @@
-ASTRAL Launcher 1.2.2 for Windows x64
+ASTRAL Launcher 1.2.3 for Windows x64
 One launcher for ASTRAL, VODKA and LARP
 
 Switch builds with shared graphics settings and a shared copy of your story
@@ -6,10 +6,10 @@ saves. Check your PC locally and choose how many physical cores to use when
 preparing shaders. ASTRAL is an independent fork of VODKA 0.8.0. This release
 includes the ASTRAL runtime and the F10 menu. It contains no game or save data.
 
-Updating from public ASTRAL 1.1.4, 1.1.5, 1.2.0 or 1.2.1
+Updating from public ASTRAL 1.1.4, 1.1.5, 1.2.0, 1.2.1 or 1.2.2
 
 Back up your saves separately. With the game closed, use Updates & saves
-> Build updates > Check now. Review ASTRAL 1.2.2. Choose Download & install
+> Build updates > Check now. Review ASTRAL 1.2.3. Choose Download & install
 and reopen ASTRAL to use the updated launcher. Confirm your selected build
 and save location. Prepare shaders again if prompted. The first run may
 take longer. The update installs a new ASTRAL runtime alongside older ones.
@@ -40,7 +40,7 @@ Both executable files are unsigned. Check the release source and compare
 the ZIP's SHA-256 with SHA256SUMS.txt before opening it. For example, in
 PowerShell in your downloads folder, run
 
-  Get-FileHash .\ASTRAL-1.2.2-Windows.zip -Algorithm SHA256
+  Get-FileHash .\ASTRAL-1.2.3-Windows.zip -Algorithm SHA256
 
 For GitHub downloads use astral-portable-v2-win64.zip in the command
 and compare the result with the matching line in GitHub's SHA256SUMS.txt.
@@ -80,12 +80,33 @@ Press F9 for the simple view, again for the full debug panel and once
 more to hide it. Wide uses a dark background even in a light launcher.
 The default corner is top right. Your saved choice takes priority.
 Use F10 > Display to choose a corner and adjust the size or opacity.
-With frame generation on, the large FPS number includes generated frames.
-Real FPS and the frame-time graph refer to the game's own frames.
+Choose Native or Output for the main rate. Output includes generated frames.
+Average FPS (native) uses the game's frames over the last 30 seconds.
+Choose 10, 30 or 60 seconds, or Session. F10 shows the same average with F9
+hidden. Toggle the F9 graph, frame lows, resolution, average or pipeline
+details independently. The reading appears after the first sampling period.
+
+Game on Discord
+
+Open the Discord icon in the launcher and turn on Show gameplay on Discord.
+It starts off. A running Discord desktop app and activity sharing are needed.
+During Play, the launcher sends your local Discord client the game process ID,
+start time, title and logo. Who sees your activity depends on your Discord
+settings. Turn sharing off at any time. This feature does not send game
+paths or saves. Some Discord views can show the older registration name.
+
+Executable names
+
+Open app/ASTRAL.exe. Verify the archive before first use. For compatibility
+with earlier updaters the ZIP contains runtime/vodka.exe. The launcher
+renames its verified ASTRAL engine to runtime/ASTRAL.exe on first start.
+The game file's SHA-256 stays the same. Leave unmodified VODKA and LARP
+files in their original locations. Two ASTRAL.exe processes during play
+are normal. If a file is busy, close the game and reopen the launcher.
 
 Optional ASTRAL Trainer
 
-The menu starts off. It requires game 1.0.2.1 with ASTRAL 1.2.2 or
+The menu starts off. It requires game 1.0.2.1 with ASTRAL 1.2.3 or
 VODKA 0.8.1. Use story mode only. Back up your saves separately first.
 Trainer changes can remain in shared saves even after you turn it off.
 
@@ -109,7 +130,8 @@ Optional Homestead 0.3.0
 1. Close the game and back up the whole save folder. Choose Mods, then
    Download on the Homestead card below ASTRAL Trainer. This downloads
    native code from https://git.gtahub.st/seven/homestead and checks its
-   SHA-256. Nothing is enabled by downloading.
+   SHA-256. Watch the percentage and downloaded size, then wait for
+   verification. Nothing is enabled by downloading.
 2. Review your other mods before turning on Native mods. Clear a custom
    mods folder and disable any adjacent plugins first. Choose Enable on
    Homestead. The launcher checks the supported engine and story 1.0.2.1
@@ -119,7 +141,17 @@ Optional Homestead 0.3.0
    leave Homestead out. Your records are kept. The last diagnostic log
    may be saved in app/addons. Remove personal paths before sharing it.
 
-Use ASTRAL 1.2.2 or the supported VODKA builds shown on the card.
+Checking for Homestead updates
+
+Use Updates & saves > Builds & mods > Check now. Auto updates only appear
+for ASTRAL supported mods. With startup checks enabled, a new Homestead
+version appears in the toolbar badge. Manual imports stay outside these
+checks. Select Download under Mods, review the size and digest and confirm.
+The launcher checks the publisher's signature and the file hash again.
+The previous archive stays in app/addons. Choose Enable in Mods to use
+the new version. If the download stops, use Check now and try again.
+
+Use ASTRAL 1.2.3 or the supported VODKA builds shown on the card.
 The LARP legacy adapter does not offer managed native mods. Third-party
 native code runs with your account privileges. Use only mods you trust.
 
@@ -130,6 +162,31 @@ window. Avoid using Stop to finish a normal session. The game can miss its
 shutdown deadline even when the process exits successfully. The launcher
 warns if the engine reports this condition. Check your latest slot before
 playing again and keep a separate copy before restoring any progress.
+
+Choose a starting save on Windows
+
+Close the game. Open Saves between Mods and Console. The top bar shows what
+Play will use. Latest is the default and opens your normal library. Pin a
+manual or automatic save to restart there on every Play. Each launch makes
+a separate story with its own progress. If the original changes or goes
+missing, choose a start again. A pin does not merge progress back into the
+original library. Saves from an incompatible profile cannot be pinned.
+
+New Prologue creates a separate empty story. The game initializes it on
+Play. Select Player if the game asks, finish any new-game setup and let
+it reach a save point. To resume a separate story, choose its
+Continue latest action. Select Latest at the top to return to the main
+library. In shared mode the selection follows the shared library. In
+separate mode each build has its own choice. Save formats can differ, so
+continue with the original build whenever possible.
+
+Each library keeps up to 32 separate stories under app\stories-<library>.
+A story holds its own data folder and up to two automatic recovery copies
+under backups when you continue. Use Open folder to locate it. Close both
+the game and launcher, then back up the entire story folder before moving
+it to an archive to free space. Older launchers do not list these stories.
+For a clean install or downgrade, keep your old installation and an
+independent backup of all stories, preferences and main saves.
 
 Save import and switching builds
 
@@ -170,7 +227,7 @@ backup was modified, keep it outside the automatic folder. For a cleanup
 error, close any file handles and review the reported .astral-retired-
 folder before removing the remainder manually.
 
-Open Updates & saves > Build updates to review optional downloads from
+Open Updates & saves > Builds & mods to review optional downloads from
 https://git.gtahub.st/github/skuza-oss--vodka and
 https://git.larpcity.xyz/larpcity/larp. You approve each installation.
 If LARP City is unreachable, older or missing installs may be offered the
@@ -183,7 +240,7 @@ runtime asks for essentials, complete that step for the selected build.
 Launcher updates
 
 No GitHub login or repository entry is needed. New installations check once
-at startup. You can switch off Check for updates at startup in Build updates
+at startup. You can switch off Check for updates at startup in Builds & mods
 and still use Check now. A clean install starts with default preferences.
 Users of 1.1.2 must complete the clean installation described above.
 
@@ -198,11 +255,13 @@ ASTRAL reads a small announcement from astral-launcher-win.pages.dev. For
 each newer release it requires the same version, ZIP size and SHA-256 from
 iGoldenNinja/ASTRAL-Launcher on GitHub. An unavailable or mismatched source
 blocks the update. The check sends no hardware inventory, saves, game path
-or account tokens.
+or account tokens. Approved launcher downloads come from the ASTRAL
+website through Cloudflare R2. If that service is temporarily unavailable
+before the download starts, GitHub can supply the same approved ZIP.
 
 Returning to an earlier release
 
-Open Updates & saves > Build updates > Release history or visit
+Open Updates & saves > Builds & mods > Release history or visit
 https://astral-launcher-win.pages.dev/history. Compare the full SHA-256
 before extraction. Close the game and launcher. Keep the current installation
 and your independent backup. Extract the chosen release in a different,

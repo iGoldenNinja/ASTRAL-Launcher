@@ -16,6 +16,9 @@ mod cpu;
 mod hardware;
 mod mods;
 mod pcsetup;
+mod engine_name;
+mod save_loader;
+mod presence;
 mod process;
 mod shader_limit;
 mod runtimes;
@@ -33,13 +36,14 @@ use anyhow::{Context, Result, ensure};
 use config::{Config, LaunchOptions, validate_path};
 use serde::Serialize;
 use settings::Values;
-use tauri::{AppHandle, Manager, State, WindowEvent, async_runtime};
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent, async_runtime};
 
 #[derive(Clone)]
 struct Launcher {
     base: PathBuf,
     operations: Arc<Mutex<()>>,
     settings_io: Arc<Mutex<bool>>,
+    discord: presence::Controller,
     runner: process::Runner,
 }
 
@@ -312,7 +316,7 @@ async fn install_update(
 const COMMUNITY_LINKS: &[(&str, &str)] = &[
     ("fluxer", "https://fluxer.gg/KWtkSeP9"),
     ("kofi", "https://ko-fi.com/skuza"),
-    ("astral-trainer", "https://github.com/iGoldenNinja/ASTRAL-Launcher/blob/v1.2.2/trainer/payload/Trainer.md"),
+    ("astral-trainer", "https://github.com/iGoldenNinja/ASTRAL-Launcher/blob/v1.2.3/trainer/payload/Trainer.md"),
     ("astral-history", "https://astral-launcher-win.pages.dev/history"),
     ("larpcity-releases", "https://git.larpcity.xyz/larpcity/larp"),
     ("vodka-releases", "https://git.gtahub.st/github/skuza-oss--vodka"),
@@ -320,8 +324,8 @@ const COMMUNITY_LINKS: &[(&str, &str)] = &[
     ("nvidia-driver", "https://www.nvidia.com/en-us/geforce/drivers/"),
 ];
 
-/// The folder `vodka.exe` runs from (its runtimes, the MFG ini), or the
-/// launcher's own folder when vodka.exe is not chosen yet.
+/// The folder the engine runs from (its runtimes, the MFG ini), or the
+/// launcher's own folder when an engine is not chosen yet.
 fn runtime_root(state: &Launcher, config: &Config) -> PathBuf {
     process::runtime_dir(&config.paths.larp_exe).unwrap_or_else(|_| state.base.clone())
 }
@@ -413,9 +417,25 @@ fn change_mod<T>(state: &Launcher, change: impl FnOnce() -> Result<T>) -> Reply<
 }
 
 #[tauri::command]
-async fn download_homestead(state: State<'_, Launcher>) -> Reply<()> {
+async fn download_homestead(app: AppHandle, state: State<'_, Launcher>) -> Reply<()> {
     let state = state.inner().clone();
-    async_runtime::spawn_blocking(move || change_mod(&state, || homestead::install(&state.base)))
+    async_runtime::spawn_blocking(move || change_mod(&state, || homestead::install(&state.base,
+        |p| { let _ = app.emit("homestead-transfer", p); })))
+        .await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn scan_mod_updates(state: State<'_, Launcher>) -> Reply<Option<homestead::Update>> {
+    let base = state.base.clone();
+    async_runtime::spawn_blocking(move || reply(homestead::check(&base)))
+        .await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn update_homestead(app: AppHandle, state: State<'_, Launcher>, version: String, sha256: String) -> Reply<()> {
+    let state = state.inner().clone();
+    async_runtime::spawn_blocking(move || change_mod(&state, || homestead::update(&state.base, &version, &sha256,
+        |p| { let _ = app.emit("homestead-transfer", p); })))
         .await.map_err(|error| error.to_string())?
 }
 
@@ -547,6 +567,7 @@ fn main() {
             let webview_data = base.join("webview");
             fs::create_dir_all(&webview_data)?;
             app.manage(Launcher {
+                discord: presence::Controller::new(&base),
                 base,
                 operations: Arc::default(),
                 settings_io: Arc::default(),
@@ -573,6 +594,11 @@ fn main() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            save_loader::save_library,
+            save_loader::select_startup_save,
+            save_loader::open_story_folder,
+            presence::discord_presence,
+            presence::set_discord_presence,
             bootstrap,
             channels::library_info,
             shared_saves::session_backups,
@@ -601,6 +627,8 @@ fn main() {
             open_cache,
             list_mods,
             download_homestead,
+            scan_mod_updates,
+            update_homestead,
             check_mods_dir,
             toggle_mod,
             open_mods_folder,

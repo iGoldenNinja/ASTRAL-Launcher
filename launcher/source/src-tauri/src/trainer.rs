@@ -18,7 +18,7 @@ use std::{
 };
 use tempfile::TempDir;
 
-const ASTRAL: &str = "1138256b9c97000178f7c39422560e6ca3f8806345777e058a46403c4858abc5";
+const ASTRAL: &str = "bc86a7e007495b8ce3c27825a373f6b41bcd4716df639b3a0ee500d5ef2d0ca5";
 const VODKA: &str = "f48d913f99a127c7f398f8f8f375a77fc6ed1d9192754c05b188052cdefda0a5";
 const STORY: &str = "e95020b2fa4a721db3df59fdecf75621730ac559d8835252f6c3b658d5a08993";
 const FILES: &str = include_str!("../../../../trainer/files.json");
@@ -81,7 +81,7 @@ pub(crate) fn read_file(path: &Path, limit: u64) -> Result<fs::File> {
     Ok(f)
 }
 
-fn digest(path: &Path, expected: &str, limit: u64) -> Result<()> {
+pub(crate) fn digest(path: &Path, expected: &str, limit: u64) -> Result<()> {
     let mut h = Sha256::new();
     let n = io::copy(&mut read_file(path, limit)?.take(limit + 1), &mut h)?;
     ensure!(
@@ -91,7 +91,7 @@ fn digest(path: &Path, expected: &str, limit: u64) -> Result<()> {
     Ok(())
 }
 
-fn checked_dir(root: &Path, dir: &Path) -> Result<()> {
+pub(crate) fn checked_dir(root: &Path, dir: &Path) -> Result<()> {
     ensure!(
         root.is_absolute() && plain_dir(root),
         "Invalid installation"
@@ -196,9 +196,9 @@ fn policy(c: &Config, no_mods: bool, inherited: bool) -> Result<(), Status> {
     Ok(())
 }
 
-fn pin(id: &str, version: &str) -> Option<&'static str> {
+pub(crate) fn pin(id: &str, version: &str) -> Option<&'static str> {
     match (id, version) {
-        ("fork", "1.2.2") => Some(ASTRAL),
+        ("fork", "1.2.3") => Some(ASTRAL),
         ("vodka", "0.8.1") => Some(VODKA),
         _ => None,
     }
@@ -235,7 +235,7 @@ fn checked(base: &Path, c: &Config) -> Result<BTreeMap<String, Vec<u8>>, Status>
     let builds = astral::builds(base).map_err(|_| Status::Build)?;
     let fork = builds
         .iter()
-        .find(|b| b.id == "fork" && b.version == "1.2.2")
+        .find(|b| b.id == "fork" && b.version == "1.2.3")
         .ok_or(Status::Package)?;
     let release = fork
         .paths
@@ -362,7 +362,7 @@ pub(crate) fn attach(
         return Err(Status::NativeOff);
     }
     let trainer = saved.launch.astral_trainer && c.launch.astral_trainer;
-    let homestead = saved.launch.astral_homestead && c.launch.astral_homestead;
+    let homestead = crate::homestead::selected(base, &saved) && crate::homestead::selected(base, c);
     let mut reason = Status::NativeOff;
     let bytes = if trainer {
         checked(base, c).unwrap_or_else(|error| { reason = error; BTreeMap::new() })
@@ -372,7 +372,7 @@ pub(crate) fn attach(
     let mut session = Session::create(base, bytes).map_err(|_| Status::Storage)?;
     if include {
         // A failed extraction must not make even a partial DLL visible.
-        crate::homestead::stage(base, session.dir.path()).map_err(|_| Status::Package)?;
+        crate::homestead::stage(base, session.dir.path(), &saved, c).map_err(|_| Status::Package)?;
         session.homestead = true;
     }
     child.env("LARP_MODS_DIR", session.dir.path());
@@ -415,7 +415,7 @@ mod tests {
                 .unwrap(),
             "keep"
         );
-        assert_eq!(pin("fork", "1.2.2"), Some(ASTRAL));
+        assert_eq!(pin("fork", "1.2.3"), Some(ASTRAL));
         assert_eq!(pin("vodka", "0.8.1"), Some(VODKA));
         for (id, ver) in [
             ("vodka", "0.8.0"),

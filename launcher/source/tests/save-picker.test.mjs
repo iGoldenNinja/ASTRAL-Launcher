@@ -20,7 +20,7 @@ const chosen = { ...automatic, label: 'Chosen folder', chosen: true }
 function fixture() {
   const requests = []
   const state = {
-    saveSummary: () => 'Shared', confirmSaveCopy: async () => true,
+    startupSaves:{writing:false,blocked:"",refresh(){}}, saveSummary: () => 'Shared', confirmSaveCopy: async () => true,
     edition: () => "vodka", saveFolder: dir => dir, buildDetails: { vodka: ["VODKA"] }, switching: false, externalGame: null,
     config: { paths: { dataDir: 'A' }, launch: {} }, tab: 'Setup', requests,
     setupLoading: false, setupBusy: null, setupResults: {}, saveSources: [automatic],

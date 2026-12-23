@@ -77,7 +77,7 @@ fn repository(id: &str) -> Result<&'static str> {
     }
 }
 
-// The site only announces a stable release. It cannot specify a download URL,
+// The feed only announces a stable release. It cannot specify a download URL,
 // credentials, a different repository or an executable path.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -148,7 +148,7 @@ fn official_release(
 }
 
 // ASTRAL historically used a two-component display version.
-fn version(raw: &str) -> Result<(&str, [u64; 3])> {
+pub(crate) fn version(raw: &str) -> Result<(&str, [u64; 3])> {
     let value = raw.strip_prefix(['v', 'V']).unwrap_or(raw);
     let mut parts = [0; 3];
     let mut fields = value.split('.');
@@ -207,7 +207,7 @@ pub(crate) fn get(client: &Client, url: &str) -> Result<reqwest::blocking::Respo
     }
 }
 
-fn small(client: &Client, url: &str, limit: u64) -> Result<Vec<u8>> {
+pub(crate) fn small(client: &Client, url: &str, limit: u64) -> Result<Vec<u8>> {
     let mut data = Vec::new();
     get(client, url)?.take(limit + 1).read_to_end(&mut data)?;
     ensure!(data.len() as u64 <= limit, "Release metadata exceeds the size limit");
@@ -475,15 +475,17 @@ fn extract(reader: impl Read + Seek, id: &str, root: &Path) -> Result<()> {
             let count = io::copy(&mut (&mut member).take(expected + 1), &mut dest)?;
             ensure!(count == expected, "Uncompressed ZIP member size mismatch");
         }
-        if file.eq_ignore_ascii_case(runtime) {
+        let astral_runtime = id == "fork" && relative == Path::new("runtime/ASTRAL.exe");
+        if file.eq_ignore_ascii_case(runtime) || astral_runtime {
             ensure!(!found, "Multiple runtime executables in the release");
             let location = relative.to_string_lossy().replace('\\', "/").to_ascii_lowercase();
             ensure!(matches!((id, location.as_str()),
                 ("larp", "larp/bin/larp.exe") | ("vodka" | "fork", "vodka.exe")
-                    | ("fork", "runtime/vodka.exe")), "Unexpected runtime location");
+                    | ("fork", "runtime/vodka.exe" | "runtime/astral.exe")), "Unexpected runtime location");
             verify_exe(&target).context("Unsupported runtime executable")?;
             found = true;
         } else if id == "fork" && file.eq_ignore_ascii_case("ASTRAL.exe") {
+            ensure!(relative == Path::new("app/ASTRAL.exe"), "Unexpected ASTRAL executable location");
             verify_exe(&target).context("Unsupported ASTRAL launcher executable")?;
         }
     }
@@ -512,7 +514,10 @@ fn check_public_kit(root: &Path, expected: &str) -> Result<()> {
     ensure!(record.version == expected && matches!(record.status.as_str(),
         "public release, unsigned" | "public release, signed"),
         "This package is not the public ASTRAL version you approved.");
-    for name in ["app/ASTRAL.exe", "runtime/vodka.exe"] {
+    let named = root.join("runtime/ASTRAL.exe").is_file();
+    ensure!(named ^ root.join("runtime/vodka.exe").is_file(),"Expected a single ASTRAL runtime");
+    let engine = if named { "runtime/ASTRAL.exe" } else { "runtime/vodka.exe" };
+    for name in ["app/ASTRAL.exe", engine] {
         let hash = record.executable_sha256.get(name).context("Incomplete ASTRAL build record")?;
         let mut actual = Sha256::new();
         let mut file = File::open(root.join(name)).context("Incomplete ASTRAL launcher and engine package")?;
@@ -557,6 +562,41 @@ fn stage(
     Ok(())
 }
 
+// Both endpoints are derived from the official version. No URL comes from
+// the feed or webview. GitHub still independently authenticates the digest.
+// Never retry an altered response or a partial download against another host.
+fn website_zip(raw: &str) -> Result<String> {
+    let (clean, _) = version(raw)?;
+    ensure!(clean == raw && raw.split('.').count() == 3, "Invalid ASTRAL version");
+    Ok(format!("https://astral-launcher-win.pages.dev/ASTRAL-{clean}-Windows.zip"))
+}
+
+fn transient(status: u16) -> bool { matches!(status, 404 | 408 | 429 | 500..=599) }
+
+fn transfer(http: &Client, release: &Release) -> Result<reqwest::blocking::Response> {
+    if release.id != "fork" { return get(http, &release.download_url); }
+    let route = website_zip(&release.version)?;
+    ensure!(release.filename == "astral-portable-v2-win64.zip"
+        && release.download_url == format!("https://github.com/{ASTRAL}/releases/download/v{}/{}",
+                                            release.version, release.filename),
+        "Unexpected ASTRAL release URL");
+    let reply = http.get(route).header(reqwest::header::ACCEPT_ENCODING, "identity")
+        .send().map_err(reqwest::Error::without_url);
+    match reply {
+        Ok(resp) if transient(resp.status().as_u16()) => get(http, &release.download_url),
+        Err(err) if err.is_timeout() || err.is_connect() => get(http, &release.download_url),
+        Ok(resp) => {
+            let header = |key| resp.headers().get(key).and_then(|v| v.to_str().ok());
+            ensure!(resp.status().as_u16() == 200 && resp.content_length() == Some(release.size)
+                && header("x-astral-source") == Some("r2")
+                && header("x-astral-sha256") == Some(release.sha256.as_str()),
+                "Unexpected ASTRAL website response. Nothing was installed.");
+            Ok(resp)
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
 /// Call only after checking the freshly fetched Release against the one
 /// approved by the user. The caller owns the disposable staging directory
 /// and must discard its contents on any error.
@@ -568,7 +608,7 @@ pub(crate) fn download(
     ensure!(release.newer && (1..=archive_limit(&release.id)).contains(&release.size)
         && !release.download_url.is_empty() && digest(&release.sha256)? == release.sha256,
         "This release cannot be installed");
-    let response = get(&client(300)?, &release.download_url)?;
+    let response = transfer(&client(300)?, release)?;
     if let Some(length) = response.content_length() {
         ensure!(length == release.size, "The download size changed since approval");
     }
@@ -580,6 +620,33 @@ mod tests {
     use super::*;
     use std::{cell::Cell, io::Cursor};
     use zip::{ZipWriter, write::SimpleFileOptions};
+
+    #[test]
+    fn website_path_and_fallback_are_scoped() -> Result<()> {
+        assert_eq!(website_zip("1.2.2")?, "https://astral-launcher-win.pages.dev/ASTRAL-1.2.2-Windows.zip");
+        for v in ["../x", "1.2", "v1.2.2", "01.2.2", "1.2.2?url=x", "1.2.2/test", "1.2.2#"] {
+            assert!(website_zip(v).is_err(), "{v}");
+        }
+        for code in [200, 206, 301, 302, 401, 403, 409, 416] { assert!(!transient(code)); }
+        for code in [404, 408, 429, 503] { assert!(transient(code)); }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "explicit public website delivery test"]
+    fn website_matches_github_release() -> Result<()> {
+        let http = client(160)?;
+        let notice = announcement(&http)?;
+        let data = serde_json::from_slice(&small(&http, &latest_url(ASTRAL), MAX_METADATA)?)?;
+        let r = inspect("fork", ASTRAL, "0.0.0", data, &http)?;
+        assert_eq!((&r.version, &r.sha256, r.size), (&notice.version, &notice.sha256, notice.size));
+        let mut resp = transfer(&http, &r)?;
+        assert_eq!(resp.url().as_str(), website_zip(&r.version)?);
+        let root = tempfile::tempdir()?;
+        stage(&r, &mut resp, root.path(), |_, _| {})?;
+        assert!(root.path().join("app/ASTRAL.exe").is_file());
+        Ok(())
+    }
 
     fn fixture(repo: &str, filename: &str) -> Metadata {
         let base = format!("{}/{repo}/releases", origin(repo));
@@ -818,7 +885,7 @@ mod tests {
             "version":"1.10.1", "status":"public release, unsigned",
             "executable_sha256":{"app/ASTRAL.exe":hash,"runtime/vodka.exe":hash}
         });
-        for i in 0..6 {
+        for i in 0..9 {
             let mut manifest = record.clone();
             match i {
                 1 => manifest["status"] = "private review candidate, unsigned".into(),
@@ -826,15 +893,21 @@ mod tests {
                 3 => manifest["executable_sha256"]["runtime/vodka.exe"] = "f".repeat(64).into(),
                 _ => (),
             }
+            let engine = if i >= 6 { "runtime/ASTRAL.exe" } else { "runtime/vodka.exe" };
+            if i >= 6 {
+                let sha = manifest["executable_sha256"].as_object_mut().unwrap().remove("runtime/vodka.exe").unwrap();
+                manifest["executable_sha256"][engine] = if i == 7 { "f".repeat(64).into() } else { sha };
+            }
             let text = manifest.to_string();
-            let mut files = vec![("runtime/vodka.exe", exe.as_slice()), ("BUILD-INFO.json", text.as_bytes())];
+            let mut files = vec![(engine, exe.as_slice()), ("BUILD-INFO.json", text.as_bytes())];
+            if i == 8 { files.push(("runtime/vodka.exe",exe.as_slice())); }
             if i != 4 { files.push(("app/ASTRAL.exe", exe.as_slice())); }
             if i != 5 { files.push(("app/portable-start", crate::channels::PORTABLE_V2)); }
             let zip = zip_fixture(&files);
             offered.size = zip.len() as u64;
             offered.sha256 = format!("{:x}", Sha256::digest(&zip));
             let dir = tempfile::tempdir().unwrap();
-            assert_eq!(stage(&offered, zip.as_slice(), dir.path(), |_,_|{}).is_ok(), i == 0, "case {i}");
+            assert_eq!(stage(&offered, zip.as_slice(), dir.path(), |_,_|{}).is_ok(), matches!(i, 0 | 6), "case {i}");
         }
     }
 
@@ -918,7 +991,12 @@ mod tests {
         let first = fs::read(base.join("builds.json")).unwrap();
         let config = crate::config::Config::load(&base).unwrap();
         assert_eq!(crate::astral::identify(&base, &config).unwrap(), "fork");
-        assert_eq!(config.paths.larp_exe, dir.path().join("runtime/vodka.exe"));
+        // Earlier updaters require the archive name. First open migrates
+        // only the verified game and records its new path.
+        let game = dir.path().join("runtime/ASTRAL.exe");
+        assert_eq!(config.paths.larp_exe, game);
+        assert!(game.is_file());
+        assert!(!dir.path().join("runtime/vodka.exe").exists());
         assert!(config.paths.game_dir.as_os_str().is_empty());
         assert!(config.paths.data_dir.starts_with(&base));
         assert_eq!(crate::astral::builds(&base).unwrap().len(), 3);

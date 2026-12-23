@@ -1,7 +1,7 @@
 import { runtimePlan, vendor } from './runtimePlan'
 import { updateFrameMetrics } from './frameMetrics'
 import { installTrainerIntro } from './trainerIntro'
-import { renderMods, renderTrainer, renderHomestead, type ModChange, type ModList } from './mods'
+import { renderMods, renderTrainer, renderHomestead, updateModMeter, type ModTransfer, type ModChange, type ModList } from './mods'
 import { ShaderStats } from './shaderStats'
 import './mods.css'
 import { invoke } from '@tauri-apps/api/core'
@@ -98,7 +98,9 @@ import './horizon-pages.css'
 import {initShaderLimit, shaderLimitControl} from './shaderLimit'
 import {readinessCard, refreshReadiness} from './readiness'
 import './readiness.css'
-import {checkAtStartup, libraryButton, openLibrary, prepareLibrary, saveFolder, saveSummary} from './library'
+import {checkAtStartup, libraryButton, openLibrary, prepareLibrary, saveFolder, saveSummary, syncHomestead} from './library'
+import {discordButton, openDiscord, prepareDiscord} from './discord'
+import {StartupSaves, installSaveNavigation} from './startupSaves'
 import { overviewValues, quickIcons, dayIcon, nightIcon, moreIcon, strokeIcon } from './horizon'
 import {profiles,matchesProfile} from './profiles'
 
@@ -107,10 +109,11 @@ type BuildInfo = { id:Edition; version:string; installed:boolean; active:boolean
 let builds:BuildInfo[] = []
 let externalGame:string|null=null
 let switching=false
+const startupSaves=new StartupSaves()
 const buildDetails = {
   larp: ['LARP','1.3.1','Legacy controls', '<path d="M12 3 2 9l10 6 10-6-10-6ZM2 14l10 6 10-6"/>'],
   vodka: ['VODKA','0.7.0','Original build','<path d="M12 2.5 21 8v9l-9 5-9-5V8l9-5.5ZM3 8l9 5 9-5M12 13v9"/>'],
-  fork: ['ASTRAL','1.2.2','VODKA 0.8.0 fork','<path d="M6 8v8m12-8c0 6-12 2-12 8"/><circle cx="6" cy="5.5" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="18.5" r="2.5"/>']
+  fork: ['ASTRAL','1.2.3','VODKA 0.8.0 fork','<path d="M6 8v8m12-8c0 6-12 2-12 8"/><circle cx="6" cy="5.5" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="18.5" r="2.5"/>']
 } as const
 function edition():Edition {return builds.find(b=>b.active)?.id ?? 'fork'}
 function releaseLabel(id:Edition):string {
@@ -136,7 +139,7 @@ function buildTiles():string {
 // A completed native selection returns the exact config committed on disk.
 async function changeBuild(id:string|undefined, refresh=false):Promise<void> {
   const next = builds.find(b=>b.id===id)
-  if(!next?.installed || (!refresh && id===edition()) || switching || updateInstalling ||
+  if(!next?.installed || (!refresh && id===edition()) || switching || startupSaves.writing || updateInstalling ||
     isBusyProcess() || runtimeBusy || modsBusy || setupBusy || externalGame) return
   switching=true
   const canvas=el('canvas')
@@ -184,6 +187,7 @@ async function changeBuild(id:string|undefined, refresh=false):Promise<void> {
     savesExtra=null
     saveSourcesNotice=undefined
     externalGame=null
+    void startupSaves.refresh(true)
     setNotice(runtimeError,runtimeError!==undefined)
     closePanels(false)
     if(tab==='Play' && ready && el('pane')?.querySelector('.h-coast')){
@@ -218,6 +222,7 @@ async function checkExternal() {
     const current=await invoke<string|null>('astral_external')
     if (!switching && current!==externalGame && !process?.active) {
       externalGame=current
+      if (!current) void startupSaves.refresh(true)
       updateChrome()
       if (tab === 'Mods') renderPane()
     }
@@ -240,6 +245,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'Setup', label: 'PC Setup', icon: icons.setup },
   { id: 'Settings', label: 'Settings', icon: icons.settings },
   { id: 'Mods', label: 'Mods', icon: icons.mods },
+  { id: 'Saves', label: 'Saves', icon: icons.folder },
   { id: 'Runtimes', label: 'Runtimes', icon: icons.runtimes },
   { id: 'Console', label: 'Console', icon: icons.console },
 ]
@@ -436,6 +442,13 @@ let modsBusy = false
 let modsRequest = 0
 
 let homesteadDownloading = false
+let homesteadProgress: ModTransfer | undefined
+function enabledHomestead(): boolean {
+  const h = mods?.homestead
+  if (!config.launch.astralHomestead) return false
+  if (!h?.sha256) return true
+  return config.launch.astralHomesteadSha ? config.launch.astralHomesteadSha === h.sha256 : h.version === '0.3.0'
+}
 function modsLocked(): boolean {
   return modsBusy || isBusyProcess() || stopping || runtimeBusy || updateInstalling || !!externalGame
 }
@@ -449,6 +462,7 @@ async function refreshMods(): Promise<void> {
     const next = await invoke<ModList>('list_mods', { config })
     if (id !== modsRequest || root !== config.paths.larpExe || extra !== config.paths.modsDir) return
     mods = next
+    if (next.homestead) syncHomestead(next.homestead.installed, next.homestead.version)
     if (tab === 'Mods') renderPane()
   } catch (error) {
     if (id === modsRequest && tab === 'Mods') setNotice(error, true)
@@ -458,6 +472,7 @@ async function refreshMods(): Promise<void> {
 async function changeMods(action: () => Promise<unknown>): Promise<void> {
   if (modsLocked()) { renderPane(); return }
   modsBusy = true
+  updateChrome()
   ++modsRequest
   const focusId = document.activeElement?.id
   if (tab === 'Mods') renderPane()
@@ -467,6 +482,7 @@ async function changeMods(action: () => Promise<unknown>): Promise<void> {
     setNotice(error, true)
   } finally {
     modsBusy = false
+    updateChrome()
     await refreshMods()
     if (tab === 'Mods' && focusId && document.activeElement === document.body) el(focusId)?.focus({ preventScroll: true })
   }
@@ -907,6 +923,8 @@ function getTopbarSubtitle(): string {
       return t('Saves automatically. Restart the game to apply changes.')
     case 'Mods':
       return t('Changes apply the next time you play.')
+    case 'Saves':
+      return 'Choose where your next game begins.'
     case 'Runtimes': {
       const { verified, recommended } = selectedRuntimes()
       return runtimesChecked
@@ -1028,6 +1046,9 @@ function updateChrome(): void {
     } else if (runtimeBusy) {
       statusDot.classList.add('live')
       statusText.textContent = t('Installing…')
+    } else if (homesteadDownloading) {
+      statusDot.classList.add('live')
+      statusText.textContent = homesteadProgress?.verifying ? 'Verifying Homestead…' : 'Downloading Homestead…'
     } else if (externalGame) {
       statusDot.classList.add('warn')
       statusText.textContent='Game open outside ASTRAL'
@@ -1037,6 +1058,9 @@ function updateChrome(): void {
     } else if (process?.failed) {
       statusDot.classList.add('danger')
       statusText.textContent = process.startupError === 'gameFiles' ? t('Check game folder') : t('Last run failed')
+    } else if (ready && startupSaves.blocked) {
+      statusDot.classList.add('warn')
+      statusText.textContent = startupSaves.writing ? 'Saving choice…' : startupSaves.blocked==='Checking saves…' ? 'Checking saves…' : 'Choose a save'
     } else if (ready) {
       statusDot.classList.add('ok')
       statusText.textContent = t('Ready to play')
@@ -1065,8 +1089,12 @@ function updateChrome(): void {
         : t('Play')
     quickLaunch.innerHTML = `${isRunning ? icons.stop : icons.play}<span>${esc(label)}</span>`
     quickLaunch.classList.toggle('is-running', isRunning)
-    quickLaunch.disabled = stopping || starting || runtimeBusy || updateInstalling || (!isRunning && !ready)
+    quickLaunch.disabled = stopping || starting || runtimeBusy || updateInstalling || (!isRunning && (modsBusy || !ready))
     quickLaunch.title = !isRunning && !ready ? t('Finish setup on the Play page first') : ''
+    if (!isRunning && ready && startupSaves.blocked) {
+      quickLaunch.disabled=true
+      quickLaunch.title=startupSaves.blocked
+    }
   }
 
   if(quickLaunch && externalGame && !process?.active){
@@ -1074,19 +1102,20 @@ function updateChrome(): void {
     quickLaunch.title=externalGame+' is already running. Close it before starting another game.'
   }
   for(const b of document.querySelectorAll<HTMLButtonElement>('[data-build].build-tile')){
-    b.disabled=!!(switching || isBusyProcess() || runtimeBusy || modsBusy || updateInstalling)
+    b.disabled=!!(switching || isBusyProcess() || runtimeBusy || modsBusy || updateInstalling || startupSaves.writing)
   }
   const barLabel=el('h-current')
   if (barLabel) barLabel.textContent=buildLabel()
   updateHeroButtons()
   updateShaderDrawer()
   updateSyncPill()
+  startupSaves.sync()
   drawUpdateUi()
 
   for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-process]')) {
     const kind = btn.dataset.process as ProcessKind
     const valid = pathsReady(kind, pathStates) && (kind==='profile' || !essentialsPending().length)
-    btn.disabled = isBusyProcess() || !!externalGame || switching || runtimeBusy || updateInstalling || !valid || (edition()==='larp' && kind!=='play')
+    btn.disabled = isBusyProcess() || !!externalGame || switching || runtimeBusy || modsBusy || updateInstalling || startupSaves.writing || (kind==='play' && !!startupSaves.blocked) || !valid || (edition()==='larp' && kind!=='play')
     if (kind === 'shaders') {
       btn.title = valid ? t("Translate and cache the game's shaders ahead of play") : t('Finish setup on the Play page first')
     }
@@ -1721,6 +1750,7 @@ function renderPlay(): string {
     return `
       <div class="play-stack">
         ${buildTiles()}
+        ${startupSaves.home()}
         <div class="readiness-grid">${renderFirstRunSetup()}${readinessCard(hardware)}</div>
 
       </div>`
@@ -1741,6 +1771,7 @@ function renderPlay(): string {
             </button>
           </div>
           ${launchActions(true)}
+          ${startupSaves.home()}
         </section>
         <section class="h-panel h-builds" id="h-builds" aria-label="${tx('Switch build')}" hidden>
           <header><b>${tx('Switch build')}</b><button type="button" class="h-x" data-action="h-close" aria-label="${tx('Close')}">${icons.close}</button></header>
@@ -3004,7 +3035,7 @@ function renderRuntimes(): string {
             </article>`
         })
         .join('')
-    : `<div class="empty-state">${runtimeLoading ? t('Verifying local runtime SHA-256 digests…') : t('Configure vodka.exe first to inspect runtimes.')}</div>`
+    : `<div class="empty-state">${runtimeLoading ? t('Verifying local runtime SHA-256 digests…') : t('Choose a game engine first to inspect runtimes.')}</div>`
 
   return `
     <div class="runtimes-stack">
@@ -3018,7 +3049,7 @@ function renderRuntimes(): string {
             </span>
           </div>
           <div class="runtimes-dir">
-            <span class="runtimes-dir-text" title="${esc(root || t('Not configured'))}">${esc(root || t('Configure vodka.exe to set runtime directory'))}</span>
+            <span class="runtimes-dir-text" title="${esc(root || t('Not configured'))}">${esc(root || t('Choose a game engine to set runtime directory'))}</span>
             ${root ? `<button type="button" class="btn sm icon-only ghost" data-action="copy-runtime-dir" title="${tx('Copy runtime folder path')}" aria-label="${tx('Copy runtime folder path')}">${icons.copy}</button>` : ''}
           </div>
         </div>
@@ -3390,7 +3421,10 @@ function renderPane(): void {
       drawSettingsTabContent()
       break
     case 'Mods':
-      replaceContent(pane, renderMods(mods, config.paths.modsDir, config.launch.disableNativeMods, modsLocked(), config.launch.astralTrainer, config.launch.astralHomestead, homesteadDownloading))
+      replaceContent(pane, renderMods(mods, config.paths.modsDir, config.launch.disableNativeMods, modsLocked(), config.launch.astralTrainer, enabledHomestead(), homesteadDownloading, homesteadProgress))
+      break
+    case 'Saves':
+      replaceContent(pane,startupSaves.render())
       break
     case 'Runtimes':
       replaceContent(pane, renderRuntimes())
@@ -3664,6 +3698,11 @@ async function pickPath(key: keyof Paths | 'mfgUnlocker'): Promise<void> {
 }
 
 async function launchProcess(kind: ProcessKind): Promise<void> {
+  if (startupSaves.writing) return
+  if (kind==='play' && startupSaves.blocked) {
+    selectTab('Saves',true)
+    return
+  }
   if (isBusyProcess() || runtimeBusy || modsBusy || updateInstalling || switching || externalGame) return
   if (!pathsReady(kind, pathStates) || (kind!=='profile' && essentialsPending().length)) return
   starting = true
@@ -3690,7 +3729,7 @@ async function launchProcess(kind: ProcessKind): Promise<void> {
     telemetry.startedAt = null
     // The files can disappear between setup and Play. Recheck the actual
     // folder before offering to pick another one for a preflight failure.
-    if (kind === 'play') await refreshReady()
+    if (kind === 'play') { await refreshReady(); void startupSaves.refresh() }
     setNotice(error, true, kind === 'play' && pathStates.gameDir.state === 'error'
       ? [{ label: 'Choose Folder', action: 'notice-pick-game', primary: true }] : undefined)
   } finally {
@@ -4089,6 +4128,7 @@ async function applySetupFix(id: string): Promise<boolean> {
     return false
   } finally {
     setupBusy = null
+    if (tab==='Saves') startupSaves.sync()
   }
 }
 
@@ -4259,6 +4299,7 @@ function selectTab(next: Tab, focus = false): void {
     closePanels(false)
     tab = next
     if (tab === 'Mods') mods = undefined
+    if (tab==='Saves' && !isBusyProcess() && !externalGame && !switching) void startupSaves.refresh()
     if (notice && !notice.error) setNotice()
     renderPane()
     const canvas = el('canvas')
@@ -4285,8 +4326,20 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
       await refreshReady()
       break
     }
+    case 'open-discord':
+      openDiscord()
+      break
     case 'open-library':
       openLibrary()
+      break
+    case 'select-startup-save':
+      await startupSaves.choose(triggerBtn?.dataset.slot ?? '')
+      break
+    case 'refresh-saves':
+      await startupSaves.refresh()
+      break
+    case 'open-story-folder':
+      await startupSaves.openFolder(triggerBtn?.dataset.slot ?? '')
       break
     case 'open-saves':
       openLibrary('saves')
@@ -4313,22 +4366,27 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
       break
     case 'homestead-download': {
       if (modsLocked() || edition()==='larp' || !mods?.homestead || mods.homestead.installed) break
+      setNotice()
+      homesteadProgress = undefined
       homesteadDownloading = true
       await changeMods(async () => {
         try {
           await invoke('download_homestead')
           setNotice('Homestead verified. Choose Enable to use it on your next launch.')
-        } finally { homesteadDownloading = false }
+        } finally { homesteadDownloading = false; homesteadProgress = undefined }
       })
       break
     }
     case 'homestead-toggle': {
-      const previous = config.launch.astralHomestead
+      const previous = enabledHomestead()
+      const previousFlag = config.launch.astralHomestead
+      const previousHash = config.launch.astralHomesteadSha
       if (modsLocked() || (!previous && (mods?.homestead?.state !== 'ready' || !mods.homestead.installed || config.launch.disableNativeMods || edition()==='larp'))) break
       await changeMods(async () => {
         config.launch.astralHomestead = !previous
+        config.launch.astralHomesteadSha = !previous ? mods?.homestead?.sha256 || '' : ''
         try { await saveConfig('Homestead'); setNotice() }
-        catch (error) { config.launch.astralHomestead = previous; throw error }
+        catch (error) { config.launch.astralHomestead = previousFlag; config.launch.astralHomesteadSha = previousHash; throw error }
       })
       if (edition()==='larp') renderPane()
       break
@@ -4399,6 +4457,7 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
         const recovery = refineFailureNotice(process)
         setNotice(recovery.text, true, recovery.actions)
       } else if (process?.active || process?.failed) selectTab('Console')
+      else if (ready && startupSaves.blocked) selectTab('Saves',true)
       else if (tab==='Play' && ready) openPanel(el('h-tools-button'))
       else selectTab('Play')
       break
@@ -4573,6 +4632,7 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
       renderPane()
       try {
         setupResults[resultKey] = await invoke<string>('import_saves', { source, dataDir })
+        void startupSaves.refresh(true)
       } catch (error) {
         setupResults[resultKey] = String(error)
       } finally {
@@ -5300,7 +5360,7 @@ function mountShell(): void {
   app.innerHTML = `
     <div class="app-frame" id="app-frame">
       <header class="h-header" data-tauri-drag-region>
-        <div class="h-brand" data-tauri-drag-region aria-label="ASTRAL Launcher 1.2.2">
+        <div class="h-brand" data-tauri-drag-region aria-label="ASTRAL Launcher 1.2.3">
           <i aria-hidden="true" data-tauri-drag-region></i>
           <span data-tauri-drag-region>ASTRAL</span>
         </div>
@@ -5315,6 +5375,7 @@ function mountShell(): void {
           <button id="h-light" type="button" data-action="h-switch" role="switch" aria-checked="false" aria-label="${tx('Night mode')}">
             <span>${strokeIcon(dayIcon)}${strokeIcon(nightIcon)}</span>
           </button>
+          ${discordButton()}
           ${libraryButton()}
           <button type="button" id="h-tools-button" aria-controls="h-tools" aria-expanded="false" aria-label="${tx('More tools')}" title="${tx('More tools')}" data-action="h-open">
             ${strokeIcon(moreIcon)}
@@ -5330,7 +5391,7 @@ function mountShell(): void {
             ${shaderLimitControl('preset')}
             <button type="button" data-process="shaders" disabled>${icons.shaders}<span>${tx('Prepare Shaders')}</span></button>
             <div id="play-facts"></div>
-            <p><b>ASTRAL Launcher 1.2.2</b><br>${tx('ASTRAL is an independent fork of VODKA 0.8.0.')}</p>
+            <p><b>ASTRAL Launcher 1.2.3</b><br>${tx('ASTRAL is an independent fork of VODKA 0.8.0.')}</p>
           </section>
         </div>
         <div class="win-controls" role="group" aria-label="${tx('Window controls')}">
@@ -5405,15 +5466,24 @@ async function main(): Promise<void> {
     builds,
     importSaves:()=>void runAction('show-saves'),
     refresh:()=>changeBuild(edition(),true),
-    blocked:()=>!!(switching || isBusyProcess() || runtimeBusy || modsBusy || updateInstalling || setupBusy || externalGame),
+    refreshMods,
+    blocked:()=>!!(switching || isBusyProcess() || runtimeBusy || modsBusy || updateInstalling || setupBusy || externalGame || startupSaves.writing),
     flush:async()=>{await flushPendingWrites(); if(lastSaveFailure)throw lastSaveFailure.error},
   })
   await setLanguage(config.language, boot.systemLanguage).catch(() => setLanguage('en', null))
   void initShaderLimit()
   mountShell()
+  prepareDiscord()
   definitions = new Map(boot.definitions.map(def => [def.key, def]))
 
   await Promise.all([
+    listen<ModTransfer>('homestead-transfer', ({ payload }) => {
+      if (!homesteadDownloading) return
+      homesteadProgress = payload
+      if (payload.verifying) updateChrome()
+      const card = document.querySelector('.homestead-card')
+      if (tab === 'Mods' && card) updateModMeter(card, payload)
+    }),
     listen<ProcessStatus>('process-status', ({ payload }) => {
       const wasActive = !!process?.active
       const finishedSharing = process?.message === 'Sharing shaders' && payload.message !== 'Sharing shaders'
@@ -5430,7 +5500,10 @@ async function main(): Promise<void> {
         } else {
           setNotice(process.message, process.failed || process.saveWarning)
         }
-        if (process.kind === 'play') void refreshSettings()
+        if (process.kind === 'play') {
+          void refreshSettings()
+          if(wasActive)void startupSaves.refresh(true)
+        }
       }
       updateChrome()
     }),
@@ -5468,6 +5541,12 @@ async function main(): Promise<void> {
 
   applyThemeToDocument(config.theme)
   wireEvents()
+  startupSaves.init({
+    blocked:()=>!!(switching || isBusyProcess() || runtimeBusy || modsBusy || updateInstalling || setupBusy || externalGame || stopping),
+    changed:redraw=>{ if(redraw && tab==='Saves') renderPane(); else updateChrome() },
+    fail:error=>setNotice(error,true),
+  })
+  installSaveNavigation(()=>tab==='Saves' && !paletteOpen && !updateInstalling && !switching && !isBusyProcess() && !externalGame)
   renderPane()
   updateFactsBar()
   void syncWindowMaxState()

@@ -23,7 +23,7 @@ function fixture() {
       {id: 'fork', active: true, installed: true}, {id: 'vodka', active: false, installed: true},
     ],
     edition: () => context.builds.find(b => b.active).id,
-    tab: 'Play', switching: false, updateInstalling: false, isBusyProcess: () => false,
+    startupSaves:{writing:false,blocked:"",refresh(){}}, tab: 'Play', switching: false, updateInstalling: false, isBusyProcess: () => false,
     runtimeBusy: false, modsBusy: false, setupBusy: false, externalGame: null,
     lastSaveFailure: undefined, calls: [], updateRevision: 0, runtimeRequest: 0, settingsRequest: 0,
     bindingsRevision: 0, modsRequest: 0, saveSourcesRequest: 0,

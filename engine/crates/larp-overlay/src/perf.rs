@@ -13,10 +13,14 @@ use layout::Layout;
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct PerfView {
-    /// The version of the `vodka.exe` that runs.
+    /// The version of the running engine.
     pub version: String,
     /// The title's own frames a second, over the last second.
     pub fps: Option<f32>,
+    pub native_average: Option<NativeAverage>,
+    pub native_first: bool,
+    pub hide_graph: bool,
+    pub hide_pipelines: bool,
     pub frame_ms: Option<f32>,
     /// The last frames' times in milliseconds, oldest first.
     pub frames_ms: Vec<f32>,
@@ -29,6 +33,13 @@ pub struct PerfView {
     pub limiter: Option<Limiter>,
     /// Everything else; `None` draws the compact panel.
     pub full: Option<Box<Full>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NativeAverage {
+    pub fps: Option<f32>,
+    /// Zero denotes the entire session.
+    pub seconds: u32,
 }
 
 /// The last minute's slowest frames, as frame times.
@@ -90,7 +101,7 @@ impl PerfView {
         Layout::new(self).size
     }
 
-    /// F9 uses its own night palette independently of F10 and launcher themes.
+    /// F9 and F10 share the same night palette independently of the launcher.
     pub fn draw_wide(&self, scale: f32, opacity: u32) -> Picture {
         self.draw_with_opacity(&Theme::WIDE.for_opacity(opacity), scale, opacity)
     }
@@ -194,6 +205,97 @@ mod tests {
     }
 
     #[test]
+    fn native_first_swaps_only_the_live_rates() {
+        let average = NativeAverage { fps: Some(48.5), seconds: 30 };
+        let mut view = PerfView {
+            fps: Some(50.0), frame_ms: Some(20.0),
+            frame_generation: Some(FrameGeneration { backend: "DLSS".into(), ratio: 2.0, fps: 100.0 }),
+            native_average: Some(average), ..Default::default()
+        };
+        let before = view.size();
+        assert!(matches!(Layout::new(&view).blocks.as_slice(), [
+            _, (_, Block::Rate { displayed: 100.0, real: Some(50.0) }), (_, Block::Graph(_)),
+            (_, Block::Average(a)),
+        ] if *a == average));
+        view.native_first = true;
+        assert_eq!(view.size(), before);
+        assert!(matches!(Layout::new(&view).blocks.as_slice(), [
+            _, (_, Block::NativeRate { native: 50.0, output: 100.0 }), (_, Block::Graph(_)),
+            (_, Block::Average(a)),
+        ] if *a == average));
+        view.frame_generation = None;
+        assert!(matches!(Layout::new(&view).blocks.as_slice(), [
+            _, (_, Block::Rate { displayed: 50.0, real: None }), _, (_, Block::Average(a)),
+        ] if *a == average));
+    }
+
+    #[test]
+    fn graph_off_reuses_its_column_for_the_average_only_when_a_rate_exists() {
+        let mut view = PerfView {
+            hide_graph: true, frames_ms: vec![20.0; 30], frame_ms: Some(20.0),
+            native_average: Some(NativeAverage { fps: None, seconds: 0 }), ..Default::default()
+        };
+        assert!(matches!(Layout::new(&view).blocks.as_slice(), [
+            (_, Block::Header(_)), (r, Block::Average(_))
+        ] if r.height == layout::ROW && r.x == layout::PAD));
+        view.fps = Some(50.0);
+        let pending = view.draw_wide(0.96, 80);
+        view.native_average.as_mut().unwrap().fps = Some(f32::NAN);
+        assert_eq!(pending, view.draw_wide(0.96, 80));
+        view.native_average.as_mut().unwrap().fps = Some(49.4);
+        let layout = Layout::new(&view);
+        let [_, (rate, Block::Rate { .. }), (avg, Block::Average(_))]
+            = layout.blocks.as_slice() else { panic!("expected a two-column header") };
+        assert_eq!((rate.y, rate.height), (avg.y, avg.height));
+        assert!(rate.right() < avg.x && avg.right() <= layout.size.width - layout::PAD);
+        assert!(crate::text::measure("Average FPS (native)", layout::LABEL) <= avg.width);
+        assert!(crate::text::measure("9999.0  ·  Session", layout::TITLE) <= avg.width);
+        let live = view.draw_wide(0.96, 80);
+        assert_eq!(live.height, pending.height);
+        assert_ne!(live.pixels, pending.pixels);
+        let compact_height = layout.size.height;
+        view.hide_graph = false;
+        assert!(view.size().height > compact_height);
+    }
+
+    #[test]
+    fn compact_and_full_respect_optional_average_chart_and_pipeline_rows() {
+        for full in [false, true] {
+            for hide_graph in [false, true] {
+                for show_average in [false, true] {
+                    for hide_pipelines in [false, true] {
+                        let view = PerfView {
+                            fps: Some(50.0), frame_ms: Some(20.0), hide_graph, hide_pipelines,
+                            native_average: show_average.then_some(NativeAverage { fps: Some(49.4), seconds: 60 }),
+                            full: full.then(|| Box::new(Full {
+                                pipelines: Pipelines { ready: 946, making: 4, queued: 2 }, ..Default::default()
+                            })), ..Default::default()
+                        };
+                        let layout = Layout::new(&view);
+                        let rows = &layout.blocks;
+                        assert_eq!(rows.iter().any(|(_, b)| matches!(b, Block::Graph(_))), !hide_graph);
+                        assert_eq!(rows.iter().any(|(_, b)| matches!(b, Block::Average(_))), show_average);
+                        for name in ["Pipelines", "In progress"] {
+                            let seen = rows.iter().any(|(_, b)| matches!(b, Block::Line { label, .. } if *label == name));
+                            assert_eq!(seen, full && !hide_pipelines);
+                        }
+                        for (i, (r, _)) in rows.iter().enumerate() {
+                            assert!(r.x >= 0.0 && r.y >= 0.0);
+                            assert!(r.right() <= layout.size.width && r.bottom() <= layout.size.height);
+                            for (other, _) in &rows[i + 1..] {
+                                let overlap = r.intersect(*other);
+                                assert!(overlap.width == 0.0 || overlap.height == 0.0);
+                            }
+                        }
+                        let p = view.draw_wide(1.28, 80);
+                        assert_eq!(p.height, (layout.size.height * 1.28).round() as u32);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn paired_meters_fit_odd_counts_and_preserve_unusual_rows() {
         let mut v = PerfView {
             fps: Some(47.0), frame_ms: Some(21.3),
@@ -251,6 +353,10 @@ mod tests {
         let v = PerfView {
             version: long.clone(),
             fps: Some(f32::MAX),
+            native_average: Some(NativeAverage { fps: Some(f32::MAX), seconds: 0 }),
+            native_first: true,
+            hide_graph: false,
+            hide_pipelines: false,
             frame_ms: Some(f32::INFINITY),
             frame_generation: Some(FrameGeneration { backend: long.clone(), ratio: 4.0, fps: 9999.0 }),
             render: Some(([u32::MAX; 2], [u32::MAX; 2])),

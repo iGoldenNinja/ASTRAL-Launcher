@@ -121,11 +121,19 @@ fn a_notice_stays_whole_and_never_pushes_the_facts_or_reset_out() {
     view.info.title = "Frame generation type".into();
     view.info.notice = Some(notice.into());
     view.info.facts = ["Applies", "Generating now", "Ready now", "Default"].map(|f| (f.into(), "FSR".into())).into();
-    for (about, shown) in [("Short.".to_owned(), true), ("A long description. ".repeat(12), false)] {
-        view.info.about = about;
+    // Moving VRAM to the metrics strip leaves room for more text under a warning.
+    for (about, shown) in [
+        ("Short.".to_owned(), true),
+        ("A long description. ".repeat(12), true),
+        ("A long description. ".repeat(36), false),
+    ] {
+        view.info.about = about.clone();
         let card = InfoCard::new(&view);
         assert_eq!(card.notice.join(" "), notice);
         assert_eq!(!card.about.is_empty(), shown);
+        if shown {
+            assert_eq!(card.about.join(" "), about.trim());
+        }
         assert_eq!(card.fact_count, 4);
         let notice_end = card.notice_y + card.notice.len() as f32 * NOTE_HEIGHT;
         assert!(card.about_y >= notice_end && card.facts_y > card.about_y);
@@ -241,6 +249,80 @@ fn menu_hud_and_notices_share_background_opacity() {
                     assert!(p.pixels.iter().zip(&p.alpha).any(|(&rgb, &a)| a == 255 && rgb == ink.0),
                         "{preset}, {opacity}, width {}, ink {ink:?}", p.width);
                 }
+            }
+        }
+    }
+}
+
+#[test]
+fn average_native_rate_stays_in_bounds_and_shows_missing_data() {
+    assert_eq!(RATE_LABEL, "Average FPS (native)");
+    for fps in [None, Some(-1.0), Some(f32::NAN), Some(f32::INFINITY)] {
+        assert_eq!(rate_text(fps).0, "–");
+    }
+    assert_eq!(rate_text(Some(0.0)).0, "0.0");
+    assert_eq!(rate_text(Some(49.36)).0, "49.4");
+    for fps in [5.2, 59.95, 165.0, 999.94, 999.95, 1440.0, f32::MAX] {
+        let (digits, style) = rate_text(Some(fps));
+        assert!(style.size >= 16.0);
+        assert!(measure(&digits, style) + measure(RATE_LABEL, RATE_STYLE) + 11.99 <= RATE.width);
+    }
+}
+
+#[test]
+fn wide_settings_do_not_move_or_retarget_controls_as_metrics_arrive() {
+    let mut view = page();
+    view.vram = None;
+    let reset = InfoCard::new(&view).reset.unwrap();
+    let active = control(&view, 1);
+    let slider = control(&view, 3);
+    let before = view.draw_wide(1.0, 100);
+    view.fps = Some(123.4);
+    view.vram = Some(Vram { used: 5 << 30, budget: 8 << 30, ..Vram::default() });
+    view.limiter = Some(crate::Limiter {
+        headline: "GPU is the limit".into(), figure: Some("97% busy".into()),
+        tip: Some("Turn off Ray Reconstruction or lower the texture quality".into()), urgent: false,
+    });
+    let after = view.draw_wide(1.0, 100);
+    assert_eq!(InfoCard::new(&view).reset, Some(reset));
+    assert_eq!(view.target(reset.center()), Some(Target::Reset));
+    assert_eq!(view.target(active.center()), Some(Target::Row(1)));
+    assert_eq!(view.target(slider.center()), Some(Target::Slider(3, 0.5)));
+    for x in [RATE.center().x, LEAD.center().x, VRAM.center().x] {
+        assert_eq!(view.target(Point::new(x, LEAD.center().y)), None);
+    }
+    let start = LEAD.y as usize * before.width as usize;
+    let end = LEAD.bottom() as usize * before.width as usize;
+    assert_eq!(before.pixels[..start], after.pixels[..start]);
+    assert_eq!(before.pixels[end..], after.pixels[end..]);
+    assert_ne!(before.pixels[start..end], after.pixels[start..end]);
+    let t = Theme::WIDE;
+    for colour in [t.fg, t.surface, t.accent] {
+        assert!(after.pixels[start..end].contains(&colour.0));
+    }
+}
+
+#[test]
+fn wide_tabs_and_controls_scale_with_the_original_pointer_transform() {
+    let mut view = page();
+    let brand_end = LOGO.right() + 8.0 + measure(WORDMARK, BRAND);
+    assert!(tabs(&view).next().unwrap().1.x > brand_end);
+    view.fps = Some(49.4);
+    for (scale, opacity) in [(0.60, 40), (0.8, 80), (1.15, 100), (1.60, 80)] {
+        let picture = view.draw_wide(scale, opacity);
+        assert_eq!(picture.width, (SIZE.width * scale).round() as u32);
+        assert_eq!(picture.height, (SIZE.height * scale).round() as u32);
+        assert_eq!(picture.alpha[0], 0);
+        assert!(picture.pixels.contains(&Theme::WIDE.accent.0));
+        let pixel = |n: f32| ((n * scale).floor() + 0.5) / scale;
+        for (i, tab) in tabs(&view) {
+            let p = tab.center();
+            assert_eq!(view.target(Point::new(pixel(p.x), pixel(p.y))), Some(Target::Tab(i)));
+        }
+        for (i, row, _) in List::new(&view).visible_rows() {
+            if let Row::Setting(setting) = &view.rows[i] {
+                let rect = control_rect(&setting.control, row.center().y);
+                assert!(rect.y >= LIST.y && rect.bottom() <= LIST.bottom());
             }
         }
     }

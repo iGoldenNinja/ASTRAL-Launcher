@@ -11,6 +11,8 @@ macro_rules! percentages {
     };
 }
 
+const TOGGLE: &[Choice] = &[Choice { text: "off", value: 0.0 }, Choice { text: "on", value: 1.0 }];
+
 pub(super) const EXTRA: &[Setting] = &[
     Setting {
         key: "panel_position",
@@ -26,6 +28,84 @@ pub(super) const EXTRA: &[Setting] = &[
         ],
         when: When::Now,
         env: Some("LARP_PANEL_POSITION"),
+    },
+    Setting {
+        key: "panel_primary",
+        page: Page::Picture,
+        label: "F9 main FPS",
+        about: "Choose the headline rate. Output includes generated frames. Native counts the game’s own frames.",
+        target: Target::PanelScale,
+        choices: &[
+            Choice { text: "output", value: 0.0 },
+            Choice { text: "native", value: 1.0 },
+        ],
+        when: When::Now,
+        env: Some("LARP_PANEL_PRIMARY"),
+    },
+    Setting {
+        key: "panel_window",
+        page: Page::Picture,
+        label: "FPS averaging window",
+        about: "Choose how long F9 and F10 average the game’s native frames. Session includes all play time since startup.",
+        target: Target::PanelScale,
+        choices: &[
+            Choice { text: "session", value: 0.0 },
+            Choice { text: "10s", value: 10.0 },
+            Choice { text: "30s", value: 30.0 },
+            Choice { text: "60s", value: 60.0 },
+        ],
+        when: When::Now,
+        env: Some("LARP_PANEL_WINDOW"),
+    },
+    Setting {
+        key: "panel_average",
+        page: Page::Picture,
+        label: "Average FPS (native)",
+        about: "Show the native average on F9. F10 always shows this value, even with F9 closed.",
+        target: Target::PanelScale,
+        choices: TOGGLE,
+        when: When::Now,
+        env: Some("LARP_PANEL_AVERAGE"),
+    },
+    Setting {
+        key: "panel_graph",
+        page: Page::Picture,
+        label: "Frame time graph",
+        about: "Show recent native frame times and spikes. Switch this off for a shorter F9 panel.",
+        target: Target::PanelScale,
+        choices: TOGGLE,
+        when: When::Now,
+        env: Some("LARP_PANEL_GRAPH"),
+    },
+    Setting {
+        key: "panel_lows",
+        page: Page::Picture,
+        label: "Frame lows",
+        about: "Show the 1% low. Expanded F9 also shows the 0.1% low and the slowest frame.",
+        target: Target::PanelScale,
+        choices: TOGGLE,
+        when: When::Now,
+        env: Some("LARP_PANEL_LOWS"),
+    },
+    Setting {
+        key: "panel_resolution",
+        page: Page::Picture,
+        label: "Render resolution",
+        about: "Show the game’s internal and output resolutions when available.",
+        target: Target::PanelScale,
+        choices: TOGGLE,
+        when: When::Now,
+        env: Some("LARP_PANEL_RESOLUTION"),
+    },
+    Setting {
+        key: "panel_pipelines",
+        page: Page::Picture,
+        label: "Pipeline details",
+        about: "Show shader pipeline counters at the bottom of expanded F9.",
+        target: Target::PanelScale,
+        choices: TOGGLE,
+        when: When::Now,
+        env: Some("LARP_PANEL_PIPELINES"),
     },
     Setting {
         key: "menu_scale",
@@ -59,7 +139,7 @@ pub(super) fn apply(def: &Setting, value: Option<f64>) {
         "overlay_opacity" => overlay::ask_overlay_opacity(percent),
         "menu_scale" => overlay::ask_menu_scale(percent),
         "panel_scale" => overlay::ask_panel_scale(percent),
-        _ => unreachable!("unknown panel property"),
+        _ => overlay::perf::set_panel_detail(def.key, value as u32),
     }
 }
 
@@ -77,7 +157,7 @@ mod tests {
             for (i, choice) in def.choices.iter().enumerate() {
                 assert_eq!(parse(def, choice.text), Some(Some(i)));
             }
-            if def.key == "panel_position" {
+            if def.key.starts_with("panel_") {
                 assert_eq!(parse(def, "middle"), None);
                 continue;
             }

@@ -40,6 +40,8 @@ pub(super) struct Layout<'a> {
 pub(super) enum Block<'a> {
     Header(&'a PerfView),
     Rate { displayed: f32, real: Option<f32> },
+    NativeRate { native: f32, output: f32 },
+    Average(super::NativeAverage),
     Resolution(&'a PerfView),
     Graph(&'a PerfView),
     Lows(Lows),
@@ -58,19 +60,32 @@ impl<'a> Layout<'a> {
         layout.push(8.0, ROW, Block::Header(view));
         let fg = view.frame_generation.as_ref();
         let displayed = fg.map(|f| f.fps).or(view.fps);
-        let graph = !view.frames_ms.is_empty() || view.frame_ms.is_some();
+        let graph = !view.hide_graph && (!view.frames_ms.is_empty() || view.frame_ms.is_some());
         // Keep both sides of the headline still when frame generation engages.
         if displayed.is_some() || graph {
             let y = layout.size.height + 6.0;
             if let Some(displayed) = displayed {
                 let r = Rect::new(PAD, y, RATE_WIDTH, RATE_HEIGHT);
-                layout.blocks.push((r, Block::Rate { displayed, real: fg.and(view.fps) }));
+                let primary = match (view.native_first, fg.and(view.fps)) {
+                    (true, Some(native)) => Block::NativeRate { native, output: displayed },
+                    (_, real) => Block::Rate { displayed, real },
+                };
+                layout.blocks.push((r, primary));
             }
             if graph {
                 let x = PAD + if displayed.is_some() { RATE_WIDTH + 10.0 } else { 0.0 };
                 layout.blocks.push((Rect::new(x, y, width - x - PAD, RATE_HEIGHT), Block::Graph(view)));
             }
             layout.size.height = y + RATE_HEIGHT;
+        }
+        if let Some(avg) = view.native_average {
+            if view.hide_graph && displayed.is_some() {
+                let x = PAD + RATE_WIDTH + 10.0;
+                let r = Rect::new(x, layout.size.height - RATE_HEIGHT, width - x - PAD, RATE_HEIGHT);
+                layout.blocks.push((r, Block::Average(avg)));
+            } else {
+                layout.push(4.0, ROW, Block::Average(avg));
+            }
         }
         if view.render.is_some() || (full.is_none() && view.lows.is_some()) {
             layout.push(4.0, ROW, Block::Resolution(view));
@@ -96,7 +111,7 @@ impl<'a> Layout<'a> {
             if let Some(warp) = &full.frame_warp {
                 layout.warp(warp);
             }
-            layout.pipelines(full.pipelines);
+            if !view.hide_pipelines { layout.pipelines(full.pipelines); }
         }
         layout.size.height += 10.0;
         layout

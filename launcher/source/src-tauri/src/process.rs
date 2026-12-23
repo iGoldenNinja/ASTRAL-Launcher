@@ -367,7 +367,7 @@ fn prepare_command(config: &Config, root: &Path, kind: Kind) -> Result<Command> 
     let paths = &config.paths;
     ensure!(
         !config::is_launcher_exe(&paths.larp_exe),
-        "VODKA Executable is set to vodka-launcher.exe (the launcher itself). Select vodka.exe in Settings -> Game & Paths."
+        "Choose the game engine in Settings → Game & Paths. This file opens the launcher."
     );
     if let Some(reason) = crate::cpu::incompatibility(&paths.larp_exe) {
         anyhow::bail!(reason);
@@ -1089,8 +1089,10 @@ fn astral_command(base:&Path,config:&mut Config,root:&Path,kind:Kind,changes:&Va
         // The runner owns this transient config. Keep registered paths unchanged
         // on disk, including when a shader retry rebuilds the child command.
         // Shader preparation and profiling must never rotate gameplay backups.
+        // Keep the registered LARP controls when redirecting saves to a story.
+        let original_controls = config.paths.data_dir.parent().map(|p| p.join("controls.ini"));
         config.paths.data_dir = if kind == Kind::Play {
-            crate::shared_saves::prepare(base, &id)?
+            crate::save_loader::prepare(base, &id)?
         } else {
             crate::shared_saves::prepare_without_snapshot(base, &id)?
         };
@@ -1107,6 +1109,10 @@ fn astral_command(base:&Path,config:&mut Config,root:&Path,kind:Kind,changes:&Va
             append_preparation(&mut first, config, root, &id);
         }
         if id=="larp" {
+            if !config.paths.bindings.file_name().is_some_and(|n| n.eq_ignore_ascii_case("controls.ini"))
+                && let Some(ini) = original_controls.filter(|p| p.is_file()) {
+                config.paths.bindings = ini;
+            }
             crate::astral_larp::prepare(config,&mut first,&settings::load(&crate::astral::shared(base))?)?;
         }
         crate::astral::runner_mode(&mut first,&id,base);
@@ -1275,7 +1281,7 @@ impl Runner {
             if let Some(child) = active.child.as_mut()
                 && child.try_wait()?.is_none()
             {
-                child.kill().context("Stopping vodka.exe")?;
+                child.kill().context("Stopping the engine")?;
             }
         }
         Ok(())
@@ -1528,7 +1534,7 @@ impl Runner {
         {
             ensure!(
                 config.launch.prepare_mode != "balanced",
-                "Balanced requires a newer vodka.exe. Update or choose Fast or Full."
+                "Balanced requires a newer engine. Update or choose Fast or Full."
             );
             output.status.done = None;
             output.status.total = None;
@@ -1553,7 +1559,7 @@ impl Runner {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_secs();
-        let mut child = command.spawn().context("Starting vodka.exe")?;
+        let mut child = command.spawn().context("Starting the engine")?;
         let pid = child.id();
         if output.status.kind == Kind::Shaders {
             let app = output.app.clone();
@@ -1573,6 +1579,8 @@ impl Runner {
         }
         let stdout = child.stdout.take().unwrap();
         let stderr = child.stderr.take().unwrap();
+        let mut discord = (output.status.kind == Kind::Play)
+            .then(|| output.app.state::<crate::Launcher>().discord.play(&child, started));
         active.child = Some(child);
         drop(active);
 
@@ -1645,6 +1653,7 @@ impl Runner {
                     .unwrap()
                     .try_wait()?;
                 if exit.is_some() {
+                    drop(discord.take());
                     exited_at = Some(Instant::now());
                 }
             }

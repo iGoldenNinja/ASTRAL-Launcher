@@ -29,10 +29,10 @@ export const pathFields: PathFieldMeta[] = [
   },
   {
     key: 'larpExe',
-    label: 'VODKA Core (vodka.exe)',
-    shortLabel: 'vodka.exe',
+    label: 'Game engine',
+    shortLabel: 'Game engine',
     ext: 'exe',
-    help: 'Path to vodka.exe',
+    help: 'Path to the selected engine. For ASTRAL, choose runtime/ASTRAL.exe.',
   },
   {
     key: 'dataDir',

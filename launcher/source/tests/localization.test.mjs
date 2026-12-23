@@ -206,7 +206,7 @@ test('shader preparation modes are available in Advanced and use translated labe
     const labels = field.choices.map(([, label]) => catalog[label])
     assert.ok(labels.every(label => label?.trim()), code)
     assert.equal(new Set(labels).size, 3, code)
-    assert.ok(catalog['Balanced requires a newer vodka.exe. Update or choose Fast or Full.']?.includes('vodka.exe'), code)
+    assert.ok(catalog['Balanced requires a newer engine. Update or choose Fast or Full.']?.trim(), code)
   }
 })
 
@@ -304,8 +304,8 @@ function requiredMessages() {
   const nativeSources = ['main', 'process', 'runtimes', 'pcsetup', 'save_import', 'config']
     .map(name => read('../src-tauri/src/' + name + '.rs')).join('\n')
   for (const message of [
-    "The driver's shader heap is raised for vodka.exe (fewer 0x887A0005 device resets).",
-    "Missing shader-replace folder next to vodka.exe. Extract the full vodka-win64.zip archive (including shader-replace) into one folder.",
+    "The driver's shader heap is raised for the game engine (fewer 0x887A0005 device resets).",
+    "Missing shader-replace folder next to the game engine. Extract the full release archive (including shader-replace) into one folder.",
     "Choose the folder containing game_scarlett_master.exe and all .rpf files, including appdata0.rpf.",
     "Downloading official archive",
     "Verifying archive files",

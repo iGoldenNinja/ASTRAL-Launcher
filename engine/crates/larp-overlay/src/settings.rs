@@ -20,6 +20,7 @@ pub struct SettingsView {
     pub tabs: Vec<String>,
     pub tab: usize,
     pub limiter: Option<Limiter>,
+    /// Average rate of native frames. Generated frames are excluded.
     pub fps: Option<f32>,
     pub vram: Option<Vram>,
     pub rows: Vec<Row>,
@@ -116,6 +117,11 @@ pub enum Target {
 }
 
 impl SettingsView {
+    /// Use the same in-game palette as Wide F9, independent of the launcher theme.
+    pub fn draw_wide(&self, scale: f32, opacity: u32) -> Picture {
+        self.draw_with_opacity(&Theme::WIDE.for_opacity(opacity), scale, opacity)
+    }
+
     pub fn draw(&self, theme: &Theme, scale: f32) -> Picture {
         self.draw_with_opacity(theme, scale, 100)
     }

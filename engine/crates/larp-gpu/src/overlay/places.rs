@@ -184,8 +184,8 @@ impl Job {
         let theme = THEME.get_or_init(|| Theme::parse(&std::env::var("LARP_OVERLAY_THEME").unwrap_or_default()));
         let theme = &theme.for_opacity(self.output.opacity);
         let picture = match &*self.scene {
-            Scene::Settings(view) => view.draw_with_opacity(theme, fit.scale, self.output.opacity),
-            // F9 stays dark even when the launcher and F10 follow a light theme.
+            // ASTRAL keeps both panels legible over the game, independently of the launcher.
+            Scene::Settings(view) => view.draw_wide(fit.scale, self.output.opacity),
             Scene::Perf(view) => view.draw_wide(fit.scale, self.output.opacity),
             Scene::Notice(view) => view.draw_with_opacity(theme, fit.scale, fit.most, self.output.opacity),
         };
