@@ -18,6 +18,7 @@ function load(invoke=()=>assert.fail('Unexpected IPC'),document={}) {
   ui.runInNewContext({exports:escapeExports,require:()=>({})})
   const mocks={
     './ui':escapeExports,
+    './i18n':{t:text=>text},
     './horizon':{strokeIcon:()=>'<svg></svg>'},
     './startupSaves.css':{},
     '@tauri-apps/api/core':{invoke},

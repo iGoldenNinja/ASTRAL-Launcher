@@ -516,7 +516,7 @@ test('save import results and option changes render localized, escaped labels', 
   }).outputText, {
     edition: () => 'vodka', saveFolder: dir => dir, saveSummary: () => "Shared", buildDetails: { vodka: ['VODKA'] },
     config, launchFields, getLanguage, t, esc, backendText, tx: (...args) => esc(t(...args)),
-    icons: {}, saveSources: [{ label: 'Backup', dataDir: path, slots: 1 }], setupResults, setupBusy: false,
+    saveImportBlocked:()=>false, icons: {}, saveSources: [{ label: 'Backup', dataDir: path, slots: 1 }], setupResults, setupBusy: false,
     saveConfig: async text => { notice = text }, refreshSettingsViewPreservingFocus() {},
   })
   const field = launchFields.find(f => f.key === 'dlssInt8')

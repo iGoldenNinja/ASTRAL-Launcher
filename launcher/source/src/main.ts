@@ -113,7 +113,7 @@ const startupSaves=new StartupSaves()
 const buildDetails = {
   larp: ['LARP','1.3.1','Legacy controls', '<path d="M12 3 2 9l10 6 10-6-10-6ZM2 14l10 6 10-6"/>'],
   vodka: ['VODKA','0.7.0','Original build','<path d="M12 2.5 21 8v9l-9 5-9-5V8l9-5.5ZM3 8l9 5 9-5M12 13v9"/>'],
-  fork: ['ASTRAL','1.2.3','VODKA 0.8.0 fork','<path d="M6 8v8m12-8c0 6-12 2-12 8"/><circle cx="6" cy="5.5" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="18.5" r="2.5"/>']
+  fork: ['ASTRAL','1.2.4','VODKA 0.8.0 fork','<path d="M6 8v8m12-8c0 6-12 2-12 8"/><circle cx="6" cy="5.5" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="18.5" r="2.5"/>']
 } as const
 function edition():Edition {return builds.find(b=>b.active)?.id ?? 'fork'}
 function releaseLabel(id:Edition):string {
@@ -184,6 +184,8 @@ async function changeBuild(id:string|undefined, refresh=false):Promise<void> {
     setupChecks=[]
     setupLoading=false
     saveSources=null
+    saveReviewOpen=false
+    startupSaves.discovered=0
     savesExtra=null
     saveSourcesNotice=undefined
     externalGame=null
@@ -1097,6 +1099,7 @@ function updateChrome(): void {
     }
   }
 
+  if (quickLaunch && setupBusy === 'saves') quickLaunch.disabled = true
   if(quickLaunch && externalGame && !process?.active){
     quickLaunch.disabled=true
     quickLaunch.title=externalGame+' is already running. Close it before starting another game.'
@@ -1110,12 +1113,17 @@ function updateChrome(): void {
   updateShaderDrawer()
   updateSyncPill()
   startupSaves.sync()
+  if (tab === 'Setup') {
+    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-action="saves-import"]')) {
+      button.disabled = saveImportBlocked()
+    }
+  }
   drawUpdateUi()
 
   for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-process]')) {
     const kind = btn.dataset.process as ProcessKind
     const valid = pathsReady(kind, pathStates) && (kind==='profile' || !essentialsPending().length)
-    btn.disabled = isBusyProcess() || !!externalGame || switching || runtimeBusy || modsBusy || updateInstalling || startupSaves.writing || (kind==='play' && !!startupSaves.blocked) || !valid || (edition()==='larp' && kind!=='play')
+    btn.disabled = setupBusy === 'saves' || isBusyProcess() || !!externalGame || switching || runtimeBusy || modsBusy || updateInstalling || startupSaves.writing || (kind==='play' && !!startupSaves.blocked) || !valid || (edition()==='larp' && kind!=='play')
     if (kind === 'shaders') {
       btn.title = valid ? t("Translate and cache the game's shaders ahead of play") : t('Finish setup on the Play page first')
     }
@@ -1407,7 +1415,7 @@ function renderFirstRunSetup(): string {
         <li class="setup-step">
           <span class="step-num">${icons.folder}</span>
           <div class="step-copy"><strong>Bring your saves · Optional</strong>
-            <small>Copy your existing saves. ${esc(saveSummary())}</small>
+            <small id="save-discovery-hint" role="status">${esc(discoveryHint())}</small>
           </div>
           <button type="button" class="btn sm" data-action="show-saves">Import saves…</button>
         </li>
@@ -3424,7 +3432,7 @@ function renderPane(): void {
       replaceContent(pane, renderMods(mods, config.paths.modsDir, config.launch.disableNativeMods, modsLocked(), config.launch.astralTrainer, enabledHomestead(), homesteadDownloading, homesteadProgress))
       break
     case 'Saves':
-      replaceContent(pane,startupSaves.render())
+      replaceContent(pane,startupSaves.render(renderDiscovery()))
       break
     case 'Runtimes':
       replaceContent(pane, renderRuntimes())
@@ -3626,13 +3634,11 @@ async function savePath(key: keyof Paths | 'mfgUnlocker', value: string, edit?: 
     }
     if (key === 'mfgUnlocker') config.launch.mfgUnlocker = value
     else if (!edit) config.paths[key] = value
-    if (key === 'dataDir') {
-      saveSourcesRequest++
+    if (key === 'dataDir' || key === 'gameDir') {
       saveSources = null
-      if (tab === 'Setup') {
-        renderPane()
-        void refreshSaveSources()
-      }
+      startupSaves.discovered = 0
+      if (tab === 'Setup' || tab === 'Saves') renderPane()
+      void refreshSaveSources()
     }
     syncInput(value)
     setNotice()
@@ -4024,6 +4030,7 @@ let setupLoading = false
 let setupBusy: string | null = null
 let setupResults: Record<string, string> = {}
 let saveSources: SaveSource[] | null = null
+let saveReviewOpen = false
 let savesExtra: string | null = null
 let saveSourcesRequest = 0
 let saveSourcesNotice: typeof notice
@@ -4038,7 +4045,7 @@ function recommendedPreset(): { console: string; texture: string } | null {
 }
 
 async function refreshSetup(): Promise<void> {
-  if(edition()==='larp')return
+  if (edition() === 'larp') return refreshSaveSources()
   await Promise.all([refreshPcChecks(), refreshSaveSources()])
 }
 
@@ -4048,7 +4055,7 @@ async function refreshSaveSources(): Promise<void> {
   const dataDir = saveFolder(config.paths.dataDir)
   if (!dataDir) return
   try {
-    const sources = await invoke<(SaveSource & { chosen: boolean })[]>('find_saves', { dataDir, extra: savesExtra })
+    const sources = await invoke<(SaveSource & { chosen: boolean })[]>('find_saves', { dataDir, gameDir: config.paths.gameDir, extra: savesExtra })
     if (request !== saveSourcesRequest) return
     saveSources = sources
     if (savesExtra && !sources.some(src => src.chosen)) {
@@ -4064,7 +4071,11 @@ async function refreshSaveSources(): Promise<void> {
     setNotice(error, true)
     saveSourcesNotice = notice
   }
-  if (tab === 'Setup') renderPane()
+  startupSaves.discovered = saveSources.length
+  const hint = el('save-discovery-hint')
+  if (hint) hint.textContent = discoveryHint()
+  if (tab === 'Setup' || tab === 'Saves') renderPane()
+  else startupSaves.sync()
 }
 
 async function refreshPcChecks(): Promise<void> {
@@ -4198,6 +4209,29 @@ function confirmSaveCopy(source:string, destination:string):Promise<boolean> {
   })
 }
 
+function discoveryHint(): string {
+  if (saveSources === null) return t('Looking for VODKA and LARP saves on local drives…')
+  const count = saveSources.length
+  if (!count) return t('No other saves found in common locations. You can pick a folder.')
+  return t('Save folders found · {0}', count)
+}
+
+function renderDiscovery(): string {
+  const count = saveSources?.length ?? 0
+  return `<section class="sv-discovery" aria-label="${tx('Find saves')}">
+    <button id="sv-review" type="button" data-action="review-sources" aria-expanded="${saveReviewOpen}" aria-controls="sv-sources">
+      ${icons.folder}<span><strong>${tx('VODKA & LARP saves')}</strong><small role="status">${esc(discoveryHint())}</small></span>
+      <b>${saveReviewOpen ? tx('Close') : count ? tx('Review') : tx('Find saves')}</b>
+    </button>
+    <div id="sv-sources" ${saveReviewOpen ? '' : 'hidden'}>${saveReviewOpen ? renderSaves() : ''}</div>
+  </section>`
+}
+
+function saveImportBlocked(): boolean {
+  return !!(setupBusy || externalGame || isBusyProcess() || switching || runtimeBusy || modsBusy ||
+    updateInstalling || startupSaves.writing)
+}
+
 function renderSaves(): string {
   const dataDir = saveFolder(config.paths.dataDir)
   if (!dataDir) return ''
@@ -4219,14 +4253,14 @@ function renderSaves(): string {
                 ${result ? `<p class="runtime-files-note">${esc(backendText(result))}</p>` : ''}
               </div>
               <div class="runtime-actions" role="group" aria-label="${esc(src.dataDir)}">
-                <button type="button" class="btn sm primary" data-action="saves-import" data-source="${esc(src.dataDir)}" data-destination="${esc(dataDir)}"${setupBusy ? ' disabled' : ''}>
+                <button type="button" class="btn sm primary" data-action="saves-import" data-source="${esc(src.dataDir)}" data-destination="${esc(dataDir)}"${saveImportBlocked() ? ' disabled' : ''}>
                   ${icons.download}<span>${tx('Import saves')}</span>
                 </button>
               </div>
             </article>`
         })
         .join('')
-    : `<div class="empty-state">${saveSources === null ? t('Looking for LarpCity saves…') : t('No saves found automatically. Pick the folder containing your saves or its parent data folder.')}</div>`
+    : `<div class="empty-state" role="status">${esc(discoveryHint())}</div>`
   return `
     <section class="runtimes-header-bar">
       <div class="runtimes-summary">
@@ -4234,13 +4268,14 @@ function renderSaves(): string {
           <h2 class="card-title" id="saves-heading" tabindex="-1">${tx('Import story saves')}</h2>
         </div>
         <p class="runtime-detail">${tx('Save destination')} <bdi dir="ltr" class="mod-path">${esc(dataDir)}</bdi></p>
-        <p class="runtime-detail">Choose your saves or data folder. ASTRAL copies the files and backs up the destination first. ${esc(saveSummary())}</p>
+        <p class="runtime-detail">${tx('Pick a game library to search inside it, or select a saves folder. Import backs up and replaces the destination saves.')} ${esc(saveSummary())}</p>
       </div>
       <div class="runtimes-top-actions">
+        <button type="button" class="btn sm" id="saves-rescan" data-action="saves-rescan" ${saveSources === null ? 'data-scanning disabled' : ''}>${tx('Search again')}</button>
         <button type="button" class="btn sm" id="saves-browse" data-action="saves-browse">${icons.folder}<span>${tx('Pick folder')}</span></button>
       </div>
     </section>
-    <section class="card" aria-label="${tx('LarpCity saves')}">${rows}</section>`
+    <section class="card" aria-label="${tx('VODKA & LARP saves')}">${rows}</section>`
 }
 
 function renderSetup(): string {
@@ -4335,8 +4370,18 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
     case 'select-startup-save':
       await startupSaves.choose(triggerBtn?.dataset.slot ?? '')
       break
+    case 'review-sources':
+      saveReviewOpen = !saveReviewOpen
+      renderPane()
+      break
     case 'refresh-saves':
-      await startupSaves.refresh()
+    case 'saves-rescan':
+      if (saveImportBlocked()) break
+      saveSources = null
+      savesExtra = null
+      startupSaves.discovered = 0
+      renderPane()
+      await Promise.all([refreshSaveSources(), name === 'refresh-saves' && startupSaves.refresh()])
       break
     case 'open-story-folder':
       await startupSaves.openFolder(triggerBtn?.dataset.slot ?? '')
@@ -4616,7 +4661,8 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
       if (typeof chosen === 'string') {
         savesExtra = chosen
         saveSources = null
-        if (tab === 'Setup') renderPane()
+        startupSaves.discovered = 0
+        if (tab === 'Setup' || tab === 'Saves') renderPane()
         await refreshSaveSources()
       }
       break
@@ -4624,14 +4670,16 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
     case 'saves-import': {
       const source = triggerBtn?.dataset.source ?? ''
       const dataDir = triggerBtn?.dataset.destination
-      if (!dataDir || dataDir !== saveFolder(config.paths.dataDir) || setupBusy || !saveSources?.some(src => src.dataDir === source)) break
+      const request = saveSourcesRequest
+      const reviewed = saveSources?.find(src => src.dataDir === source)
+      if (!dataDir || dataDir !== saveFolder(config.paths.dataDir) || saveImportBlocked() || !reviewed) break
       if (!await confirmSaveCopy(source, dataDir)) break
-      if (dataDir !== saveFolder(config.paths.dataDir) || setupBusy || !saveSources?.some(src => src.dataDir === source)) break
+      if (request !== saveSourcesRequest || dataDir !== saveFolder(config.paths.dataDir) || saveImportBlocked() || !saveSources?.includes(reviewed)) break
       const resultKey = 'saves:' + JSON.stringify([dataDir, source])
       setupBusy = 'saves'
       renderPane()
       try {
-        setupResults[resultKey] = await invoke<string>('import_saves', { source, dataDir })
+        setupResults[resultKey] = await invoke<string>('import_saves', { source: reviewed, dataDir })
         void startupSaves.refresh(true)
       } catch (error) {
         setupResults[resultKey] = String(error)
@@ -4953,6 +5001,7 @@ function wireEvents(): void {
         else el('category-' + settingsTab)?.focus()
       } else if (button.dataset.tab) {
         capturingBind = null
+        if (button.id === 'h-save-choice' && startupSaves.offeringImport) saveReviewOpen = true
         selectTab(button.dataset.tab as Tab, button.getAttribute('role') !== 'tab')
       } else if (button.dataset.settingsTab) {
         capturingBind = null
@@ -5360,7 +5409,7 @@ function mountShell(): void {
   app.innerHTML = `
     <div class="app-frame" id="app-frame">
       <header class="h-header" data-tauri-drag-region>
-        <div class="h-brand" data-tauri-drag-region aria-label="ASTRAL Launcher 1.2.3">
+        <div class="h-brand" data-tauri-drag-region aria-label="ASTRAL Launcher 1.2.4">
           <i aria-hidden="true" data-tauri-drag-region></i>
           <span data-tauri-drag-region>ASTRAL</span>
         </div>
@@ -5391,7 +5440,7 @@ function mountShell(): void {
             ${shaderLimitControl('preset')}
             <button type="button" data-process="shaders" disabled>${icons.shaders}<span>${tx('Prepare Shaders')}</span></button>
             <div id="play-facts"></div>
-            <p><b>ASTRAL Launcher 1.2.3</b><br>${tx('ASTRAL is an independent fork of VODKA 0.8.0.')}</p>
+            <p><b>ASTRAL Launcher 1.2.4</b><br>${tx('ASTRAL is an independent fork of VODKA 0.8.0.')}</p>
           </section>
         </div>
         <div class="win-controls" role="group" aria-label="${tx('Window controls')}">

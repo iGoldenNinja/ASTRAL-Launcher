@@ -17,6 +17,7 @@ mod hardware;
 mod mods;
 mod pcsetup;
 mod engine_name;
+mod save_discovery;
 mod save_loader;
 mod presence;
 mod process;
@@ -316,7 +317,7 @@ async fn install_update(
 const COMMUNITY_LINKS: &[(&str, &str)] = &[
     ("fluxer", "https://fluxer.gg/KWtkSeP9"),
     ("kofi", "https://ko-fi.com/skuza"),
-    ("astral-trainer", "https://github.com/iGoldenNinja/ASTRAL-Launcher/blob/v1.2.3/trainer/payload/Trainer.md"),
+    ("astral-trainer", "https://github.com/iGoldenNinja/ASTRAL-Launcher/blob/v1.2.4/trainer/payload/Trainer.md"),
     ("astral-history", "https://astral-launcher-win.pages.dev/history"),
     ("larpcity-releases", "https://git.larpcity.xyz/larpcity/larp"),
     ("vodka-releases", "https://git.gtahub.st/github/skuza-oss--vodka"),
@@ -348,12 +349,32 @@ async fn pc_fix(state: State<'_, Launcher>, config: Config, id: String) -> Reply
 }
 
 #[tauri::command]
-fn find_saves(data_dir: PathBuf, extra: Option<PathBuf>) -> Vec<pcsetup::SaveSource> {
-    pcsetup::find_saves(&data_dir, extra.as_deref())
+async fn find_saves(
+    app: AppHandle, state: State<'_, Launcher>, data_dir: PathBuf,
+    game_dir: Option<PathBuf>, extra: Option<PathBuf>,
+) -> Reply<Vec<pcsetup::SaveSource>> {
+    let base = state.base.clone();
+    async_runtime::spawn_blocking(move || save_discovery::quiet(|| {
+        // Resolve redirected Windows folders on the worker, too.
+        let paths = app.path();
+        let folders = [paths.desktop_dir(), paths.document_dir(), paths.download_dir()]
+            .into_iter().flatten();
+        let roots = save_discovery::Roots::local(&base, game_dir.as_deref(), folders);
+        pcsetup::find_saves(&data_dir, extra.as_deref(), &roots)
+    })).await.map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-fn import_saves(state: State<'_, Launcher>, source: PathBuf, data_dir: PathBuf) -> Reply<String> {
+async fn import_saves(
+    state: State<'_, Launcher>, source: pcsetup::SaveSource, data_dir: PathBuf,
+) -> Reply<String> {
+    let launcher = state.inner().clone();
+    async_runtime::spawn_blocking(move || save_discovery::quiet(|| {
+        import_reviewed(&launcher, source, data_dir)
+    })).await.map_err(|error| error.to_string())?
+}
+
+fn import_reviewed(state: &Launcher, source: pcsetup::SaveSource, data_dir: PathBuf) -> Reply<String> {
     // Match start_process's lock order and hold both locks through the swap.
     let _operation = state
         .operations
@@ -368,8 +389,9 @@ fn import_saves(state: State<'_, Launcher>, source: PathBuf, data_dir: PathBuf) 
         let shared=shared_saves::enabled(&state.base)?;
         let expected=if shared { shared_saves::data_dir(&state.base) }else{Config::load(&state.base)?.paths.data_dir};
         ensure!(data_dir==expected,"Save destination changed. Refresh the list before importing.");
+        source.verify(&save_discovery::Roots::mounted())?;
         if shared {shared_saves::initialize(&state.base)?;}
-        save_import::import_saves(&source, &data_dir)
+        save_import::import_saves(&source.data_dir, &data_dir)
     })())
 }
 

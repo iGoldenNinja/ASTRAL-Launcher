@@ -1,8 +1,7 @@
 //! PC Setup: checks of the PC that the usual crashes and slowdowns come from
 //! (pagefile, NVIDIA shader heap profile, GPU choice, hardware scheduling,
 //! driver, game files, remappers and overlays, RAM and disk), each with its
-//! fix where one can be applied from here, and the import of saves from a
-//! LarpCity install.
+//! fix where one can be applied from here, and imports from VODKA and LARP.
 //!
 //! The graphics preset by VRAM is decided here ([`recommended_preset`]) but
 //! applied by the frontend, which owns the launcher config and settings.ini.
@@ -926,45 +925,47 @@ pub fn apply(id: &str, config: &Config, root: &Path) -> Result<String> {
 }
 
 // ---------------------------------------------------------------------------
-// Saves from LarpCity
+// Saves from VODKA and LARP
 // ---------------------------------------------------------------------------
 
 use crate::save_import::{TITLE, story_slots};
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SaveSource {
     /// The `data` folder holding `7952987A\saves`.
     pub data_dir: PathBuf,
     pub label: String,
     pub chosen: bool,
+    // Only explicit picks use the original, more permissive recovery reader.
+    direct: bool,
     /// Story save slots (`SARC*`).
     pub slots: usize,
     /// Newest save, seconds since 1970.
     pub newest: u64,
 }
 
-/// LarpCity's data folders: `%LOCALAPPDATA%\larp\data`, the folders its
-/// launchers keep beside `larp.exe` under `%LOCALAPPDATA%` (two levels), and
-/// `extra` (a folder the user picked). VODKA's own `current` is left out.
-pub fn find_saves(current: &Path, extra: Option<&Path>) -> Vec<SaveSource> {
-    let mut candidates: Vec<(PathBuf, String)> = Vec::new();
-    if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
-        candidates.push((local.join("larp").join("data"), "LarpCity (AppData)".into()));
-        for entry in fs::read_dir(&local).into_iter().flatten().flatten() {
-            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
-            if !(name.contains("larp") || name.contains("americas") || name.contains("gta")) {
-                continue;
-            }
-            for sub in fs::read_dir(entry.path()).into_iter().flatten().flatten() {
-                candidates.push((sub.path().join("data"), entry.file_name().to_string_lossy().into_owned()));
-                for deeper in fs::read_dir(sub.path()).into_iter().flatten().flatten() {
-                    candidates.push((deeper.path().join("data"), entry.file_name().to_string_lossy().into_owned()));
-                }
-            }
+impl SaveSource {
+    pub(crate) fn verify(&self, roots: &crate::save_discovery::Roots) -> Result<()> {
+        let saves = self.data_dir.join(TITLE).join("saves");
+        let summary = if self.direct {
+            story_slots(&saves)
+        } else if roots.local_dir(&saves) {
+            crate::save_loader::source_summary(&saves).unwrap_or_default()
+        } else {
+            (0, 0)
+        };
+        if self.slots == 0 || summary != (self.slots, self.newest) {
+            bail!("This save folder changed or is unavailable. Search again and review the source before importing.");
         }
+        Ok(())
     }
-    collect_sources(current, candidates, extra)
+}
+
+pub(crate) fn find_saves(
+    current: &Path, extra: Option<&Path>, roots: &crate::save_discovery::Roots,
+) -> Vec<SaveSource> {
+    collect_sources(current, roots.candidates(extra), extra)
 }
 
 fn chosen_data_dirs(folder: &Path) -> impl Iterator<Item = PathBuf> {
@@ -985,7 +986,8 @@ fn chosen_data_dirs(folder: &Path) -> impl Iterator<Item = PathBuf> {
         .and_then(Path::parent);
     data.into_iter()
         .map(Path::to_owned)
-        .chain([folder.to_owned(), folder.join("data")])
+        .chain([folder.to_owned(), folder.join("data"), folder.join("app/data"),
+            folder.join("Larp/data"), folder.join("PlayerData"), folder.join("Player Data")])
 }
 
 fn collect_sources(
@@ -1018,18 +1020,25 @@ fn collect_sources(
         if !seen.insert(canonical) {
             continue;
         }
-        let (slots, newest) = story_slots(&saves);
+        let (slots, newest) = if chosen {
+            story_slots(&saves)
+        } else {
+            crate::save_loader::source_summary(&saves).unwrap_or_default()
+        };
         if slots > 0 {
+            let from_picker = chosen || extra.is_some_and(|folder| dir.starts_with(folder));
             found.push(SaveSource {
                 data_dir: dir,
                 label,
-                chosen,
+                chosen: from_picker,
+                direct: chosen,
                 slots,
                 newest,
             });
         }
     }
-    found.sort_by(|a, b| b.newest.cmp(&a.newest));
+    found.sort_by(|a, b| b.chosen.cmp(&a.chosen)
+        .then(b.newest.cmp(&a.newest)).then(a.data_dir.cmp(&b.data_dir)));
     found
 }
 
@@ -1227,7 +1236,7 @@ mod tests {
         let data = root.path().join("automatic");
         let current = root.path().join("current");
         for dir in [&data, &current] {
-            let slot = dir.join(TITLE).join("saves/profile/game/SARC0001");
+            let slot = dir.join(TITLE).join("saves").join(ACCOUNT).join(SERVICE).join("SARC0001");
             fs::create_dir_all(&slot).unwrap();
             fs::write(slot.join("save"), b"story").unwrap();
         }
@@ -1276,6 +1285,7 @@ mod tests {
     }
 
     use crate::save_import::save_layout;
+    use crate::save_loader::{ACCOUNT, SERVICE};
 
     #[test]
     fn picker_dates_the_highest_readable_version_without_cleaning_up() {
@@ -1283,8 +1293,8 @@ mod tests {
         let a = root.path().join("A");
         let b = root.path().join("B");
         let saves = a.join(TITLE).join("saves");
-        let slot = save_layout::container_dir(&saves.join("profile/title"), "SARC0001");
-        let other = save_layout::container_dir(&b.join(TITLE).join("saves/profile/title"), "SARC0002");
+        let slot = save_layout::container_dir(&saves.join(ACCOUNT).join(SERVICE), "SARC0001");
+        let other = save_layout::container_dir(&b.join(TITLE).join("saves").join(ACCOUNT).join(SERVICE), "SARC0002");
         let write = |slot: &Path, version: &str, name: &str, blobs: &[&str], seconds: u64| {
             let path = slot.join(version);
             fs::create_dir_all(&path).unwrap();
@@ -1352,7 +1362,7 @@ mod tests {
     fn saves_import_keeps_a_backup() {
         let temp = tempfile::tempdir().unwrap();
         let larp = temp.path().join("larp").join("data");
-        let game = larp.join(TITLE).join("saves").join("0009000000000001").join("t");
+        let game = larp.join(TITLE).join("saves").join(ACCOUNT).join(SERVICE);
         let slot = save_layout::container_dir(&game, "SARC0001").join("v1");
         fs::create_dir_all(&slot).unwrap();
         fs::write(slot.join("0"), b"save").unwrap();

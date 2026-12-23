@@ -1,4 +1,4 @@
-# ASTRAL Launcher 1.2.3
+# ASTRAL Launcher 1.2.4
 
 **One Windows launcher for ASTRAL, VODKA and LARP.** Use a shared copy of your story saves, switch between builds, and limit how many CPU cores work on shaders while you use your PC.
 
@@ -8,7 +8,7 @@
 
 ## Upgrading from an earlier version
 
-**Using public 1.1.4, 1.1.5, 1.2.0, 1.2.1 or 1.2.2?** Back up your saves separately and close the game. Open **Updates & saves → Build updates → Check now**. Review ASTRAL 1.2.3, choose **Download & install** and reopen the launcher. You can decline the update. For an earlier version, see [Release history and rollback](https://astral-launcher-win.pages.dev/history).
+**Using public 1.1.4, 1.1.5, 1.2.0 through 1.2.3?** Back up your saves separately and close the game. Open **Updates & saves → Builds & mods → Check now**. Review ASTRAL 1.2.4, choose **Download & install** and reopen the launcher. You can decline the update. For an earlier version, see [Release history and rollback](https://astral-launcher-win.pages.dev/history).
 
 **Coming from 1.1.2?** Keep your old installation and back up your saves separately. Download the new Windows ZIP manually. Extract it into a new, empty NTFS folder, run **Install essentials** and import only saves. Follow these steps for earlier test builds too.
 
@@ -22,7 +22,13 @@ Under **Mods**, review the offered version and choose **Download** to approve it
 
 ASTRAL launcher updates use the website’s Cloudflare R2 download after checking the release against GitHub. If the website is temporarily unavailable before download starts, GitHub can supply the same approved package. Homestead continues to download directly from its publisher.
 
-## What changed in 1.2.3
+## What changed in 1.2.4
+
+- **Find existing progress.** ASTRAL checks common VODKA and LARP locations across local drives, even after it creates an empty player profile. On Home, choose **Existing saves found** to review the results. The list is always available in **Saves**.
+- **Keep control of imports.** Check the source folder, slot count and newest date. Nothing is copied until you confirm. Back up your progress separately first.
+- This update keeps the original 1.2.3 game executable, shaders and trainer.
+
+## Features from 1.2.3
 
 - **Saves** sits between Mods and Console. **Latest** opens the main library as usual. **Pin** starts a separate story from one chosen slot on every Play. **New Prologue** creates an empty story profile for the game to initialize. Choose **Continue latest** on a story to keep playing that copy. To return to your main saves, select **Latest**. Select Player when the game asks. The first run of a new story can include the game’s initial setup.
 - **F10 → Display** now matches the dark F9 panel. Both display **Average FPS (native)** by default. Choose 10, 30 or 60 seconds, or the full session. The average divides native frames by elapsed time. The recent windows use approximately one-second samples. Output FPS includes generated frames.
@@ -32,6 +38,8 @@ ASTRAL launcher updates use the website’s Cloudflare R2 download after checkin
 - **Builds & mods** shows supported mod updates and download progress. ASTRAL packages are mirrored on the website and GitHub.
 
 ## Keeping your stories
+
+Open **Saves → VODKA & LARP saves** to review existing progress. ASTRAL checks common locations on local Windows drives and lists compatible stories by newest save. You can use **Search again** after connecting a drive or **Pick folder** to search a custom games library. For a backup or a deeply nested install, select its data or saves folder directly. Discovery stays on this PC. Confirming an import backs up and replaces your main save folder, including the autosave. The original stays in place. Select **Latest** to play your imported progress.
 
 With shared saves on, the selection follows the shared library. Separate mode remembers a choice per build. If a pinned source disappears or changes, select it again or choose Latest. Use the same build when possible as save compatibility varies. ASTRAL keeps up to 32 story folders per library and never automatically deletes one. Use **Open folder** and archive the entire folder outside the installation with the game and launcher closed to free space. Each continued story has up to two recovery copies in its own `backups` folder. Keep an independent backup of all your progress. Earlier launchers do not list these new stories.
 
@@ -44,7 +52,7 @@ With shared saves on, the selection follows the shared library. Separate mode re
 ## Trainer and overlay
 
 - **F9** cycles through the compact panel, the full performance panel and off. The Wide layout in ASTRAL starts dark in the top right. It separates displayed FPS from real FPS during frame generation. Use **F10 → Display** to adjust the position, scale or opacity. A previously saved corner takes priority.
-- **Mods → ASTRAL Trainer** adds an optional story menu for game **1.0.2.1** with **ASTRAL 1.2.3** or **VODKA 0.8.1**. It starts off. A one-time tip opens Mods. Inspect your mods, back up saves, turn on **Native mods** if needed, then choose **Enable**. The trainer starts on the left, opposite F9. On the next game launch use **F4** or **RB / R1 + D-pad Down**. Choose **Disable** before the next launch to play without it.
+- **Mods → ASTRAL Trainer** adds an optional story menu for game **1.0.2.1** with **ASTRAL 1.2.4** or **VODKA 0.8.1**. It starts off. A one-time tip opens Mods. Inspect your mods, back up saves, turn on **Native mods** if needed, then choose **Enable**. The trainer starts on the left, opposite F9. On the next game launch use **F4** or **RB / R1 + D-pad Down**. Choose **Disable** before the next launch to play without it.
 - The launcher checks the game, runtime and bundled files before loading the trainer. An extra mods folder, conflicting native plugins or an inherited restriction can suspend it. No plugins move and no running game is changed. Your normal native-mod settings still apply. Read the [trainer guide](trainer/payload/Trainer.md) before use. Changes can persist in saves.
 
 ## Features retained from 1.2.0
@@ -67,7 +75,7 @@ On one RTX 5080 and Ryzen 9 5900X, the 0.8.0 test build completed 108 gameplay s
 | --- | --- |
 | Launcher interface and build selector | [Home and settings](launcher/source/src/main.ts) · [Updates and saves](launcher/source/src/library.ts) |
 | What gets downloaded, verified and installed | [Release metadata and ZIP checks](launcher/source/src-tauri/src/releases.rs) · [Build installation](launcher/source/src-tauri/src/channels.rs) · [Runtime downloads](launcher/source/src-tauri/src/runtimes.rs) |
-| Save import, backups and shared profiles | [Import](launcher/source/src-tauri/src/save_import.rs) · [Sharing](launcher/source/src-tauri/src/shared_saves.rs) |
+| Save import, backups and shared profiles | [Discovery](launcher/source/src-tauri/src/save_discovery.rs) · [Import](launcher/source/src-tauri/src/save_import.rs) · [Sharing](launcher/source/src-tauri/src/shared_saves.rs) |
 | Local hardware estimates | [Device detection](launcher/source/src-tauri/src/hardware.rs) · [Rating rules](launcher/source/src/readiness.ts) |
 | Starting a game and limiting shader CPU use | [Process management](launcher/source/src-tauri/src/process.rs) · [Physical core limit](launcher/source/src-tauri/src/shader_limit.rs) |
 | Optional trainer and dependencies | [Integration](launcher/source/src-tauri/src/trainer.rs) · [Trainer source](trainer/source) · [Inventory](trainer/files.json) · [Credits](trainer/payload/notices/CREDITS.md) |
@@ -79,9 +87,9 @@ The ASTRAL launcher lives in [launcher/source](launcher/source). The older launc
 
 ## Verify the download
 
-Download `SHA256SUMS.txt` from the same release page as your ZIP. The website names the Windows file `ASTRAL-1.2.3-Windows.zip`. GitHub names it `astral-portable-v2-win64.zip`. The two files have the same SHA-256.
+Download `SHA256SUMS.txt` from the same release page as your ZIP. The website names the Windows file `ASTRAL-1.2.4-Windows.zip`. GitHub names it `astral-portable-v2-win64.zip`. The two files have the same SHA-256.
 
-Run `Get-FileHash .\ASTRAL-1.2.3-Windows.zip -Algorithm SHA256` in PowerShell, using the filename you downloaded. Compare the full hash to the corresponding entry. Stop if it differs. Each ZIP lists its files in `CONTENTS.sha256`. The Windows ZIP includes `BUILD-INFO.json` with the source revision, source manifest digest and executable hashes.
+Run `Get-FileHash .\ASTRAL-1.2.4-Windows.zip -Algorithm SHA256` in PowerShell, using the filename you downloaded. Compare the full hash to the corresponding entry. Stop if it differs. Each ZIP lists its files in `CONTENTS.sha256`. The Windows ZIP includes `BUILD-INFO.json` with the source revision, source manifest digest and executable hashes.
 
 These checks detect file differences. They cannot authenticate the publisher. The engine and native mods run with your account’s permissions. Use a disposable Windows environment and synthetic saves for testing.
 

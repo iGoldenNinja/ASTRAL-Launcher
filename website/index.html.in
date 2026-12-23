@@ -34,7 +34,7 @@
       <div class="wrap">
         <p class="version">@LABEL@ @VERSION@ <span aria-hidden="true"></span> Windows x64</p>
         <h1 id="release">ASTRAL Launcher</h1>
-        <p class="intro">Check performance with the new dark F9 panel in ASTRAL. Explore the optional story trainer in Mods. Switch builds with shared settings and saves.</p>
+        <p class="intro">Find your VODKA and LARP saves across local drives. Review your progress before importing, then switch builds with a shared save library.</p>
         <p class="intro"><br><strong>Clean install required from 1.1.2 or an unofficial build</strong><br>@MIGRATION@</p>
         <div class="actions">
           <a class="download" href="./ASTRAL-@VERSION@-Windows.zip" download>
@@ -84,12 +84,13 @@
         </li>
         <li>
           <h3>Bring your progress</h3>
-          <p>Back up your saves, then use <strong>Import saves</strong> to share them across builds. VODKA and LARP are optional downloads you approve.</p>
+          <p>Go to <strong>Saves → VODKA &amp; LARP saves</strong>. Check the folder, slot count and newest date. Back up your progress before you import.</p>
         </li>
       </ol>
       <div class="tip">
         <p><strong>Before updating</strong> · Keep a separate save backup. Save in-game and wait for the icon to disappear before closing. If shutdown takes too long, check your latest slot before continuing.</p>
-        <p><strong>New in @VERSION@</strong> · Open <strong>F10 → Display</strong> in ASTRAL to customize F9. The new dark menus show <strong>Average FPS (native)</strong> over 30 seconds by default. Choose a different window or the whole session. Generated frames count toward output FPS only.</p>
+        <p><strong>New in @VERSION@</strong> · If Home shows <strong>Existing saves found</strong>, open it to review profiles. Connect another drive and choose <strong>Search again</strong>, or use <strong>Pick folder</strong> for custom locations. Confirmation backs up and replaces the main saves, including autosaves. The original stays in place.</p>
+        <p><strong>Performance display</strong> · Open <strong>F10 → Display</strong> in ASTRAL to customize F9. The new dark menus show <strong>Average FPS (native)</strong> over 30 seconds by default. Choose a different window or the whole session. Generated frames count toward output FPS only.</p>
         <p><strong>Choose where to start</strong> · In Saves, keep Latest for normal play, pin a slot to start from a fresh copy each time or start a New Prologue. Choose Continue latest to resume a separate story. Your main saves stay in their own library.</p>
         <p><strong>Optional Discord activity</strong> · Select the Discord icon to show <strong>ASTRAL · Grand Theft Auto VI</strong> and the game logo while playing. Sharing starts off. The launcher uses your local Discord desktop app and respects your activity privacy settings.</p>
         <p><strong>Two files called ASTRAL.exe</strong> · Start <strong>app/ASTRAL.exe</strong>. On first launch it renames the bundled engine from runtime/vodka.exe to <strong>runtime/ASTRAL.exe</strong>. Verify your archive before first use. Standalone VODKA and LARP keep their own filenames.</p>

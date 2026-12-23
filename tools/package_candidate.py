@@ -135,7 +135,13 @@ def package(reference: Path, upstream: Path, engine: Path, launcher: Path, outpu
         require(windows[key].startswith(b"MZ"), f"Missing PE input for {key}")
     # Sanity checks for accidental use of an old build. These byte markers
     # do not authenticate an input. The reviewer must check the actual PEs.
-    require(f"VODKA-BUILD-ID:{NAME};".encode() in windows["runtime/vodka.exe"], "Wrong engine stamp")
+    # This launcher-only release uses the exact public ASTRAL 1.2.3 runtime.
+    engine_id = "ASTRAL-1.2.3" if VERSION == "1.2.4" else NAME
+    if VERSION == "1.2.4":
+        require(digest(windows["runtime/vodka.exe"]) == "bc86a7e007495b8ce3c27825a373f6b41bcd4716df639b3a0ee500d5ef2d0ca5",
+                "Expected the original ASTRAL 1.2.3 engine")
+    require(f"VODKA-BUILD-ID:{engine_id};".encode() in windows["runtime/vodka.exe"], "Wrong engine stamp")
+    require(f"VODKA-BUILD-ID:{NAME};".encode() in windows["app/ASTRAL.exe"], "Wrong launcher stamp")
     for marker in (b"ASTRAL_PROFILE_FREE v=1 drs_writes=0", b"indirect PSO guard"):
         require(marker in windows["runtime/vodka.exe"], "Missing ASTRAL engine marker")
     fields = (MAJOR << 16 | MINOR, PATCH << 16)
@@ -153,6 +159,7 @@ def package(reference: Path, upstream: Path, engine: Path, launcher: Path, outpu
         "version": VERSION,
         "source_commit": revision,
         "input_1_1_5_windows_sha256": BASE,
+        "engine_build_id": engine_id,
         "engine_upstream": "VODKA 0.8.0",
         "engine_revision": "7fc1ea06e380a0159d895c24743615d24f23bcdc",
         "shader_package_sha256": VODKA_080,

@@ -1,6 +1,16 @@
 // Traduction française du lanceur VODKA.
 // La clé est le texte anglais source ; utilisez les mêmes arguments numérotés ({0}, {1}…) dans la traduction.
 export default {
+  "Existing saves found": "Sauvegardes existantes détectées",
+  "VODKA & LARP saves": "Sauvegardes VODKA et LARP",
+  "Looking for VODKA and LARP saves on local drives…": "Recherche de sauvegardes VODKA et LARP sur les disques locaux…",
+  "No other saves found in common locations. You can pick a folder.": "Aucune autre sauvegarde trouvée aux emplacements habituels. Vous pouvez choisir un dossier.",
+  "Save folders found · {0}": "Dossiers de sauvegarde trouvés · {0}",
+  "Find saves": "Rechercher des sauvegardes",
+  "Review": "Vérifier",
+  "Search again": "Relancer la recherche",
+  "Pick a game library to search inside it, or select a saves folder. Import backs up and replaces the destination saves.": "Choisissez une bibliothèque de jeux à explorer ou un dossier de sauvegardes. L’importation crée une copie de secours des sauvegardes de destination avant de les remplacer.",
+  "This save folder changed or is unavailable. Search again and review the source before importing.": "Ce dossier de sauvegardes a changé ou est indisponible. Relancez la recherche et vérifiez la source avant l’importation.",
   "6 + 6 at 40 FPS": "6 + 6 à 40 IPS",
   "40 FPS is set by ASTRAL CPU scheduling in Advanced.": "La planification du processeur ASTRAL dans les options avancées fixe la limite à 40 IPS.",
   "Both 6 + 6 modes use six rendering and six translation workers. Choose 40 FPS for more CPU headroom. Standard restores your saved cap and worker count. Shader preparation is separate.": "Les deux modes 6 + 6 utilisent six fils de rendu et six de traduction des commandes. Choisissez 40 IPS pour soulager le processeur. Le mode standard rétablit la limite et le nombre de fils enregistrés. La préparation des shaders se règle séparément.",
@@ -14,7 +24,7 @@ export default {
   "Enable Native mods below after checking your mod list.": "Vérifiez la liste des mods, puis activez les mods natifs ci-dessous.",
   "Remove the extra mods folder selection to use the trainer.": "Désélectionnez le dossier de mods supplémentaire pour utiliser le trainer.",
   "Disable adjacent plugins first, including any other ViceHook.": "Désactivez les extensions voisines, y compris toute autre copie de ViceHook.",
-  "Requires ASTRAL 1.2.3 or VODKA 0.8.1 and game 1.0.2.1.": "Nécessite ASTRAL 1.2.3 ou VODKA 0.8.1 avec le jeu en version 1.0.2.1.",
+  "Requires ASTRAL 1.2.4 or VODKA 0.8.1 and game 1.0.2.1.": "Nécessite ASTRAL 1.2.4 ou VODKA 0.8.1 avec le jeu en version 1.0.2.1.",
   "Trainer files could not be verified. Reinstall this release in an empty folder.": "Impossible de vérifier les fichiers du trainer. Réinstallez cette version dans un dossier vide.",
   "Use the next launch to apply this setting.": "Ce réglage sera appliqué au prochain lancement du jeu.",
   "Trainer suspended": "Trainer suspendu",

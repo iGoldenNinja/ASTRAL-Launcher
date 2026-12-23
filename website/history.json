@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.2.3",
+    "windows_sha256": "a23f0dca8e0411c07d63c9bd488943960da60b5aadc7bf4b01002c04caf41266",
+    "source_sha256": "8258af556e01b30d5fcc5ec9b53e57d12bc5418f529b28819c166a2e5226c762",
+    "notes": "Pin a save or start a separate prologue. Customize F9 and see average native FPS in the redesigned F10 menu. Adds optional game activity on Discord, Homestead progress, supported mod updates and website downloads.",
+    "compatibility": "Upgrade from 1.1.4, 1.1.5 or 1.2.0 through 1.2.2. Clean install from 1.1.2. Verify the original ZIP before opening. The launcher renames its bundled engine to runtime/ASTRAL.exe on first start."
+  },
+  {
     "version": "1.2.2",
     "windows_sha256": "cffa312efb8bcf1e5ff917bf219effb5ccb91959eb8c2734d29b1f26f87b1af1",
     "source_sha256": "e48ae6e90c2fb2028d023af31c18fa1f3e99d27d002b5c417ace4e45a3637ec0",

@@ -1,4 +1,4 @@
-ASTRAL Launcher 1.2.3 for Windows x64
+ASTRAL Launcher 1.2.4 for Windows x64
 One launcher for ASTRAL, VODKA and LARP
 
 Switch builds with shared graphics settings and a shared copy of your story
@@ -6,10 +6,10 @@ saves. Check your PC locally and choose how many physical cores to use when
 preparing shaders. ASTRAL is an independent fork of VODKA 0.8.0. This release
 includes the ASTRAL runtime and the F10 menu. It contains no game or save data.
 
-Updating from public ASTRAL 1.1.4, 1.1.5, 1.2.0, 1.2.1 or 1.2.2
+Updating from public ASTRAL 1.1.4, 1.1.5, 1.2.0 through 1.2.3
 
 Back up your saves separately. With the game closed, use Updates & saves
-> Build updates > Check now. Review ASTRAL 1.2.3. Choose Download & install
+> Builds & mods > Check now. Review ASTRAL 1.2.4. Choose Download & install
 and reopen ASTRAL to use the updated launcher. Confirm your selected build
 and save location. Prepare shaders again if prompted. The first run may
 take longer. The update installs a new ASTRAL runtime alongside older ones.
@@ -40,7 +40,7 @@ Both executable files are unsigned. Check the release source and compare
 the ZIP's SHA-256 with SHA256SUMS.txt before opening it. For example, in
 PowerShell in your downloads folder, run
 
-  Get-FileHash .\ASTRAL-1.2.3-Windows.zip -Algorithm SHA256
+  Get-FileHash .\ASTRAL-1.2.4-Windows.zip -Algorithm SHA256
 
 For GitHub downloads use astral-portable-v2-win64.zip in the command
 and compare the result with the matching line in GitHub's SHA256SUMS.txt.
@@ -106,7 +106,7 @@ are normal. If a file is busy, close the game and reopen the launcher.
 
 Optional ASTRAL Trainer
 
-The menu starts off. It requires game 1.0.2.1 with ASTRAL 1.2.3 or
+The menu starts off. It requires game 1.0.2.1 with ASTRAL 1.2.4 or
 VODKA 0.8.1. Use story mode only. Back up your saves separately first.
 Trainer changes can remain in shared saves even after you turn it off.
 
@@ -151,7 +151,7 @@ The launcher checks the publisher's signature and the file hash again.
 The previous archive stays in app/addons. Choose Enable in Mods to use
 the new version. If the download stops, use Check now and try again.
 
-Use ASTRAL 1.2.3 or the supported VODKA builds shown on the card.
+Use ASTRAL 1.2.4 or the supported VODKA builds shown on the card.
 The LARP legacy adapter does not offer managed native mods. Third-party
 native code runs with your account privileges. Use only mods you trust.
 
@@ -191,10 +191,18 @@ independent backup of all stories, preferences and main saves.
 Save import and switching builds
 
 Close the game and make an independent backup of your existing saves.
-Select Import saves during setup or open Updates & saves (download icon) >
-Saved games > Import saves from a folder. Choose Pick folder. Select your
-data folder, its 7952987A folder or the saves folder inside it. Keep the
-original directory structure. Loose files are not a complete profile.
+Open Saves > VODKA & LARP saves. If you have no progress in ASTRAL, you may
+also see Existing saves found on Home. Review each path, slot count and date.
+Select Import saves beside the folder you want. ASTRAL copies nothing until
+you confirm. Choose Latest after importing to play the main saves.
+
+Discovery runs locally in the background and checks common folders on mounted
+local drives, including portable installs, Windows user folders and the game
+folder. It skips network shares, directory links and common backup locations.
+The search has limits on depth and folder entries. Plug in a missing drive
+and choose Search again. For a custom layout, use Pick folder to search
+inside a game library, or select data, 7952987A or its saves folder directly.
+Keep the original directory structure. Loose files are not a complete profile.
 
 Check the source and destination shown before confirming. ASTRAL validates
 a copy and replaces the entire destination save folder, including autosaves.

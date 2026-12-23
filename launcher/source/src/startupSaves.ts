@@ -1,5 +1,6 @@
 import {invoke} from '@tauri-apps/api/core'
 import {esc} from './ui'
+import {t} from './i18n'
 import {strokeIcon} from './horizon'
 import './startupSaves.css'
 
@@ -178,10 +179,16 @@ export class StartupSaves {
   private error = false
   private reading = false
   writing = false
+  discovered = 0
 
   init(host:Host):void {
     this.host=host
     void this.refresh()
+  }
+
+  get offeringImport(): boolean {
+    return this.discovered > 0 && !this.error && this.data?.selected === 'latest' &&
+      !this.data.slots.length && !this.data.used
   }
 
   get blocked():string {
@@ -251,13 +258,14 @@ export class StartupSaves {
     await invoke('open_story_folder',{id})
   }
 
-  render():string {
+  render(discovery = ''):string {
     return `<div class="sv-library">
       <div class="sv-tools">
         <button id="sv-refresh" type="button" class="btn sm" data-action="refresh-saves">${glyph.sync}Refresh</button>
         <button id="sv-manage" type="button" class="btn sm" data-action="open-saves">${glyph.folder}Import &amp; recovery</button>
       </div>
       <div id="sv-locked" class="sv-alert" role="status" hidden></div>
+      ${discovery}
       ${this.error?'<p class="sv-alert" role="alert">Couldn’t read your saves. Close the game and choose Refresh to try again.</p>':
          this.data?renderSaveData(this.data):'<p class="sv-empty" role="status">Checking your saves…</p>'}
     </div>`
@@ -272,7 +280,7 @@ export class StartupSaves {
       note.hidden=!locked
       if(locked)note.textContent='Finish the current operation or close the game before changing saves.'
       for(const b of panel.querySelectorAll<HTMLButtonElement>('button')) {
-        const disabled=locked || this.writing || this.reading || b.hasAttribute('data-full')
+        const disabled=locked || this.writing || this.reading || b.hasAttribute('data-full') || b.hasAttribute('data-scanning')
         if(b.disabled!==disabled)b.disabled=disabled
       }
     }
@@ -282,10 +290,11 @@ export class StartupSaves {
       const selected=this.data
       const issue=this.error || (selected && saveBlock(selected))
       const next=selected && startupSummary(selected)
-      const label=issue?'Choose a save':next?.short ?? ''
+      const offer=this.offeringImport
+      const label=issue?'Choose a save':offer?t('Existing saves found'):next?.short ?? ''
       shortcut.hidden=!label
       if(text.textContent!==label)text.textContent=label
-      shortcut.title=issue ? this.blocked : next?.full ?? ''
+      shortcut.title=issue ? this.blocked : offer?t('VODKA & LARP saves'):next?.full ?? ''
     }
   }
 

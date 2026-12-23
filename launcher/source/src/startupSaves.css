@@ -43,9 +43,21 @@
   display:grid; gap:19px; position:relative; min-width:0;
 }
 .sv-library svg { width:19px; height:19px; flex:none; }
+.sv-discovery { border-radius:12px; border:1px solid var(--line); min-width:0; }
+.sv-discovery #sv-review {
+  display:flex; gap:13px; width:100%; padding:12px 15px; text-align:start; border:0;
+  background:transparent; border-radius:inherit; align-items:center; cursor:pointer; font-size:14px;
+}
+.sv-discovery #sv-review:hover, .sv-discovery #sv-review[aria-expanded=true] { background:var(--sv-faint); }
+.sv-discovery #sv-review span { flex:1; }
+.sv-discovery small { display:block; font-size:13px; margin-top:3px; opacity:.8; }
+.sv-discovery #sv-review b, .sv-discovery #sv-review svg { color:var(--sv-accent); }
+.sv-discovery #sv-sources:not([hidden]) { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; padding:14px; }
+.sv-discovery .runtimes-top-actions { flex-wrap:wrap; }
+.sv-discovery .runtime-detail { overflow-wrap:anywhere; }
 .sv-library button { font-family:inherit; color:var(--fg); }
 .sv-library button:disabled { opacity:.58; cursor:default; }
-.sv-library button:is(:hover,:focus-visible):enabled { border-color:var(--sv-edge); background-color:var(--sv-faint); }
+.sv-library button:where(:not(.primary)):is(:hover,:focus-visible):enabled { border-color:var(--sv-edge); background-color:var(--sv-faint); }
 .sv-tools { display:flex; gap:8px; align-items:center; position:absolute; inset-inline-end:0; bottom:calc(100% + 27px); }
 .sv-tools .btn,.sv-story .btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:8px 12px; font-size:13px; }
 .sv-tools svg,.sv-story .btn svg { width:16px; height:16px; stroke-width:1.85; }

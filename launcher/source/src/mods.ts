@@ -33,7 +33,7 @@ export function trainerHint(state: ModList['trainer']): string {
     case 'custom': return t('Remove the extra mods folder selection to use the trainer.')
     case 'adjacent': return t('Disable adjacent plugins first, including any other ViceHook.')
     case 'storage': case 'package': return t('Trainer files could not be verified. Reinstall this release in an empty folder.')
-    default: return t('Requires ASTRAL 1.2.3 or VODKA 0.8.1 and game 1.0.2.1.')
+    default: return t('Requires ASTRAL 1.2.4 or VODKA 0.8.1 and game 1.0.2.1.')
   }
 }
 
@@ -87,7 +87,7 @@ export function renderHomestead(info: ModList['homestead'], enabled: boolean, bu
   const installed = info?.installed === true
   const action = enabled ? t('Disable') : t('Enable')
   const hint = state === 'build' || state === 'game'
-    ? 'Select ASTRAL 1.2.3 or VODKA 0.8.1 / 0.9.0 with story build 1.0.2.1.'
+    ? 'Select ASTRAL 1.2.4 or VODKA 0.8.1 / 0.9.0 with story build 1.0.2.1.'
     : state === 'custom' ? 'Clear the extra mods folder to use Homestead.' : trainerHint(state)
   const canEnable = !busy && installed && state === 'ready'
   const size = info?.size || 80059869

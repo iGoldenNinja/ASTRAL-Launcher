@@ -198,7 +198,7 @@ fn policy(c: &Config, no_mods: bool, inherited: bool) -> Result<(), Status> {
 
 pub(crate) fn pin(id: &str, version: &str) -> Option<&'static str> {
     match (id, version) {
-        ("fork", "1.2.3") => Some(ASTRAL),
+        ("fork", "1.2.4") => Some(ASTRAL),
         ("vodka", "0.8.1") => Some(VODKA),
         _ => None,
     }
@@ -235,7 +235,7 @@ fn checked(base: &Path, c: &Config) -> Result<BTreeMap<String, Vec<u8>>, Status>
     let builds = astral::builds(base).map_err(|_| Status::Build)?;
     let fork = builds
         .iter()
-        .find(|b| b.id == "fork" && b.version == "1.2.3")
+        .find(|b| b.id == "fork" && b.version == "1.2.4")
         .ok_or(Status::Package)?;
     let release = fork
         .paths
@@ -415,7 +415,7 @@ mod tests {
                 .unwrap(),
             "keep"
         );
-        assert_eq!(pin("fork", "1.2.3"), Some(ASTRAL));
+        assert_eq!(pin("fork", "1.2.4"), Some(ASTRAL));
         assert_eq!(pin("vodka", "0.8.1"), Some(VODKA));
         for (id, ver) in [
             ("vodka", "0.8.0"),

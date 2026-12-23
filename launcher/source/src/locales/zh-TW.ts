@@ -1,6 +1,16 @@
 // Traditional Chinese launcher translations.
 // Adapted from the Simplified Chinese catalog with OpenCC and Taiwan-specific wording.
 export default {
+  "Existing saves found": "發現現有存檔",
+  "VODKA & LARP saves": "VODKA 和 LARP 存檔",
+  "Looking for VODKA and LARP saves on local drives…": "正在本機磁碟機上尋找 VODKA 和 LARP 存檔…",
+  "No other saves found in common locations. You can pick a folder.": "在常用位置中找不到其他存檔。你可以手動選取資料夾。",
+  "Save folders found · {0}": "找到的存檔資料夾 · {0}",
+  "Find saves": "尋找存檔",
+  "Review": "檢視",
+  "Search again": "重新搜尋",
+  "Pick a game library to search inside it, or select a saves folder. Import backs up and replaces the destination saves.": "選取要搜尋的遊戲庫或直接選取存檔資料夾。匯入時會先備份目的地的存檔，再將其取代。",
+  "This save folder changed or is unavailable. Search again and review the source before importing.": "此存檔資料夾已變更或無法使用。請重新搜尋並在匯入前確認來源。",
   "6 + 6 at 40 FPS": "6 + 6，40 FPS",
   "40 FPS is set by ASTRAL CPU scheduling in Advanced.": "進階設定中的 ASTRAL CPU 排程已將幀率限制為 40 FPS。",
   "Both 6 + 6 modes use six rendering and six translation workers. Choose 40 FPS for more CPU headroom. Standard restores your saved cap and worker count. Shader preparation is separate.": "兩種 6 + 6 模式均使用 6 個渲染執行緒和 6 個指令轉譯執行緒。選擇 40 FPS 可減輕 CPU 負載。切換回標準模式會還原已儲存的幀率上限和執行緒數。著色器準備可另行設定。",
@@ -14,7 +24,7 @@ export default {
   "Enable Native mods below after checking your mod list.": "請先檢查模組清單，然後在下方啟用原生模組。",
   "Remove the extra mods folder selection to use the trainer.": "請取消選取額外的模組資料夾後再使用修改器。",
   "Disable adjacent plugins first, including any other ViceHook.": "請先停用引擎旁的外掛程式，包括其他 ViceHook 副本。",
-  "Requires ASTRAL 1.2.3 or VODKA 0.8.1 and game 1.0.2.1.": "需要 ASTRAL 1.2.3 或 VODKA 0.8.1 以及遊戲版本 1.0.2.1。",
+  "Requires ASTRAL 1.2.4 or VODKA 0.8.1 and game 1.0.2.1.": "需要 ASTRAL 1.2.4 或 VODKA 0.8.1 以及遊戲版本 1.0.2.1。",
   "Trainer files could not be verified. Reinstall this release in an empty folder.": "無法驗證修改器檔案。請將此版本重新安裝到空資料夾。",
   "Use the next launch to apply this setting.": "下次啟動遊戲時生效。",
   "Trainer suspended": "修改器已暫停",

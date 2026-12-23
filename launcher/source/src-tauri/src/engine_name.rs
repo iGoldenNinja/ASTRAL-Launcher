@@ -89,7 +89,7 @@ mod tests {
     #[test]
     fn only_the_engine_has_a_runtime_parent() {
         for (s, expected) in [("app/ASTRAL.exe", false),("runtime/astral.EXE", true),
-            ("builds/fork/1.2.3/runtime/ASTRAL.exe",true), ("runtime/vodka.exe",false),
+            ("builds/fork/1.2.4/runtime/ASTRAL.exe",true), ("runtime/vodka.exe",false),
             ("app/other/ASTRAL.exe",false),("ASTRAL.exe",false)] {
             assert_eq!(is_engine(Path::new(s)),expected);
         }

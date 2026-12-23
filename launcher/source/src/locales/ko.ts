@@ -1,6 +1,16 @@
 // Full Korean (ko) launcher translations for VODKA.
 // English source text is the fallback and the lookup key. Keep numbered placeholders ({0}, {1}, ...) intact.
 export default {
+  "Existing saves found": "기존 저장 파일 발견",
+  "VODKA & LARP saves": "VODKA 및 LARP 저장 파일",
+  "Looking for VODKA and LARP saves on local drives…": "로컬 드라이브에서 VODKA 및 LARP 저장 파일을 찾는 중…",
+  "No other saves found in common locations. You can pick a folder.": "일반적인 위치에서 다른 저장 파일을 찾지 못했습니다. 폴더를 직접 선택할 수 있습니다.",
+  "Save folders found · {0}": "발견한 저장 폴더 · {0}개",
+  "Find saves": "저장 파일 찾기",
+  "Review": "검토",
+  "Search again": "다시 검색",
+  "Pick a game library to search inside it, or select a saves folder. Import backs up and replaces the destination saves.": "검색할 게임 라이브러리 또는 저장 폴더를 선택하세요. 가져올 때 대상 저장 파일을 백업한 후 교체합니다.",
+  "This save folder changed or is unavailable. Search again and review the source before importing.": "저장 폴더가 변경되었거나 사용할 수 없습니다. 다시 검색한 후 가져오기 전에 원본을 확인하세요.",
   "6 + 6 at 40 FPS": "6 + 6 및 40 FPS",
   "40 FPS is set by ASTRAL CPU scheduling in Advanced.": "고급 설정의 ASTRAL CPU 스케줄링에서 40 FPS로 제한했습니다.",
   "Both 6 + 6 modes use six rendering and six translation workers. Choose 40 FPS for more CPU headroom. Standard restores your saved cap and worker count. Shader preparation is separate.": "두 6 + 6 모드 모두 렌더링 스레드 6개와 명령 변환 스레드 6개를 사용합니다. CPU 부하를 줄이려면 40 FPS를 선택하세요. 표준 모드로 돌아가면 저장한 프레임 제한과 스레드 수가 복원됩니다. 셰이더 준비는 별도로 설정합니다.",
@@ -15,7 +25,7 @@ export default {
   "Enable Native mods below after checking your mod list.": "모드 목록을 확인하고 아래에서 네이티브 모드를 켜세요.",
   "Remove the extra mods folder selection to use the trainer.": "트레이너를 사용하려면 추가 모드 폴더 선택을 해제하세요.",
   "Disable adjacent plugins first, including any other ViceHook.": "다른 ViceHook을 포함해 엔진 옆에 설치된 플러그인을 먼저 끄세요.",
-  "Requires ASTRAL 1.2.3 or VODKA 0.8.1 and game 1.0.2.1.": "ASTRAL 1.2.3 또는 VODKA 0.8.1과 게임 버전 1.0.2.1이 필요합니다.",
+  "Requires ASTRAL 1.2.4 or VODKA 0.8.1 and game 1.0.2.1.": "ASTRAL 1.2.4 또는 VODKA 0.8.1과 게임 버전 1.0.2.1이 필요합니다.",
   "Trainer files could not be verified. Reinstall this release in an empty folder.": "트레이너 파일을 확인할 수 없습니다. 이 버전을 빈 폴더에 다시 설치하세요.",
   "Use the next launch to apply this setting.": "다음 게임 실행부터 적용됩니다.",
   "Trainer suspended": "트레이너 일시 중지됨",

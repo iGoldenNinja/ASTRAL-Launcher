@@ -7,7 +7,7 @@ import ts from 'typescript'
 
 // Exercise the launcher handlers with deferred IPC and no native dialogs or file access.
 const main = ts.createSourceFile('main.ts', readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8'), ts.ScriptTarget.Latest)
-const names = ['essentialsPending', 'refreshSetup', 'refreshPcChecks', 'refreshSaveSources', 'renderSaves', 'setNotice', 'runAction', 'changePath', 'savePath']
+const names = ['essentialsPending', 'refreshSetup', 'refreshPcChecks', 'refreshSaveSources', 'renderSaves', 'saveImportBlocked', 'renderDiscovery', 'discoveryHint', 'setNotice', 'runAction', 'changePath', 'savePath']
 const handlers = main.statements.filter(node => ts.isFunctionDeclaration(node) && names.includes(node.name?.text))
 assert.equal(handlers.length, names.length)
 const script = new Script(ts.transpileModule(handlers.map(node => node.getText(main)).join('\n'), {
@@ -20,14 +20,14 @@ const chosen = { ...automatic, label: 'Chosen folder', chosen: true }
 function fixture() {
   const requests = []
   const state = {
-    startupSaves:{writing:false,blocked:"",refresh(){}}, saveSummary: () => 'Shared', confirmSaveCopy: async () => true,
+    startupSaves:{writing:false,blocked:"",refresh(){},sync(){}}, isBusyProcess:()=>false, runtimeBusy:false, modsBusy:false, saveReviewOpen:false, saveSummary: () => 'Shared', confirmSaveCopy: async () => true,
     edition: () => "vodka", saveFolder: dir => dir, buildDetails: { vodka: ["VODKA"] }, switching: false, externalGame: null,
     config: { paths: { dataDir: 'A' }, launch: {} }, tab: 'Setup', requests,
     setupLoading: false, setupBusy: null, setupResults: {}, saveSources: [automatic],
     savesExtra: null, saveSourcesRequest: 0, saveSourcesNotice: undefined, notice: undefined,
     updateInstalling: false, updateRevision: 0, cacheEdit: undefined, pathStates: { cacheDir: { state: 'ok' } },
     settingsRequest: 0, pathFields: [], icons: {},
-    settingValue: () => '', t: key => 'translated ' + key, tx: key => key, esc: String, backendText: String,
+    settingValue: () => '', t: (key, arg) => 'translated ' + key.replace('{0}',String(arg)), tx: key => key.replaceAll('&','&amp;'), esc: String, backendText: String,
     el() {}, renderNotice() {}, updateSetupBadge() {}, flushPendingWrites() {}, saveConfig() {},
     refreshSettings() {}, refreshReady() {}, renderPane() { state.html = state.renderSaves() },
     open: async () => state.pick,
@@ -119,6 +119,7 @@ test('import success and late errors belong only to the original source and dest
   const first = s.requests.at(-1)
   assert.equal(first.command, 'import_saves')
   assert.equal(first.args.dataDir, 'A')
+  assert.equal(first.args.source, automatic)
   first.resolve('imported into A')
   await imported
   assert.match(s.html, /imported into A/)
@@ -157,4 +158,76 @@ test('verified essential packages unlock startup without optional add-ons', () =
   s.edition=()=>'larp'
   s.packages=[]
   assert.deepEqual([...s.essentialsPending()],[])
+})
+
+test('LARP startup also discovers saves and reports cross-drive choices without importing', async () => {
+  const s = fixture()
+  s.edition=()=>'larp'
+  s.tab='Play'
+  s.config.paths.gameDir='D:/Games/Story'
+  s.config.paths.dataDir='H:/ASTRAL/data'
+  const hint = {}
+  s.el=id=>id==='save-discovery-hint'?hint:undefined
+  const pending=s.refreshSetup()
+  assert.equal(s.requests.length,1)
+  const scan=s.requests[0]
+  assert.equal(scan.command,'find_saves')
+  assert.equal(scan.args.dataDir,'H:/ASTRAL/data')
+  assert.equal(scan.args.gameDir,'D:/Games/Story')
+  scan.resolve([{...automatic,dataDir:'C:/People/Demo/AppData/Local/larp/data'},
+                {...automatic,dataDir:'V:/Games/VODKA/app/data'}])
+  await pending
+  assert.equal(s.startupSaves.discovered,2)
+  assert.match(hint.textContent,/Save folders found · 2/)
+  assert.equal(s.requests.length,1)
+  s.tab='Saves'
+  assert.match(s.renderDiscovery(),/VODKA &amp; LARP saves/)
+  await s.runAction('review-sources')
+  assert.match(s.renderDiscovery(),/V:\/Games\/VODKA\/app\/data/)
+  assert.match(s.renderDiscovery(),/data-action="saves-rescan"/)
+  assert.match(s.renderDiscovery(),/data-action="saves-browse"/)
+  assert.equal(s.requests.length,1)
+})
+
+test('rescan clears a disconnected pick and stale confirmations cannot replace a profile',async()=>{
+  const s=fixture()
+  s.tab='Saves'
+  s.savesExtra='Q:/old-profile'
+  s.saveReviewOpen=true
+  const answer=Promise.withResolvers()
+  s.confirmSaveCopy=()=>answer.promise
+  const action=s.runAction('saves-import',{dataset:{source:'source',destination:'A'}})
+  const refresh=s.runAction('saves-rescan')
+  assert.equal(s.requests[0].args.extra,null)
+  assert.match(s.renderDiscovery(),/Looking for VODKA and LARP/)
+  assert.doesNotMatch(s.renderDiscovery(),/data-action="saves-import"/)
+  s.requests[0].resolve([automatic])
+  await refresh
+  answer.resolve(true)
+  await action
+  assert.equal(s.requests.length,1)
+  assert.equal(s.startupSaves.discovered,1)
+  s.externalGame='ASTRAL'
+  assert.match(s.renderSaves(),/data-destination="A" disabled/)
+  await s.runAction('saves-import',{dataset:{source:'source',destination:'A'}})
+  assert.equal(s.requests.length,1)
+})
+
+test('game path changes start a new search, even from onboarding',async()=>{
+  const s=fixture()
+  s.tab='Play'
+  s.refreshBindings=async()=>{}
+  s.bindingsRevision=0
+  s.bindingsState=undefined
+  s.bindingsLoading=false
+  s.capturingBind=null
+  const change=s.changePath('gameDir','Z:/My games')
+  s.requests[0].resolve()
+  await tick()
+  const search=s.requests.find(item=>item.command==='find_saves')
+  assert.equal(search.args.gameDir,'Z:/My games')
+  search.resolve([])
+  await change
+  assert.equal(s.startupSaves.discovered,0)
+  assert.match(s.discoveryHint(),/pick a folder/)
 })

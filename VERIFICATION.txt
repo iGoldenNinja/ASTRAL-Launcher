@@ -1,4 +1,4 @@
-ASTRAL Launcher 1.2.3 for Windows x64
+ASTRAL Launcher 1.2.4 for Windows x64
 
 Both app/ASTRAL.exe and runtime/vodka.exe are unsigned. Use the Windows ZIP and
 checksums from the same release. The GitHub and website ZIP names differ.
@@ -11,6 +11,12 @@ file to runtime/ASTRAL.exe. It retains the exact recorded SHA-256.
 Optional Discord activity starts off. It connects locally to the Discord
 desktop client only for Play and sends the game PID, title, artwork and
 start time. Review your activity privacy settings before enabling it.
+
+The 1.2.4 launcher uses the original 1.2.3 game executable and shaders.
+To check discovery, put a disposable VODKA or LARP profile on another
+local drive. Open Saves and verify the source, slots and date. Cancel
+first and check that both folders are intact. Confirm only on test data.
+Check the backup, the imported library and the unchanged source.
 
 Check Saves with a disposable profile. Latest follows the normal library.
 Pinning a valid slot and pressing Play twice creates two independent stories.

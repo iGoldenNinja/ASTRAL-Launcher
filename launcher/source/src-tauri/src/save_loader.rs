@@ -16,8 +16,8 @@ const MISSING: &str = "The selected save is missing or changed. Open Saves to se
 const MARKER: &str = "story.json";
 // XGameSave Provider::open selects one user and one service configuration.
 // Merely copying a foreign provider into a new story would start an empty game.
-const ACCOUNT: &str = "0009000000000001";
-const SERVICE: &str = "00000000-0000-0000-0000-00007952987a";
+pub(crate) const ACCOUNT: &str = "0009000000000001";
+pub(crate) const SERVICE: &str = "00000000-0000-0000-0000-00007952987a";
 
 #[derive(Serialize)]
 #[serde(rename_all="camelCase")]
@@ -165,6 +165,14 @@ fn scan(root: &Path, story: &str, slots: &mut Vec<Slot>) -> Result<usize> {
         }
     }
     Ok(ignored)
+}
+
+// Use exactly the same provider, commit fallback and timestamps as the Saves tab.
+// This path never opens a library for writing or seeds a shared profile.
+pub(crate) fn source_summary(root: &Path) -> Result<(usize, u64)> {
+    let mut slots = Vec::new();
+    scan(root, "", &mut slots)?;
+    Ok((slots.len(), slots.iter().map(|s| s.modified).max().unwrap_or(0)))
 }
 
 fn story_id(s:&str)->bool {
