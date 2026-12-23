@@ -14,9 +14,13 @@ node --test test-worker.mjs
 python3 -B build.py /path/to/static-site /path/to/probe --manifest /path/to/new-packages.json --preview
 ```
 
-5. In the generated preview directory, deploy `public` to a separate **preview** branch of the Pages project. The generated Wrangler configuration binds the private bucket. Probe mode only runs on a subdomain of the production site and exposes the version through the `X-Astral-Object-Version` header. Never deploy a probe build to production.
+5. In the generated preview directory, deploy `public` to a separate **preview** branch of the Pages project. The generated Wrangler configuration binds the private bucket. Probe mode only runs on a subdomain of the production site and exposes the version through the `X-Astral-Object-Version` header. Keep probe builds on the preview host. Production uses the pinned manifest.
 6. Verify the complete response and a resumed download against the GitHub digest for every new package. Pin the returned object versions in the manifest. A replacement under the same key must fail closed. Preserve working paths for older releases.
 7. Run `python3 -B build.py /path/to/static-site /path/to/candidate` using the checked-in manifest. Test that exact candidate on a preview host. Check GET, HEAD, partial responses, incorrect ranges, an invalid method, static pages, signed updates, release history, GitHub source links and recovery URLs.
 8. Deploy the same candidate to production only after verification. Confirm that existing clients see the prior notices while verifying new packages. Publish the new notices in a separate final deployment and exercise updates with disposable clients. For a hosting-only change both notices must remain byte identical. Roll back to the preceding verified Pages deployment on failure.
+
+## Release continuity
+
+The published package manifest retains the previous three R2 routes for Windows 1.2.2 and Linux 1.2.3. The new three routes serve Windows 1.2.3 and Linux 1.2.4. Keep every prior version identifier intact. Writing the same bytes to an old key can change the storage version and break the old download. Upload only new objects. The Windows website name is versioned. Its original GitHub asset is `astral-portable-v2-win64.zip`.
 
 The Worker runs only for registered package paths. Every request maps to an explicit key and pinned object version. It cannot list or write objects through HTTP. The response includes an attachment filename, the SHA-256 value, a strong ETag and byte-range support. Clients still verify package bytes independently. Only public application packages belong in this manifest.

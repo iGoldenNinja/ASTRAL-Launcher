@@ -1,5 +1,6 @@
 """Add verified R2 download routes to the static site produced by ../render.py."""
 import argparse
+import base64
 import hashlib
 import json
 import re
@@ -85,10 +86,16 @@ def main():
                 required.append(name)
     check(len(set(required)) == len(required) == 3, "Check the Windows and Linux package lists")
     feed = json.loads((base / "updates/stable.json").read_bytes())
-    # During a future staged deployment the notice may still name the preceding build.
-    path = "/ASTRAL-" + feed["version"] + "-Windows.zip"
-    if path in files:
-        check(files[path]["sha256"] == feed["sha256"] and files[path]["size"] == feed["size"], "Windows feed mismatch")
+    # Staging keeps both previous notices. Validate their package routes too.
+    # This is an inventory check. Verify the detached signatures separately.
+    envelope = json.loads((base / "updates/linux-x86_64.json").read_bytes())
+    linux = json.loads(base64.b64decode(envelope["signed"], validate=True))
+    check(set(feed) == {"schema", "version", "size", "sha256"} and feed["schema"] == 1, "Windows schema mismatch")
+    check(linux["channel"] == "linux-x86_64" and linux["format"] == 1, "Linux schema mismatch")
+    for notice, path in [(feed, "/ASTRAL-" + feed["version"] + "-Windows.zip"),
+                         (linux, "/ASTRAL-Linux-" + linux["version"] + "-x86_64.tar.gz")]:
+        check(path in files and files[path]["sha256"] == notice["sha256"]
+              and files[path]["size"] == notice["size"], "Update feed mismatch for " + path)
     public = output / "public"
     shutil.copytree(base, public)
     emit(output / "wrangler.toml", CONFIG)
@@ -106,11 +113,16 @@ def main():
         html = target.read_text(encoding="utf8")
         refs = set(re.findall(re.escape(REPO.replace("/download", "/tag")) + r"/((?:linux-)?v[0-9.]+)", html))
         refs = {tag for tag in refs if tag.startswith("linux-") == (page == "linux.html")}
+        if page == "index.html" and marker not in html:
+            marker = '<div class="tip">'
         check(refs and html.count(marker) == 1, "Unexpected release page")
         tag = max(refs, key=lambda t: tuple(int(n) for n in t.split("v")[-1].split(".")))
         link = REPO.replace("/download", "/tag/") + tag
         detail = f'<p>{text} The same files are available on <a href="{link}">GitHub</a>.</p>\n        '
-        emit(target, html.replace(marker, detail + marker))
+        if marker.startswith("<div"):
+            emit(target, html.replace(marker, marker + "\n        " + detail.rstrip()))
+        else:
+            emit(target, html.replace(marker, detail + marker))
     for filename in ["updates/stable.json", "updates/linux-x86_64.json", "history.json", "linux-SHA256SUMS.sig"]:
         check((public / filename).read_bytes() == (base / filename).read_bytes(), filename)
     print("Built", len(files), "R2 routes. Worker SHA-256", hashlib.sha256(code.encode()).hexdigest())
