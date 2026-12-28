@@ -1,4 +1,4 @@
-"""Build the static Linux 1.2.5 and Windows 1.2.4 site. No deployment API is used."""
+"""Build the static Linux 1.2.5 and Windows 1.2.5 site. No deployment API is used."""
 import argparse
 import hashlib
 import json
@@ -74,12 +74,12 @@ def linux_page(index, stories):
         desc = "Try VODKA Experimental or PengVIn with shared saves and optional mods. Download ASTRAL for 64-bit Linux."
         intro = "Play with VODKA or PengVIn, share saves between engines and manage supported mods. You can also share your game on Discord."
         choices = ""
-    prefix = one(prefix, "ASTRAL Launcher 1.2.4 for Windows", title)
+    prefix = one(prefix, "ASTRAL Launcher 1.2.5 for Windows", title)
     old = next(s for s in prefix.splitlines() if '<meta name="description"' in s)
     prefix = one(prefix, old, '  <meta name="description" content="' + desc + '">')
     prefix = one(prefix, "<body>", '<body class="linux">')
     prefix = one(prefix, "./SETUP.txt", "./linux-setup.txt")
-    prefix = one(prefix, "ASTRAL-1.2.4-source.zip", KIT)
+    prefix = one(prefix, "ASTRAL-1.2.5-source.zip", KIT)
     prefix = one(prefix, "Source ZIP", "Source kit")
     content = (ROOT / "linux.html.in").read_text(encoding="utf-8")
     content = one(one(content, "@INTRO@", intro), "@STORY_CHOICES@", choices)
@@ -88,12 +88,12 @@ def linux_page(index, stories):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("windows", type=Path, help="Original Windows 1.2.4 site output")
+    parser.add_argument("windows", type=Path, help="Original Windows 1.2.5 site output")
     parser.add_argument("linux", type=Path, help="All six original Linux release files")
     parser.add_argument("dest", type=Path, help="New empty output path")
-    parser.add_argument("--previous-feed", type=Path, help="Keep the verified Linux 1.2.4 update notice during staging")
+    parser.add_argument("--previous-feed", type=Path, help="Keep the verified Linux 1.2.5 update notice during staging")
     parser.add_argument("--previous-windows-feed", type=Path,
-                        help="Retain Windows 1.2.3 metadata until both downloads have been checked")
+                        help="Retain Windows 1.2.4 metadata until downloads have been checked")
     args = parser.parse_args()
     if bool(args.previous_feed) != bool(args.previous_windows_feed):
         raise ValueError("Use the previous notices together")
@@ -120,7 +120,7 @@ def main():
     copies = {"SHA256SUMS": "linux-SHA256SUMS.txt", "SHA256SUMS.sig": "linux-SHA256SUMS.sig"}
     if args.previous_feed:
         output["updates/linux-x86_64.json"] = checked(args.previous_feed.parent.resolve(), args.previous_feed.name,
-                                                        inputs["linux_history"]["1.2.4"]["linux-x86_64.json"])
+                                                        files["linux-x86_64.json"])
     else:
         copies["linux-x86_64.json"] = "updates/linux-x86_64.json"
     for name, path in copies.items():
@@ -132,7 +132,7 @@ def main():
         raise ValueError("Unexpected Linux release history")
     links = output["_redirects"].decode().splitlines()
     release = "https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/"
-    for version in ("1.2.1", "1.2.2", "1.2.3"):
+    for version in ("1.2.4", "1.2.1", "1.2.2", "1.2.3"):
         links.extend([
             f"/ASTRAL-{version}-Windows.zip {release}v{version}/astral-portable-v2-win64.zip 302",
             f"/ASTRAL-{version}-source.zip {release}v{version}/ASTRAL-{version}-source.zip 302",
@@ -144,7 +144,7 @@ def main():
             if n not in assets:
                 raise ValueError("Missing Linux download record " + n)
             links.append(f"/{n} {DOWNLOAD}{version}/{n} 302")
-    if len(links) != 23 or len({r.split()[0] for r in links}) != 23 or any(
+    if len(links) != 25 or len({r.split()[0] for r in links}) != 25 or any(
             not r.split()[1].startswith(release) or r.split()[2:] != ["302"]
             or "astral-win64.zip" in r.lower() for r in links):
         raise ValueError("Unexpected release URL")

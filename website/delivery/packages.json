@@ -26,6 +26,15 @@
     "size": 31354958,
     "version": "01a2a419599c7eb38eb5e2449717bccd"
   },
+  "/ASTRAL-1.2.5-Windows.zip": {
+    "github": "https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/v1.2.5/astral-portable-v2-win64.zip",
+    "key": "releases/windows/1.2.5/7434f3b38c01d576742fc860aab1b89008fc3463697c7f5f089e592eea0ba5f0/ASTRAL-1.2.5-Windows.zip",
+    "mime": "application/zip",
+    "name": "ASTRAL-1.2.5-Windows.zip",
+    "sha256": "7434f3b38c01d576742fc860aab1b89008fc3463697c7f5f089e592eea0ba5f0",
+    "size": 31427153,
+    "version": "01a2bd7e2ca27368a90b42cb021b3438"
+  },
   "/ASTRAL-Linux-1.2.3-x86_64.tar.gz": {
     "github": "https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/linux-v1.2.3/ASTRAL-Linux-1.2.3-x86_64.tar.gz",
     "key": "releases/linux/1.2.3/8664d32c918ed980ecd3b82de67bc4bf2d4ed8c461092a8b9d6d1b4a1b28d693/ASTRAL-Linux-1.2.3-x86_64.tar.gz",

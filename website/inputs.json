@@ -43,25 +43,25 @@
     }
   },
   "linux_stories": true,
-  "previous_windows": "f1c334cd8732574ae4e74a2aefbd1f25e314dde6fd51a8f9859690731500e999",
+  "previous_windows": "512587e5a11964de7ea38e441dc065a1a075b55e1dd0bbda78184277671231fe",
   "windows": {
-    "SETUP.txt": "ae60e9722357f4f20ff97c5650f81fa01850d7b8700e6a15689f4477dd689cb8",
-    "SHA256SUMS.txt": "fbc341bcaea6a3efa1e97588108ed51825e9ff1faa5e757987ec622206b8fa8f",
-    "VERIFICATION.txt": "73593501d94a012b1f69711f158d93b727f2b219d66436e62be9a56573b1f454",
-    "WINDOWS-CONTENTS.sha256": "29378ad9ab723b558246e9df2949494d6413f4fa216ec13760291d1d034c01cb",
+    "SETUP.txt": "e2585b7126f8014fc5247762c89ccdcf15e822c667c2850a7dad09b3404a0b6e",
+    "SHA256SUMS.txt": "7ff32d61e0a763933e2f9e4c3d308f2be884e7ef01974698418f29d6d11ad977",
+    "VERIFICATION.txt": "b554069d18314661b45460e418b5fa32dba7179a88ebcaea483b317b93690e4c",
+    "WINDOWS-CONTENTS.sha256": "5a17ead1f73501a89ef8cd5e9a97c715855b68d9aa2979e0269250b0f7278e2c",
     "_headers": "47b36b1b7b98e8c11877e45a1b9366f34a53f62bb7105e9be3325d426d21958d",
-    "_redirects": "3093942e400042a2cbdd4251b9af23ce84c6e96f902c893da4ee05c7322b73ed",
+    "_redirects": "90b731b9762704802978b0f2ef17a4d7bd12ff6a35a17f50be6601d1db687de5",
     "assets/Inter-OFL.txt": "3b0a5fca3d17942cde889069889dedbbbd075e9b599968c82a95f4d944e9b345",
     "assets/horizon-day.png": "baab844afaa0c45a5b45206f6dd0c85e4b42d79ec2f9c8246a9ed89a6f6dd417",
     "assets/horizon-night.png": "473b94cda4311c44e026fd7befd2f7bf7cfb1c61017ca33f943f697b0d05d1c9",
     "assets/horizon-star.svg": "f68ae5d26e6e8c6651abccf32b06e602c036cc4f9e31eecf6bb01aca5577fa47",
     "assets/inter-latin.woff2": "3100e775e8616cd2611beecfa23a4263d7037586789b43f035236a2e6fbd4c62",
     "history.css": "b9214bd065141fe4fd41167a1d841d44c47fce555437b6fa5dbd789210cea8ad",
-    "history.html": "8b63bf91cc88856e698c0cad521e63c3e0eb8643575d56cacb43912510f919c8",
-    "history.json": "7ae0c7080a6e6fd43990dcc3b7119726264a4d0b20b7186fac79295c3a3d3927",
-    "index.html": "974a3ceed75a4d2347d846cfc9f3927770962b93192e0d4953a0e782ec7d404d",
+    "history.html": "025cd4646e6ef0b76d96e73519a23b3d5b4f7a78c9c39acb6459c0f33f6b456c",
+    "history.json": "6e5146331def13608a987ef79c106696f521a0111f2a40683fae113b0ac01e73",
+    "index.html": "3617f86edcfbc03319d30ccbe0f67d81bf706d1650f071369ab04eb535e5df32",
     "style.css": "a5bda3456e4141d11b84607d95eaf23f631acd0247731857f2f999237e34293b",
     "theme.js": "8314dd2c0f2ceb85787da5c17932d51419fdab1babdf9e0f937f5f91c814376d",
-    "updates/stable.json": "512587e5a11964de7ea38e441dc065a1a075b55e1dd0bbda78184277671231fe"
+    "updates/stable.json": "d58d45903ab1073f6a1033f224ed9bc61dd9a94d7ff6651ff895d25b2e792671"
   }
 }
