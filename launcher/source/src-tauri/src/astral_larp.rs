@@ -1,4 +1,4 @@
-//! Adapter for the installed LarpCity v1.3.1 Windows package (01a5913403c7).
+//! Versioned adapter for LarpCity Windows packages.
 //! Its bin/launch.ps1 and user.ps1 set different defaults from VODKA. Use
 //! the same executable directly so ASTRAL owns the actual game process.
 
@@ -11,23 +11,35 @@ use crate::{
     settings::{self, DEFAULT, Page, SETTINGS, Values},
 };
 
-pub(crate) fn prepare(config: &Config, child: &mut Command, values: &Values) -> Result<()> {
+pub(crate) fn supported_resolution(version: &str, value: &str) -> bool {
+    matches!(value, "3840x2160" | "5120x1440" | "3440x1440" | "3840x1200"
+        | "2560x1440" | "1920x1080" | "1664x936" | "1280x720")
+        || (crate::releases::version(version).is_ok_and(|(_, numbers)| numbers >= [1, 4, 0])
+            && matches!(value, "2880x1800" | "2560x1600" | "1920x1200" | "1280x800"))
+}
+
+pub(crate) fn validate_selection(config: &Config, values: &Values, version: &str) -> Result<()> {
+    let launch = &config.launch;
+    ensure!(matches!(launch.console.as_str(), "series-x" | "series-s"), "Choose a LARP console");
+    ensure!(launch.resolution == DEFAULT || supported_resolution(version,&launch.resolution),
+        "LARP {version} does not support {}. Choose a supported resolution or Default.", launch.resolution);
+    let get = |key: &str| values.get(key).map(String::as_str).filter(|v| *v != DEFAULT);
+    ensure!(matches!(get("frame_rate").unwrap_or("60"), "30" | "40" | "60"), "LARP supports 30, 40 or 60 FPS");
+    let generating = !matches!(get("frame_generation"), None | Some("off"));
+    ensure!(get("upscaler") != Some("xess") && (!generating || get("frame_generator") != Some("xess")),
+        "The LARP adapter does not support XeSS. Select DLSS or FSR before playing.");
+    Ok(())
+}
+
+pub(crate) fn prepare(config: &Config, child: &mut Command, values: &Values, version: &str) -> Result<()> {
     let paths = &config.paths;
     let launch = &config.launch;
     let bin = paths.larp_exe.parent().context("Missing LARP bin directory")?;
     let root = bin.parent().context("Missing LARP installation directory")?;
     ensure!(child.get_args().next().is_none(), "LARP arguments already set");
-    ensure!(
-        matches!(launch.console.as_str(), "series-x" | "series-s"),
-        "Choose a LARP console"
-    );
+    validate_selection(config, values, version)?;
     let get = |key: &str| values.get(key).map(String::as_str).filter(|v| *v != DEFAULT);
     let fps = get("frame_rate").unwrap_or("60");
-    ensure!(matches!(fps, "30" | "40" | "60"), "LARP supports 30, 40 or 60 FPS");
-    ensure!(
-        !matches!(get("upscaler"), Some("xess")) && !matches!(get("frame_generator"), Some("xess")),
-        "LARP 1.3.1 does not support XeSS. Select DLSS or FSR before playing."
-    );
 
     // Retain compatible switches already selected in prepare_command, including
     // diagnostics and worker limits. Never load another engine's DLLs or input map.
@@ -84,12 +96,6 @@ pub(crate) fn prepare(config: &Config, child: &mut Command, values: &Values) -> 
         child.env("LARP_DUALSENSE", "1");
     }
     if launch.resolution != DEFAULT {
-        ensure!(
-            matches!(launch.resolution.as_str(), "3840x2160" | "5120x1440" | "3440x1440" |
-                "3840x1200" | "2560x1440" | "1920x1080" | "1664x936" | "1280x720"),
-            "LARP 1.3.1 does not support {}. Choose a supported resolution or Default.",
-            launch.resolution
-        );
         child.env("LARP_RESOLUTION", &launch.resolution);
     }
     // The LARP menu only accepts 50..150 in steps of ten. For unmatched
@@ -214,6 +220,24 @@ mod tests {
     use std::path::Path;
 
     #[test]
+    fn check_active_settings_before_preparing_story() {
+        let mut c = Config::default();
+        c.launch.console = "series-x".into();
+        let mut v = Values::from([("frame_generator".into(),"xess".into())]);
+        for value in ["default","off","2x"] {
+            v.insert("frame_generation".into(),value.into());
+            assert_eq!(validate_selection(&c,&v,"1.4.0").is_ok(),value!="2x");
+        }
+        v.insert("frame_generator".into(),"fsr".into());
+        assert!(validate_selection(&c,&v,"1.4.0").is_ok());
+        v.insert("frame_rate".into(),"20".into());
+        assert!(validate_selection(&c,&v,"1.4.0").is_err());
+        v.remove("frame_rate");
+        v.insert("upscaler".into(),"xess".into());
+        assert!(validate_selection(&c,&v,"1.4.0").is_err());
+    }
+
+    #[test]
     fn compatible_settings_preserve_larp_only_rows_and_comments() {
         let original = "\u{feff}[picture]\r\nresolution = 1440p\r\nframe_generation = 4x  ; FG\r\nexposure = 0.0\r\n[untested]\r\nweapon_texture_limit = default\r\n";
         let values = Values::from([
@@ -238,13 +262,31 @@ mod tests {
     }
 
     #[test]
+    fn selects_supported_output_sizes_by_release() {
+        for size in ["1280x800", "1920x1200", "2560x1600", "2880x1800"] {
+            assert!(!supported_resolution("1.3.1",size));
+            assert!(!supported_resolution("unknown",size));
+            assert!(supported_resolution("1.4.0",size));
+            assert!(supported_resolution("1.10.0",size));
+            let mut config=Config::default();
+            config.paths.larp_exe=Path::new("Larp").join("bin").join("larp.exe");
+            config.launch.resolution=size.into();
+            let mut command=Command::new(&config.paths.larp_exe);
+            prepare(&config,&mut command,&Values::new(),"1.4.0").unwrap();
+            assert!(command.get_envs().any(|(k,v)|k=="LARP_RESOLUTION" && v.and_then(|x|x.to_str())==Some(size)));
+        }
+        assert!(supported_resolution("1.3.1","2560x1440"));
+        assert!(!supported_resolution("1.4.0","1600x900"));
+    }
+
+    #[test]
     fn astral_night_keeps_legacy_plum_panel() {
         let mut config = Config::default();
         config.paths.larp_exe = Path::new("Larp").join("bin").join("larp.exe");
         config.theme.preset = "astral-night".into();
         let mut child = Command::new(&config.paths.larp_exe);
         child.env("LARP_OVERLAY_THEME", "obsidian");
-        prepare(&config, &mut child, &Values::new()).unwrap();
+        prepare(&config, &mut child, &Values::new(), "1.3.1").unwrap();
         let env = |key: &str| child.get_envs().find(|(k, _)| *k == key).and_then(|(_, v)| v?.to_str());
         assert_eq!(env("LARP_OVERLAY_THEME"), None);
         assert_eq!(env("LARP_PANEL_COLOR"), Some("plum"));
@@ -261,7 +303,7 @@ mod tests {
         config.launch.stream_budget = Some(6000);
         let mut child = Command::new(&config.paths.larp_exe);
         child.env("LARP_STREAMLINE_DIR", "wrong").env("LARP_D3D12_DRED", "1");
-        prepare(&config, &mut child, &Values::new()).unwrap();
+        prepare(&config, &mut child, &Values::new(), "1.3.1").unwrap();
         assert_eq!(child.get_current_dir(), Some(Path::new("Larp")));
         let args: Vec<_> = child.get_args().map(|s| s.to_str().unwrap()).collect();
         assert_eq!(args[1], config.paths.game_dir.join(GAME_EXE).to_str().unwrap());

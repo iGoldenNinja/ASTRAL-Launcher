@@ -14,6 +14,7 @@ use larp_shader::emit::{self, host};
 
 use super::{VertexStubs, check_pipeline, lock, open_host, worker_threads};
 
+mod archive;
 #[cfg(windows)]
 mod working_set;
 
@@ -631,7 +632,7 @@ fn scan(
     cache: Option<&Path>,
     submit: impl FnMut(Vec<u8>, blake3::Hash, &mut dyn FnMut()) -> Result<()>,
     report: impl FnMut(usize, usize),
-) -> Result<(usize, Duration)> {
+) -> Result<(usize, Duration, Option<archive::Index>)> {
     scan_with_interval(paths, cache, SCAN_REPORT_INTERVAL, submit, report)
 }
 
@@ -641,7 +642,8 @@ fn scan_with_interval(
     report_interval: Duration,
     mut submit: impl FnMut(Vec<u8>, blake3::Hash, &mut dyn FnMut()) -> Result<()>,
     mut report: impl FnMut(usize, usize),
-) -> Result<(usize, Duration)> {
+) -> Result<(usize, Duration, Option<archive::Index>)> {
+    let mut archives = archive::Index::open(paths, cache);
     let mut hashing = Duration::ZERO;
     let mut seen = HashSet::new();
     let mut last = Instant::now();
@@ -656,7 +658,7 @@ fn scan_with_interval(
         // Keep skipping unreadable files. A stopped worker queue, however,
         // must interrupt this file and propagate its original error.
         let mut submitted = Ok(());
-        let read = super::discovery::visit(entry.path(), |bytes| {
+        let read = archive::visit(&mut archives, entry.path(), |bytes| {
             let before = Instant::now();
             let hash = blake3::hash(&bytes);
             let fresh = seen.insert(hash);
@@ -673,10 +675,14 @@ fn scan_with_interval(
             true
         });
         submitted?;
+        if read.is_err() {
+            // Preserve the ordinary error policy but never publish a partial scan.
+            archives = None;
+        }
         check_read(entry.path(), read)?;
         tick(seen.len());
     }
-    Ok((seen.len(), hashing))
+    Ok((seen.len(), hashing, archives))
 }
 
 /// Resolve the same profile as run.rs without mounting the title, creating
@@ -788,7 +794,7 @@ pub fn prepare_shaders(paths: Vec<PathBuf>, mode: PrepareMode, jobs: Option<usiz
     };
     let history = start.elapsed();
     let mut blocked = Duration::ZERO;
-    let ((total, hashing), discovery) = std::thread::scope(|scope| -> Result<_> {
+    let ((total, hashing, archives), discovery) = std::thread::scope(|scope| -> Result<_> {
         let _producer = Close(&queue);
         std::thread::Builder::new().name("larp-prepare-limits".into()).spawn_scoped(scope, || {
             #[cfg(windows)]
@@ -950,6 +956,9 @@ pub fn prepare_shaders(paths: Vec<PathBuf>, mode: PrepareMode, jobs: Option<usiz
     }
     if let Some(warmed) = warmed {
         warmed.save();
+    }
+    if let Some(index) = archives {
+        index.finish();
     }
     Ok(())
 }
@@ -1658,7 +1667,7 @@ mod tests {
 
         let paths = [first.clone(), other.clone(), copy.clone()];
         let mut prepared = Vec::new();
-        let (n, _) = scan(
+        let (n, ..) = scan(
             &paths,
             None,
             |bytes, _, _| {
@@ -1728,7 +1737,7 @@ mod tests {
         let counts = |roots: &[PathBuf], output: &Path| {
             let mut files = 0;
             let mut ids = Vec::new();
-            let (unique, _) = scan_with_interval(roots, Some(output), Duration::ZERO,
+            let (unique, ..) = scan_with_interval(roots, Some(output), Duration::ZERO,
                 |data, _, _| { ids.push(data[4]); Ok(()) }, |n, _| files = n).unwrap();
             ids.sort_unstable();
             (files, unique, ids)
@@ -1752,7 +1761,7 @@ mod tests {
 
     #[test]
     fn empty_scan_ends_immediately() {
-        let (count, _) = scan(&[], None, |_, _, _| unreachable!(), |_, _| unreachable!()).unwrap();
+        let (count, ..) = scan(&[], None, |_, _, _| unreachable!(), |_, _| unreachable!()).unwrap();
         assert_eq!(count, 0);
     }
 
@@ -2019,7 +2028,7 @@ mod tests {
                             reporter.report(files, unique, s.done);
                         },
                     );
-                    if let Ok((total, _)) = &result {
+                    if let Ok((total, ..)) = &result {
                         lock(stats).total = Some(*total);
                     }
                     drop(Close(queue));

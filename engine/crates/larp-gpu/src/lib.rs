@@ -15,6 +15,8 @@
 //! share, [`console`] which console model the title sees. Planned:
 //! `present` (swap chain).
 
+#[cfg(feature = "astral-benchmark")]
+pub mod laps;
 mod submitzones;
 mod submitahead;
 pub mod framewaits;

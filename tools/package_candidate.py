@@ -135,7 +135,15 @@ def package(reference: Path, upstream: Path, engine: Path, launcher: Path, outpu
         require(windows[key].startswith(b"MZ"), f"Missing PE input for {key}")
     # Sanity checks for accidental use of an old build. These byte markers
     # do not authenticate an input. The reviewer must check the actual PEs.
-    # This launcher-only release uses the exact public ASTRAL 1.2.3 runtime.
+    # 1.2.4 kept the previous runtime. 1.2.5 requires the normal engine tested
+    # without the developer flight, diagnostics or renderer experiments.
+    if VERSION == "1.2.5":
+        image = windows["runtime/vodka.exe"]
+        pin = "1a85240cca43c951a38e62554107328bc8a81fb05ca588644a055e4acacc47b3"
+        require(digest(image) == pin and pin.encode() in windows["app/ASTRAL.exe"],
+                "Expected the tested 1.2.5 engine and matching launcher pin")
+        require(b"private benchmark support is absent" in image and
+                b"use redirected benchmark stderr" not in image, "Normal engine only")
     engine_id = "ASTRAL-1.2.3" if VERSION == "1.2.4" else NAME
     if VERSION == "1.2.4":
         require(digest(windows["runtime/vodka.exe"]) == "bc86a7e007495b8ce3c27825a373f6b41bcd4716df639b3a0ee500d5ef2d0ca5",
@@ -161,7 +169,9 @@ def package(reference: Path, upstream: Path, engine: Path, launcher: Path, outpu
         "input_1_1_5_windows_sha256": BASE,
         "engine_build_id": engine_id,
         "engine_upstream": "VODKA 0.8.0",
-        "engine_revision": "7fc1ea06e380a0159d895c24743615d24f23bcdc",
+        "engine_revision": revision,
+        "engine_tree": git("rev-parse", "HEAD:engine").decode().strip(),
+        "engine_upstream_revision": "7fc1ea06e380a0159d895c24743615d24f23bcdc",
         "shader_package_sha256": VODKA_080,
         "shaders": len(shaders),
         "trainer_manifest_sha256": digest(sources["trainer/files.json"]),

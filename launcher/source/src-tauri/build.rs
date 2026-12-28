@@ -52,7 +52,13 @@ fn main() {
     // Release identity checked by scripts/build-release.ps1 (see apps/larp/build.rs).
     println!("cargo:rerun-if-env-changed=VODKA_BUILD_ID");
     let id = env::var("VODKA_BUILD_ID").ok().filter(|v| !v.is_empty());
-    println!("cargo:rustc-env=VODKA_BUILD_ID={}", id.as_deref().unwrap_or("dev"));
+    // Unsupplied identities remain local previews. A distribution build must
+    // explicitly select the version that its package advertises.
+    let normal = concat!("ASTRAL-", env!("CARGO_PKG_VERSION"));
+    let private_id = format!("{normal}-private");
+    let selected = id.as_deref().unwrap_or(&private_id);
+    assert!(selected == normal || selected == private_id, "Launcher identity does not match package version");
+    println!("cargo:rustc-env=VODKA_BUILD_ID={selected}");
     emit_shipped_shaders();
     tauri_build::build();
 }

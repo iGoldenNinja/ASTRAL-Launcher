@@ -356,6 +356,9 @@ impl Config {
         );
         ensure!(
             options.resolution == DEFAULT
+                // A LARP-only selection can be preserved between switches.
+                // The active build's adapter checks support before play.
+                || options.resolution == "2880x1800"
                 || SETTINGS.iter().any(|def| {
                     def.key == "resolution"
                         && def

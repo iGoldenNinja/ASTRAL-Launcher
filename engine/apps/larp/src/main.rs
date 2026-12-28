@@ -291,6 +291,13 @@ fn main() -> Result<()> {
     #[cfg(windows)]
     tune_allocator();
     larp_gpu::overlay::set_version(env!("CARGO_PKG_VERSION"));
+    // A mistaken lab activation must fail before the logging layer can truncate a file.
+    let flight_requested = std::env::var_os("LARP_BENCH_ROUTE").is_some()
+        || std::env::var_os("ASTRAL_BENCH_HOME").is_some();
+    if flight_requested {
+        anyhow::ensure!(cfg!(feature = "astral-benchmark"), "private benchmark support is absent");
+        anyhow::ensure!(std::env::var_os("LARP_LOG_FILE").is_none(), "use redirected benchmark stderr");
+    }
     larp_core::logging::init();
     struct LogFlushGuard;
     impl Drop for LogFlushGuard {
@@ -433,6 +440,15 @@ fn main() -> Result<()> {
             card_budget,
             title_args,
         } => {
+            // A requested flight must either have a verified, fresh private profile or fail.
+            // Do this before plugins, crash journals, storage, prompt handling or the title.
+            #[cfg(feature = "astral-benchmark")]
+            larp_hle::benchprofile::prepare(&exe, execute)?;
+            #[cfg(not(feature = "astral-benchmark"))]
+            anyhow::ensure!(
+                std::env::var_os("LARP_BENCH_ROUTE").is_none() && std::env::var_os("ASTRAL_BENCH_HOME").is_none(),
+                "This executable has no developer benchmark. Remove the benchmark variables to play normally."
+            );
             // Mods load before the title is mapped and started, as LarpCity's do.
             if execute {
                 mods::start_ultrawide(exe.parent());

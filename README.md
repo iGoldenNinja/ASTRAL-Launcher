@@ -1,4 +1,4 @@
-# ASTRAL Launcher 1.2.4
+# ASTRAL Launcher 1.2.5
 
 **One Windows launcher for ASTRAL, VODKA and LARP.** Use a shared copy of your story saves, switch between builds, and limit how many CPU cores work on shaders while you use your PC.
 
@@ -8,7 +8,7 @@
 
 ## Upgrading from an earlier version
 
-**Using public 1.1.4, 1.1.5, 1.2.0 through 1.2.3?** Back up your saves separately and close the game. Open **Updates & saves → Builds & mods → Check now**. Review ASTRAL 1.2.4, choose **Download & install** and reopen the launcher. You can decline the update. For an earlier version, see [Release history and rollback](https://astral-launcher-win.pages.dev/history).
+**Using public 1.1.4, 1.1.5, 1.2.0 through 1.2.4?** Back up your saves separately and close the game. Open **Updates & saves → Builds & mods → Check now**. Review ASTRAL 1.2.5, choose **Download & install** and reopen the launcher. You can decline the update. For an earlier version, see [Release history and rollback](https://astral-launcher-win.pages.dev/history).
 
 **Coming from 1.1.2?** Keep your old installation and back up your saves separately. Download the new Windows ZIP manually. Extract it into a new, empty NTFS folder, run **Install essentials** and import only saves. Follow these steps for earlier test builds too.
 
@@ -22,11 +22,18 @@ Under **Mods**, review the offered version and choose **Download** to approve it
 
 ASTRAL launcher updates use the website’s Cloudflare R2 download after checking the release against GitHub. If the website is temporarily unavailable before download starts, GitHub can supply the same approved package. Homestead continues to download directly from its publisher.
 
-## What changed in 1.2.4
+## What changed in 1.2.5
+
+- Prepare Shaders remembers large local NTFS archives that were fully scanned and contained no shaders. Repeat preparation can skip them when their identity and change information match. The initial scan can take longer. This affects preparation time. We found no repeatable gameplay FPS increase.
+- If you have restored or replaced game files, select ASTRAL and choose **Game & Paths → Review storage → Rescan all archives**. This runs Prepare Shaders once with a full scan. Existing translations remain available.
+- Check the graphics package before installing LARP. Choose NVIDIA, AMD or Intel Arc when prompted. LARP 1.4 adds four 16:10 sizes. Review storage can set aside eligible older LARP driver cache folders. They remain on disk until you remove them.
+- This build keeps the RTX 5080 first-indirect guard, replacement shaders and optional trainer files. Close the launcher completely and reopen it after installing, before starting the game or enabling mods.
+
+## Features from 1.2.4
 
 - **Find existing progress.** ASTRAL checks common VODKA and LARP locations across local drives, even after it creates an empty player profile. On Home, choose **Existing saves found** to review the results. The list is always available in **Saves**.
 - **Keep control of imports.** Check the source folder, slot count and newest date. Nothing is copied until you confirm. Back up your progress separately first.
-- This update keeps the original 1.2.3 game executable, shaders and trainer.
+- Version 1.2.4 retained the 1.2.3 game executable, shaders and trainer.
 
 ## Features from 1.2.3
 
@@ -52,7 +59,7 @@ With shared saves on, the selection follows the shared library. Separate mode re
 ## Trainer and overlay
 
 - **F9** cycles through the compact panel, the full performance panel and off. The Wide layout in ASTRAL starts dark in the top right. It separates displayed FPS from real FPS during frame generation. Use **F10 → Display** to adjust the position, scale or opacity. A previously saved corner takes priority.
-- **Mods → ASTRAL Trainer** adds an optional story menu for game **1.0.2.1** with **ASTRAL 1.2.4** or **VODKA 0.8.1**. It starts off. A one-time tip opens Mods. Inspect your mods, back up saves, turn on **Native mods** if needed, then choose **Enable**. The trainer starts on the left, opposite F9. On the next game launch use **F4** or **RB / R1 + D-pad Down**. Choose **Disable** before the next launch to play without it.
+- **Mods → ASTRAL Trainer** adds an optional story menu for game **1.0.2.1** with **ASTRAL 1.2.5** or **VODKA 0.8.1**. It starts off. A one-time tip opens Mods. Inspect your mods, back up saves, turn on **Native mods** if needed, then choose **Enable**. The trainer starts on the left, opposite F9. On the next game launch use **F4** or **RB / R1 + D-pad Down**. Choose **Disable** before the next launch to play without it.
 - The launcher checks the game, runtime and bundled files before loading the trainer. An extra mods folder, conflicting native plugins or an inherited restriction can suspend it. No plugins move and no running game is changed. Your normal native-mod settings still apply. Read the [trainer guide](trainer/payload/Trainer.md) before use. Changes can persist in saves.
 
 ## Features retained from 1.2.0
@@ -87,9 +94,9 @@ The ASTRAL launcher lives in [launcher/source](launcher/source). The older launc
 
 ## Verify the download
 
-Download `SHA256SUMS.txt` from the same release page as your ZIP. The website names the Windows file `ASTRAL-1.2.4-Windows.zip`. GitHub names it `astral-portable-v2-win64.zip`. The two files have the same SHA-256.
+Download `SHA256SUMS.txt` from the same release page as your ZIP. The website names the Windows file `ASTRAL-1.2.5-Windows.zip`. GitHub names it `astral-portable-v2-win64.zip`. The two files have the same SHA-256.
 
-Run `Get-FileHash .\ASTRAL-1.2.4-Windows.zip -Algorithm SHA256` in PowerShell, using the filename you downloaded. Compare the full hash to the corresponding entry. Stop if it differs. Each ZIP lists its files in `CONTENTS.sha256`. The Windows ZIP includes `BUILD-INFO.json` with the source revision, source manifest digest and executable hashes.
+Run `Get-FileHash .\ASTRAL-1.2.5-Windows.zip -Algorithm SHA256` in PowerShell, using the filename you downloaded. Compare the full hash to the corresponding entry. Stop if it differs. Each ZIP lists its files in `CONTENTS.sha256`. The Windows ZIP includes `BUILD-INFO.json` with the source revision, source manifest digest and executable hashes.
 
 These checks detect file differences. They cannot authenticate the publisher. The engine and native mods run with your account’s permissions. Use a disposable Windows environment and synthetic saves for testing.
 

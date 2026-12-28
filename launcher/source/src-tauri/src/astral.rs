@@ -126,7 +126,7 @@ pub(crate) fn runner_mode(child:&mut std::process::Command,id:&str,base:&Path){
     // Retail starts must never pick up controller scripts, telemetry or test
     // scheduling experiments left over in a developer's parent environment.
     for key in [
-        "ASTRAL_ROUTE", "ASTRAL_ROUTE_START", "ASTRAL_ROAM", "ASTRAL_TIMING",
+        "LARP_BENCH_ROUTE", "ASTRAL_BENCH_HOME", "ASTRAL_ROUTE", "ASTRAL_ROUTE_START", "ASTRAL_ROAM", "ASTRAL_TIMING",
         "ASTRAL_FAST_SEND", "ASTRAL_FAST_SEND_TRACE", "LARP_THIN_EARLY_PRIORITY",
         "LARP_THIN_LARGEST_FIRST", "LARP_SUBMIT_AHEAD", "LARP_THIN_THREADS",
     ] { child.env_remove(key); }
@@ -154,11 +154,14 @@ mod tests{
     fn lab_options_are_cleared_on_normal_starts() {
         for id in ["larp","vodka","fork"]{
             let mut command=std::process::Command::new("never_launched.exe");
-            for key in ["LARP_INPUT_SCRIPT","ASTRAL_ROAM","ASTRAL_TIMING","ASTRAL_ROUTE","ASTRAL_FAST_SEND"] {
+            for key in ["LARP_INPUT_SCRIPT","LARP_BENCH_ROUTE","ASTRAL_BENCH_HOME","ASTRAL_ROAM","ASTRAL_TIMING","ASTRAL_ROUTE","ASTRAL_FAST_SEND"] {
                 command.env(key,"1");
             }
+            command.env("VODKA_NV_INDIRECT_GUARD","off");
             runner_mode(&mut command,id,Path::new("fixture"));
-            for key in ["LARP_INPUT_SCRIPT","ASTRAL_ROAM","ASTRAL_TIMING","ASTRAL_ROUTE","ASTRAL_FAST_SEND"] {
+            let value = command.get_envs().find(|(k,_)|*k=="VODKA_NV_INDIRECT_GUARD").unwrap().1;
+            assert_eq!(value.and_then(|s|s.to_str()), (id=="fork").then_some("first"));
+            for key in ["LARP_INPUT_SCRIPT","LARP_BENCH_ROUTE","ASTRAL_BENCH_HOME","ASTRAL_ROAM","ASTRAL_TIMING","ASTRAL_ROUTE","ASTRAL_FAST_SEND"] {
                 assert!(command.get_envs().any(|(k,v)| k==key && v.is_none()));
             }
         }

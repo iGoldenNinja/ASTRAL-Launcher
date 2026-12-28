@@ -35,12 +35,21 @@ pub(crate) struct Release {
     pub id: String,
     pub version: String,
     pub newer: bool,
+    pub gpu_switch: bool,
+    pub larp_gpu: Option<String>,
     pub url: String,
     pub filename: String,
     pub size: u64,
     pub sha256: String,
     #[serde(skip)]
     download_url: String,
+}
+
+impl Release {
+    // A deliberate same-version GPU migration is never a newer release.
+    pub(crate) fn installable(&self) -> bool {
+        self.newer || (self.id == "larp" && self.gpu_switch)
+    }
 }
 
 #[derive(Deserialize)]
@@ -128,6 +137,7 @@ fn official_release(
     if version(&item.version)?.1 <= local {
         return Ok(Release {
             id: "fork".into(), version: item.version, newer: false,
+            gpu_switch: false, larp_gpu: None,
             url: String::new(), filename: String::new(), download_url: String::new(),
             size: 0, sha256: String::new(),
         });
@@ -276,13 +286,101 @@ fn download_link(repo: &str, item: &Asset) -> Result<String> {
 const LARP_131: &str = "646510d49837cad8b7efc6adb5b48a7e1abcad36da95a07bee05cde66e6dd7a8";
 const VODKA_090: &str = "c748557fd805ee45d5ee331cae6b08790b490f0882333018be9ce4759eaa437e";
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LarpGpu { Nvidia, Amd, Arc }
+
+impl LarpGpu {
+    fn parse(gpu: Option<&str>) -> Result<Self> {
+        match gpu {
+            Some("nvidia") => Ok(Self::Nvidia),
+            Some("amd") => Ok(Self::Amd),
+            Some("arc") => Ok(Self::Arc),
+            _ => bail!("Choose the GPU for LARP before checking for updates."),
+        }
+    }
+
+    fn key(self) -> &'static str {
+        match self { Self::Nvidia => "nvidia", Self::Amd => "amd", Self::Arc => "arc" }
+    }
+
+    fn filename(self, number: &str) -> String {
+        let platform = match self {
+            Self::Nvidia => "windows",
+            Self::Amd => "amd-windows-amd",
+            Self::Arc => "arc-windows-arc",
+        };
+        format!("larp-v{number}-{platform}-FULL.zip")
+    }
+
+    // Official Windows FULL release archives. Never accept the other GPU's
+    // checksum for a renamed attachment, even with a matching upstream manifest.
+    fn pin(self, number: &str) -> Option<&'static str> {
+        match (number, self) {
+            ("1.3.1", Self::Nvidia) => Some(LARP_131),
+            ("1.3.1", Self::Amd) => Some("cc0a6fc2a5e7551d432a38a36b60c4f24f2aca9f9630ce2b7064aab55f50fa50"),
+            ("1.3.1", Self::Arc) => Some("165a771190c5693ceb1f7d63743f861cf1ee8e04ffa4935ebc94bc4f14e17e2b"),
+            ("1.4.0", Self::Nvidia) => Some("ff347294b3608fcb26c2dba6c75f3071d09814331418ab2572bced16e55b032e"),
+            ("1.4.0", Self::Amd) => Some("07497ef1a81a381e1d37183a70366248946c8e1683015d4925ffae0b0d18e7fb"),
+            ("1.4.0", Self::Arc) => Some("ee9a94ce2979111d3f338b52e141b868f693f9451528ee16ae1b9ca6f03f7131"),
+            _ => None,
+        }
+    }
+}
+
+// A local marker can identify a previous variant. It never supplies a remote
+// repository, release tag, download URL, filename or digest.
+fn larp_marker(exe: &Path) -> Option<(String, LarpGpu)> {
+    if !exe.is_file() { return None }
+    let marker = exe.parent()?.parent()?.join("BUILD.txt");
+    let meta = fs::symlink_metadata(&marker).ok()?;
+    if !meta.is_file() || meta.len() > 16_384 { return None }
+    let mut text = String::new();
+    File::open(marker).ok()?.take(16_385).read_to_string(&mut text).ok()?;
+    if text.len() > 16_384 { return None }
+    let line = text.trim_start_matches('\u{feff}').lines().next()?.trim();
+    let (tag, platform) = line.strip_prefix("LarpCity v")?.split_once(" - Windows ")?;
+    let gpu = match platform {
+        "NVIDIA (FULL)" => LarpGpu::Nvidia,
+        "AMD (FULL)" => LarpGpu::Amd,
+        "Intel Arc (FULL)" => LarpGpu::Arc,
+        _ => return None,
+    };
+    let number = match gpu {
+        LarpGpu::Nvidia => tag,
+        LarpGpu::Amd => tag.strip_suffix("-amd").unwrap_or(tag),
+        LarpGpu::Arc => tag.strip_suffix("-arc").unwrap_or(tag),
+    };
+    if version(number).ok()?.0 != number || number.split('.').count() != 3 { return None }
+    Some((number.to_owned(), gpu))
+}
+
+fn checked_larp_marker(exe: &Path, installed: &str) -> Result<Option<LarpGpu>> {
+    if !exe.try_exists()? { return Ok(None); }
+    let (reported, gpu) = larp_marker(exe)
+        .context("LARP installation needs repair. Restore BUILD.txt from the original Windows package.")?;
+    ensure!(reported == version(installed)?.0,
+        "LARP version mismatch. Restore the original LARP package for {installed} before playing or updating.");
+    Ok(Some(gpu))
+}
+
+pub(crate) fn installed_larp_gpu(exe: &Path, installed: &str) -> Result<Option<&'static str>> {
+    Ok(checked_larp_marker(exe, installed)?.map(|gpu| gpu.key()))
+}
+
+#[derive(Debug, Clone, Copy)]
+struct LarpSelection {
+    target: LarpGpu,
+    current: Option<LarpGpu>,
+}
+
 // When the project cannot be reached, only offer this fixed recovery copy
 // for a missing or older engine. Never report a failed live check as current.
-fn archived_larp(installed: &str) -> Result<Release> {
-    ensure!(version(installed)?.1 < [1, 3, 1],
+fn archived_larp(installed: &str, target: LarpGpu) -> Result<Release> {
+    ensure!(target == LarpGpu::Nvidia && version(installed)?.1 < [1, 3, 1],
             "LARP City unavailable. Your installed copy is unchanged.");
     Ok(Release {
         id: "larp".into(), version: "1.3.1".into(), newer: true,
+        gpu_switch: false, larp_gpu: Some(target.key().into()),
         url: "https://git.gtahub.st/github/git.larpcity.xyz--larpcity--larp/releases/tag/v1.3.1".into(),
         filename: "larp-v1.3.1-windows-FULL.zip".into(),
         size: 133_940_605, sha256: LARP_131.into(),
@@ -296,6 +394,10 @@ fn same_release_url(actual: &str, repo: &str, suffix: &str) -> bool {
 }
 
 fn asset<'a>(metadata: &'a Metadata, repo: &str, filename: &str, max: u64) -> Result<&'a Asset> {
+    if repo == LARP {
+        ensure!(!metadata.assets.iter().any(|a| a.name != filename && a.name.eq_ignore_ascii_case(filename)),
+                "Ambiguous LARP release asset {filename}");
+    }
     let mut matches = metadata.assets.iter().filter(|a| a.name == filename);
     let item = matches.next().with_context(|| format!("Missing release asset {filename}"))?;
     ensure!(matches.next().is_none(), "Multiple assets named {filename}");
@@ -306,6 +408,14 @@ fn asset<'a>(metadata: &'a Metadata, repo: &str, filename: &str, max: u64) -> Re
 }
 
 fn inspect(id: &str, repo: &str, installed: &str, data: Metadata, client: &Client) -> Result<Release> {
+    inspect_for(id, repo, installed, data, client, None)
+}
+
+fn inspect_for(
+    id: &str, repo: &str, installed: &str, data: Metadata, client: &Client,
+    selection: Option<LarpSelection>,
+) -> Result<Release> {
+    ensure!(repository(id)? == repo && (repo == LARP) == selection.is_some(), "Unexpected release channel or GPU");
     ensure!(!data.draft && !data.prerelease, "The server did not return a stable release");
     let (number, latest) = version(&data.tag_name).context("Unsupported release tag")?;
     ensure!(number.split('.').count() == 3, "Release tags must use vMAJOR.MINOR.PATCH");
@@ -314,28 +424,30 @@ fn inspect(id: &str, repo: &str, installed: &str, data: Metadata, client: &Clien
     ensure!(same_release_url(&data.html_url, repo, &suffix), "Release did not match the requested repository");
     let url = format!("{}/{repo}/releases/{suffix}", origin(repo));
 
-    // The unsuffixed full Windows archive is the NVIDIA build of LARP.
-    // Never substitute a patch, another GPU variant, source kit or installer.
+    // LARP publishes different FULL archives under one release tag. Bind the
+    // selected GPU to the canonical asset throughout discovery and approval.
     let name = match id {
-        "larp" => format!("larp-v{number}-windows-FULL.zip"),
+        "larp" => selection.context("Missing LARP GPU")?.target.filename(number),
         "vodka" => "vodka-win64.zip".to_owned(),
         "fork" => "astral-portable-v2-win64.zip".to_owned(),
         _ => bail!("Unknown release channel"),
     };
     let mut result = Release {
         id: id.into(), version: number.into(), newer: latest > local, url,
+        gpu_switch: latest == local && selection.is_some_and(|s| s.current.is_some_and(|gpu| gpu != s.target)),
+        larp_gpu: selection.map(|s| s.target.key().to_owned()),
         filename: String::new(), size: 0, sha256: String::new(), download_url: String::new(),
     };
     // No update means there is nothing to approve or download. An old
     // release without binaries is still useful for version comparison.
     let archive = match asset(&data, repo, &name, archive_limit(id)) {
         Ok(item) => item,
-        Err(_) if !result.newer => return Ok(result),
+        Err(_) if !result.installable() => return Ok(result),
         Err(error) => return Err(error),
     };
     result.sha256 = match github_hash(archive) {
         Ok(Some(hash)) => hash,
-        _ if !result.newer => return Ok(result),
+        _ if !result.installable() => return Ok(result),
         Err(error) => return Err(error),
         Ok(None) => {
             let sums = asset(&data, repo, "SHA256SUMS.txt", MAX_CHECKSUMS)
@@ -351,16 +463,28 @@ fn inspect(id: &str, repo: &str, installed: &str, data: Metadata, client: &Clien
     result.filename = name;
     result.size = archive.size;
     result.download_url = download_link(repo, archive)?;
-    match (repo, number) {
-        (VODKA, "0.9.0") => ensure!(result.sha256 == VODKA_090, "Unexpected VODKA 0.9.0 digest"),
-        (LARP, "1.3.1") => ensure!(result.sha256 == LARP_131, "Unexpected LARP 1.3.1 digest"),
-        _ => {}
+    if repo == VODKA && number == "0.9.0" {
+        ensure!(result.sha256 == VODKA_090, "Unexpected VODKA 0.9.0 digest");
+    }
+    if let Some(pin) = selection.and_then(|s| s.target.pin(number)) {
+        ensure!(result.sha256 == pin, "Unexpected LARP {number} digest for {}", result.filename);
     }
     Ok(result)
 }
 
-pub(crate) fn check(id: &str, installed: &str) -> Result<Release> {
+pub(crate) fn check(
+    id: &str, installed: &str, larp_gpu: Option<&str>, installed_exe: &Path,
+) -> Result<Release> {
     let repo = repository(id)?;
+    // Never silently collapse an ambiguous adapter list to NVIDIA.
+    let selection = if repo == LARP {
+        let target = LarpGpu::parse(larp_gpu)?;
+        let current = checked_larp_marker(installed_exe, installed)?;
+        Some(LarpSelection { target, current })
+    } else {
+        ensure!(larp_gpu.is_none(), "GPU selection only applies to LARP");
+        None
+    };
     let http = client(if id == "fork" { 8 } else { 15 })?;
     let latest = || -> Result<Metadata> {
         let api = latest_url(repo);
@@ -372,10 +496,10 @@ pub(crate) fn check(id: &str, installed: &str) -> Result<Release> {
     }
     let metadata = match latest() {
         Err(e) if repo == LARP && e.downcast_ref::<reqwest::Error>().is_some_and(|e| e.is_connect() || e.is_timeout()) =>
-            return archived_larp(installed),
+            return archived_larp(installed, selection.context("Missing LARP GPU")?.target),
         other => other?,
     };
-    inspect(id, repo, installed, metadata, &http)
+    inspect_for(id, repo, installed, metadata, &http, selection)
 }
 
 pub(crate) fn safe_path(name: &str) -> Result<PathBuf> {
@@ -559,6 +683,15 @@ fn stage(
     temp.rewind()?;
     extract(temp, &release.id, empty_dir)?;
     if release.id == "fork" { check_public_kit(empty_dir, &release.version)?; }
+    // Cross-check the original Windows marker inside the verified ZIP before
+    // activation. A mislabeled archive must not switch an engine to a different GPU.
+    if release.id == "larp" {
+        let expected = LarpGpu::parse(release.larp_gpu.as_deref())?;
+        let (number, gpu) = larp_marker(&empty_dir.join("Larp/bin/larp.exe"))
+            .context("Missing or unsupported Windows LARP build record")?;
+        ensure!(number == release.version && gpu == expected && release.filename == gpu.filename(&number),
+                "The LARP package does not match the selected GPU and version");
+    }
     Ok(())
 }
 
@@ -605,7 +738,7 @@ pub(crate) fn download(
     empty_dir: &Path,
     progress: impl Fn(u64, u64),
 ) -> Result<()> {
-    ensure!(release.newer && (1..=archive_limit(&release.id)).contains(&release.size)
+    ensure!(release.installable() && (1..=archive_limit(&release.id)).contains(&release.size)
         && !release.download_url.is_empty() && digest(&release.sha256)? == release.sha256,
         "This release cannot be installed");
     let response = transfer(&client(300)?, release)?;
@@ -769,8 +902,12 @@ mod tests {
     fn upstream_origins_and_archive_are_scoped() {
         assert_eq!(latest_url(VODKA), "https://git.gtahub.st/api/v1/repos/github/skuza-oss--vodka/releases/latest");
         assert_eq!(latest_url(LARP), "https://git.larpcity.xyz/api/v1/repos/larpcity/larp/releases/latest");
-        assert!(archived_larp("1.3.1").is_err() && archived_larp("1.3.2").is_err());
-        assert_eq!(archived_larp("0.0.0").unwrap().sha256, LARP_131);
+        assert!(archived_larp("1.3.1", LarpGpu::Nvidia).is_err());
+        assert!(archived_larp("1.3.2", LarpGpu::Nvidia).is_err());
+        assert_eq!(archived_larp("0.0.0", LarpGpu::Nvidia).unwrap().sha256, LARP_131);
+        for gpu in [LarpGpu::Amd, LarpGpu::Arc] {
+            assert!(archived_larp("0.0.0", gpu).is_err());
+        }
         let mut item = fixture(VODKA, "vodka-win64.zip");
         item.assets[0].state.clear();
         item.assets[0].uuid = Some("12345678-abcd-1234-abcd-123456789abc".into());
@@ -792,7 +929,8 @@ mod tests {
     fn windows_full_package_and_metadata_are_exact() {
         let http = client(1).unwrap();
         let supported = "larp-v1.10.1-windows-FULL.zip";
-        let check = |data| inspect("larp", LARP, "1.0", data, &http);
+        let selection = Some(LarpSelection { target: LarpGpu::Nvidia, current: None });
+        let check = |data| inspect_for("larp", LARP, "1.0", data, &http, selection);
         let available = || fixture(LARP, supported);
         assert_eq!(check(available()).unwrap().filename, supported);
         for wrong in ["larp-v1.10.1-windows-UPDATE.zip", "larp-v1.10.1-linux-linux-FULL.zip",
@@ -815,6 +953,140 @@ mod tests {
         redirected.assets[0].browser_download_url =
             redirected.assets[0].browser_download_url.replace(LARP, "lookalike/larp");
         assert!(check(redirected).is_err());
+    }
+
+    #[test]
+    fn larp_needs_one_explicit_gpu_before_network_access() {
+        let absent = Path::new("no-installed-engine");
+        for value in [None, Some(""), Some("intel"), Some("auto"), Some("linux"), Some("amd/../nvidia")] {
+            assert!(check("larp", "1.3.1", value, absent).unwrap_err().to_string().contains("Choose the GPU"));
+        }
+        for id in ["fork", "vodka"] {
+            assert!(check(id, "1.3.1", Some("amd"), absent).unwrap_err().to_string().contains("only applies to LARP"));
+        }
+    }
+
+    fn larp_packages(tag: &str) -> Metadata {
+        let base = format!("{}/{LARP}/releases", origin(LARP));
+        let mut meta = Metadata {
+            tag_name: format!("v{tag}"),
+            draft: false, prerelease: false,
+            html_url: format!("{base}/tag/v{tag}"),
+            assets: Vec::new(),
+        };
+        for (target, suffix) in [(LarpGpu::Arc, "arc-windows-arc"), (LarpGpu::Nvidia, "windows"),
+                                 (LarpGpu::Amd, "amd-windows-amd")] {
+            let name = format!("larp-v{tag}-{suffix}-FULL.zip");
+            let hash = target.pin(tag).unwrap();
+            meta.assets.push(Asset {
+                browser_download_url: format!("{base}/download/v{tag}/{name}"),
+                name, size: 150_000_000, state: String::new(), uuid: None,
+                digest: Some(format!("sha256:{hash}")),
+            });
+        }
+        meta
+    }
+
+    #[test]
+    fn windows_full_verifies_every_gpu_and_blocks_cross_variant_substitution() -> Result<()> {
+        let http = client(1)?;
+        for tag in ["1.3.1", "1.4.0"] {
+            for (index, target) in [LarpGpu::Arc, LarpGpu::Nvidia, LarpGpu::Amd].into_iter().enumerate() {
+                let selected = Some(LarpSelection { target, current: None });
+                let offer = |data| inspect_for("larp", LARP, "0.0.0", data, &http, selected);
+                let r = offer(larp_packages(tag))?;
+                assert!(r.newer && r.installable() && !r.gpu_switch);
+                assert_eq!(r.larp_gpu.as_deref(), Some(target.key()));
+                assert_eq!(r.filename, larp_packages(tag).assets[index].name);
+                assert_eq!(r.sha256, target.pin(tag).unwrap());
+                let mut missing = larp_packages(tag);
+                missing.assets.remove(index);
+                assert!(offer(missing).is_err());
+                let mut renamed = larp_packages(tag);
+                renamed.assets[index].digest = renamed.assets[(index + 1) % 3].digest.clone();
+                assert!(offer(renamed).is_err());
+                let mut duplicate = larp_packages(tag);
+                let mut alias = larp_packages(tag).assets.remove(index);
+                alias.name.make_ascii_lowercase();
+                duplicate.assets.push(alias);
+                assert!(offer(duplicate).is_err());
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn switch_requires_a_known_different_variant_of_the_same_release() -> Result<()> {
+        let http = client(1)?;
+        let plan = |version, current| inspect_for("larp", LARP, version, larp_packages("1.4.0"),
+            &http, Some(LarpSelection { target: LarpGpu::Arc, current }));
+        let r = plan("1.4.0", Some(LarpGpu::Nvidia))?;
+        assert!(r.installable() && r.gpu_switch && !r.newer);
+        let json = serde_json::to_value(&r)?;
+        assert_eq!(json["gpuSwitch"], true);
+        assert_eq!(json["larpGpu"], "arc");
+        assert!(json.get("downloadUrl").is_none());
+        for (version, current) in [("1.4.0", None), ("1.4.0", Some(LarpGpu::Arc)),
+                                   ("1.4.1", Some(LarpGpu::Amd))] {
+            let blocked = plan(version, current)?;
+            assert!(!blocked.installable() && !blocked.gpu_switch && !blocked.newer);
+            assert!(download(&blocked, Path::new("."), |_, _| unreachable!()).is_err());
+        }
+        let upgrade = plan("1.3.1", Some(LarpGpu::Nvidia))?;
+        assert!(upgrade.newer && !upgrade.gpu_switch);
+        Ok(())
+    }
+
+    #[test]
+    fn windows_build_marker_matches_official_full_variants_only() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let marker = dir.path().join("BUILD.txt");
+        let exe = dir.path().join("bin/larp.exe");
+        fs::create_dir(dir.path().join("bin"))?;
+        fs::write(&exe, b"inert")?;
+        assert!(installed_larp_gpu(&exe, "1.4.0").is_err());
+        for (tag, platform, expected) in [
+            ("1.3.1", "NVIDIA", "nvidia"), ("1.3.1", "AMD", "amd"), ("1.3.1", "Intel Arc", "arc"),
+            ("1.4.0", "NVIDIA", "nvidia"), ("1.4.0-amd", "AMD", "amd"), ("1.4.0-arc", "Intel Arc", "arc"),
+        ] {
+            fs::write(&marker, format!("\u{feff}LarpCity v{tag} - Windows {platform} (FULL)\r\nOther fields\r\n"))?;
+            let expected_version = tag.split('-').next().unwrap();
+            assert_eq!(installed_larp_gpu(&exe, expected_version)?, Some(expected));
+            assert!(installed_larp_gpu(&exe, "1.2.0").is_err());
+            assert!(check("larp", "1.2.0", Some("amd"), &exe).unwrap_err().to_string().contains("mismatch"));
+            assert_eq!(larp_marker(&exe).unwrap().0, tag.split('-').next().unwrap());
+        }
+        for bad in ["v1.4.0-amd - Windows Intel Arc (FULL)", "v1.4.0 - Windows AMD (UPDATE)",
+                    "v1.4.0 - Windows Intel (FULL)", "v1.4.0 - Linux (FULL)",
+                    "v1.4.0 - Windows NVIDIA (FULL) [Test]", "v1.4-rc.4 - Windows AMD (FULL)"] {
+            fs::write(&marker, format!("LarpCity {bad}"))?;
+            assert!(installed_larp_gpu(&exe, "1.4.0").is_err());
+        }
+        fs::write(&marker, format!("LarpCity v1.4.0 - Windows AMD (FULL)\n{}", "x".repeat(16_384)))?;
+        assert!(installed_larp_gpu(&exe, "1.4.0").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn wrong_gpu_or_wrong_version_inside_archive_blocks_activation() -> Result<()> {
+        let http = client(1)?;
+        let selection = Some(LarpSelection { target: LarpGpu::Arc, current: Some(LarpGpu::Amd) });
+        let name = "larp-v1.10.1-arc-windows-arc-FULL.zip";
+        let mut r = inspect_for("larp", LARP, "1.10.1", fixture(LARP, name), &http, selection)?;
+        for (line, accepts) in [
+            ("LarpCity v1.10.1-arc - Windows Intel Arc (FULL)", true),
+            ("LarpCity v1.10.1 - Windows NVIDIA (FULL)", false),
+            ("LarpCity v1.10.0-arc - Windows Intel Arc (FULL)", false),
+            ("LarpCity v1.10.1-arc - Windows Intel Arc (UPDATE)", false),
+            ("", false),
+        ] {
+            let bytes = zip_fixture(&[("Larp/bin/larp.exe", &header()), ("Larp/BUILD.txt", line.as_bytes())]);
+            r.sha256 = format!("{:x}", Sha256::digest(&bytes));
+            r.size = bytes.len() as u64;
+            let dir = tempfile::tempdir()?;
+            assert_eq!(stage(&r, bytes.as_slice(), dir.path(), |_, _| {}).is_ok(), accepts, "{line}");
+        }
+        Ok(())
     }
 
     #[test]
@@ -913,10 +1185,12 @@ mod tests {
 
     #[test]
     fn stage_checks_size_and_digest_before_writing_files() {
-        let bytes = zip_fixture(&[("Larp/bin/larp.exe", &header()), ("Larp/BUILD.txt", b"build")]);
+        let bytes = zip_fixture(&[("Larp/bin/larp.exe", &header()),
+            ("Larp/BUILD.txt", b"LarpCity v1.10.1 - Windows NVIDIA (FULL)\r\n")]);
         let http = client(1).unwrap();
         let meta = fixture(LARP, "larp-v1.10.1-windows-FULL.zip");
-        let mut release = inspect("larp", LARP, "1.1", meta, &http).unwrap();
+        let mut release = inspect_for("larp", LARP, "1.1", meta, &http,
+            Some(LarpSelection { target: LarpGpu::Nvidia, current: None })).unwrap();
         release.size = bytes.len() as u64;
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path();

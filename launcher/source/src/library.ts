@@ -8,13 +8,44 @@ import './library.css'
 const names={fork:'ASTRAL',vodka:'VODKA',larp:'LARP'}
 type ID=keyof typeof names
 type Item={id:ID;version:string;installed:boolean;active:boolean}
-type Info={startupChecks:boolean;startupDue:boolean;pending:Release[];pendingMod?:ModUpdate|null;shared:boolean;savePath:string;initialized:boolean}
+type LarpGpu='nvidia'|'amd'|'arc'
+type LarpAdapter={gpu:LarpGpu;name:string}
+const gpuLabels: Record<LarpGpu,string>={nvidia:'NVIDIA',amd:'AMD Radeon',arc:'Intel Arc'}
+let selectedGpu:LarpGpu|null=null
+function initialGpu(data:Info):LarpGpu|null{
+  const vendors=new Set((data.larpAdapters??[]).map(a=>a.gpu))
+  return vendors.size===1?[...vendors][0]:null
+}
+function gpuSelector():string{
+  const entries=Object.entries(gpuLabels)
+  const detected=info.larpAdapters??[]
+  const active=info.larpInstalledGpu
+  const caption=detected.length===0?'Choose the graphics card you use to play.':
+    detected.map(a=>a.name).join(' · ')
+  return `<div class="lib-gpus">
+    <label for="lib-gpu">LARP download</label>
+    <select id="lib-gpu" ${scanning||working?'disabled':''} aria-describedby="lib-adapter-info">
+      <option value="" ${!selectedGpu?'selected':''} disabled>Choose graphics card</option>
+      ${entries.map(([value,label])=>`<option value="${value}" ${selectedGpu===value?'selected':''}>${label}</option>`).join('')}
+    </select>
+    <small id="lib-adapter-info">${active?'Installed for '+gpuLabels[active]+'. ':''}${esc(caption)}</small>
+  </div>`
+}
+function selectTarget(value:string):void{
+  if(scanning||working||prompt||!Object.prototype.hasOwnProperty.call(gpuLabels,value))return
+  selectedGpu=value as LarpGpu
+  releases.delete('larp')
+  errors.delete('larp')
+  report('Select Check now to look for the '+gpuLabels[selectedGpu]+' download.')
+  dialog.querySelector<HTMLSelectElement>('#lib-gpu')?.focus()
+}
+type Info={privatePreview?:boolean;larpAdapters:LarpAdapter[];larpInstalledGpu:LarpGpu|null;larpInstallIssue?:string|null;startupChecks:boolean;startupDue:boolean;pending:Release[];pendingMod?:ModUpdate|null;shared:boolean;savePath:string;initialized:boolean}
 type Session={folder:string;id:ID;stamp:number;bytes:number}
 type BackupInventory={
   path:string;limit:number;byteLimit:number;sessions:Session[]
   automaticBytes:number;totalBytes:number;incomplete:boolean
 }
-type Release={id:ID;version:string;filename:string;newer:boolean;url:string;sha256:string;size:number}
+type Release={larpGpu?:LarpGpu|null;gpuSwitch?:boolean;id:ID;version:string;filename:string;newer:boolean;url:string;sha256:string;size:number}
 type Transfer={id:ID;received:number;size:number}
 type ModUpdate={installed:string;version:string;size:number;sha256:string;newer:boolean}
 type Action={kind:'mod';release:ModUpdate}|{kind:'download';release:Release}|{kind:'save';action:ID|'on'|'off'}
@@ -59,19 +90,20 @@ function updateNotice():void{
 function row(id:ID):string{
   const b=model.builds.find(v=>v.id===id)!
   const r=releases.get(id)
-  const offline=errors.get(id)
+  const offline=(id==='larp'?info.larpInstallIssue:null)||errors.get(id)
   const missingEngine=id==='fork' && !b.installed && !r?.newer
-  const state=missingEngine?'Engine missing':offline?'Check unavailable':r?.newer?'Version '+r.version+' available':r?'Up to date':scanning?'Checking…':'Not checked'
+  const offered=r?.newer||r?.gpuSwitch
+  const state=id==='fork'&&info.privatePreview?'Private test build':id==='larp'&&info.larpInstallIssue?'Check LARP installation':id==='larp'&&!selectedGpu?'Choose graphics card':r?.gpuSwitch&&r.larpGpu?'Switch to '+gpuLabels[r.larpGpu]:missingEngine?'Engine missing':offline?'Check unavailable':r?.newer?'Version '+r.version+' available':r?'Up to date':scanning?'Checking…':'Not checked'
   const archive=r?.id==='larp' && r.url.startsWith('https://git.gtahub.st/')
-  const source=missingEngine?'Extract the complete ASTRAL ZIP into a new folder.':id==='fork'?'Official website + GitHub':id==='larp'?archive?'LARP City unavailable · verified archive on GTA HUB':'LARP City':'GTA HUB · VODKA'
+  const source=id==='fork'&&info.privatePreview?'Public updates off':missingEngine?'Extract the complete ASTRAL ZIP into a new folder.':id==='fork'?'Official website + GitHub':id==='larp'?archive?'LARP City unavailable · verified archive on GTA HUB':'LARP City':'GTA HUB · VODKA'
   return `<div class="lib-build">
     <i class="lib-mark ${id}" aria-hidden="true">${id==='fork'?'':names[id][0]}</i>
     <div class="lib-name"><strong>${names[id]}</strong>${id==='fork'?'':` <button type="button" class="lib-project" data-project="${id}" aria-label="Open ${names[id]} project">Project ↗</button>`}
       <small>${b.installed?'Installed '+esc(b.version):'Not installed'}${b.active?'  ·  Active':''}</small>
     </div>
-    <div class="lib-state ${r?.newer?'new':offline?'err':''}">${esc(state)}
+    <div class="lib-state ${offered?'new':offline?'err':''}">${esc(state)}
       <small>${esc(offline || source)}</small></div>
-    ${r?.newer?`<button type="button" class="btn sm primary" data-fetch="${id}" ${scanning||working?'disabled':''}>${b.installed?'Review':'Install'} · ${pretty(r.size)}</button>`:''}
+    ${r&&offered?`<button type="button" class="btn sm primary" data-fetch="${id}" ${scanning||working?'disabled':''}>${b.installed?'Review':'Install'} · ${pretty(r.size)}</button>`:''}
     </div>`
 }
 export function syncHomestead(installed: boolean, version?: string): void {
@@ -102,12 +134,12 @@ function modUpdates():string{
     <small>Auto updates only appear for ASTRAL supported mods.</small>${row}</section>`
 }
 function versions():string{
-  return `<div class="lib-list">${ids.map(row).join('')}</div>
+  return `<div class="lib-list">${ids.map(row).join('')}${gpuSelector()}</div>
     ${modUpdates()}
     <section id="lib-feed">
       <div class="lib-line"><strong id="lib-start-label">Check for updates at startup</strong>
         <button type="button" class="lib-toggle" role="switch" aria-labelledby="lib-start-label" aria-checked="${info.startupChecks}" data-startup ${working?'disabled':''}></button></div>
-      <small>ASTRAL checks its website and GitHub, then downloads from Cloudflare R2 with GitHub as a backup. VODKA and installed Homestead packages check GTA HUB. LARP checks LARP City. Downloads need your approval.</small>
+      <small>${info.privatePreview?'Private ASTRAL stays on this build.':'ASTRAL checks its website and GitHub, then downloads from Cloudflare R2 with GitHub as a backup.'} VODKA and installed Homestead packages check GTA HUB. LARP checks LARP City. Downloads need your approval.</small>
       <div class="lib-line"><strong>Earlier versions</strong>
         <button type="button" class="btn sm" data-history>Release history ↗</button></div>
       <small>For a manual rollback, back up your saves first. Download and check the chosen ZIP, then extract it in a separate empty folder. Startup checks never install an update automatically.</small>
@@ -171,7 +203,8 @@ function review(a:Action):string{
   }
   if(a.kind==='download'){
     const r=a.release
-    return `<h3>Install ${r.id==='fork'?'ASTRAL Launcher':names[r.id]} ${esc(r.version)}?</h3>
+    return `<h3>Install ${r.id==='fork'?'ASTRAL Launcher':names[r.id]} ${esc(r.version)}${r.larpGpu?' · '+gpuLabels[r.larpGpu]:''}?</h3>
+      ${r.gpuSwitch?'<p>This switches the LARP graphics package without changing the version. It does not change Windows graphics settings.</p>':''}
       <p>Download ${esc(r.filename)} (${pretty(r.size)}) from ${r.id==='fork'?'the ASTRAL website (GitHub backup)':r.id==='vodka'?'GTA HUB':r.url.startsWith('https://git.gtahub.st/')?'the verified GTA HUB archive (LARP City is unavailable, so newer releases may exist)':'LARP City'} and verify its SHA-256 before installing it in a new folder. The previous version stays on disk.</p>
       <p>${r.id==='fork'?'This updates ASTRAL Launcher and its game engine. Close and reopen ASTRAL to use the new version.':'Your ASTRAL launcher and saves stay in place.'} Local mods in the old build folder will stay there.</p>
       <code>${esc(r.url)}</code><code>SHA-256  ${esc(r.sha256)}</code>`
@@ -185,7 +218,7 @@ function paint():void{
   updateNotice()
   if(!dialog.open)return
   const expanded=dialog.querySelector<HTMLDetailsElement>('#lib-backups details')?.open
-  dialog.innerHTML=`<header><div><b>Updates & saves</b><small>ASTRAL Launcher 1.2.4</small></div>
+  dialog.innerHTML=`<header><div><b>Updates & saves</b><small>ASTRAL Launcher 1.2.5</small></div>
     <button aria-label="Close" type="button" class="lib-x" data-dismiss ${working?'disabled':''}>${close}</button></header>
     <main>${prompt?`<section class="lib-review">${review(prompt)}<progress hidden></progress></section>`:`
       <div class="lib-tabs">
@@ -217,7 +250,8 @@ async function scan():Promise<void>{
   report('')
   const modsCheck=invoke<ModUpdate|null>('scan_mod_updates').then(r=>{modOffer=r}).catch(e=>{modError='Homestead · '+String(e)})
   await Promise.all(ids.map(async id=>{
-    try{releases.set(id,await invoke<Release>('scan_channel',{id}))}
+    if((id==='fork'&&info.privatePreview)||(id==='larp'&&(!selectedGpu||info.larpInstallIssue)))return
+    try{releases.set(id,await invoke<Release>('scan_channel',id==='larp'?{id,larpGpu:selectedGpu}:{id}))}
     catch(e){errors.set(id,String(e))}
   }))
   await modsCheck
@@ -258,7 +292,8 @@ async function confirmAction(a:Action):Promise<void>{
       const {id,version,sha256}=a.release
       const restart=await invoke<boolean>('install_channel',{id,version,sha256})
       model.builds.splice(0,model.builds.length,...await invoke<Item[]>('astral_builds'))
-      releases.set(id,{...a.release,newer:false})
+      if(id==='larp')info.larpInstalledGpu=a.release.larpGpu??null
+      releases.set(id,{...a.release,newer:false,gpuSwitch:false})
       refreshOnClose=true
       status=restart?'Installed. Close and reopen ASTRAL to finish.':'Installed. Close this panel to refresh Home.'
     }else{
@@ -274,6 +309,7 @@ async function confirmAction(a:Action):Promise<void>{
 export async function prepareLibrary(options:Model):Promise<void>{
   model=options
   info=await invoke<Info>('library_info')
+  selectedGpu=initialGpu(info)
   dialog=document.createElement('dialog')
   dialog.id='lib-window'
   dialog.setAttribute('aria-label','Updates and saves')
@@ -284,6 +320,9 @@ export async function prepareLibrary(options:Model):Promise<void>{
     refreshOnClose=false
     if(refresh)void model.refresh?.()
     updateNotice()
+  })
+  dialog.addEventListener('change',e=>{
+    if(e.target instanceof HTMLSelectElement&&e.target.id==='lib-gpu')selectTarget(e.target.value)
   })
   dialog.addEventListener('click',async e=>{
     const button=e.target instanceof Element?e.target.closest('button'):null
@@ -311,7 +350,8 @@ export async function prepareLibrary(options:Model):Promise<void>{
       if(d.updateMod==='homestead' && modOffer?.newer && !scanning)prompt={kind:'mod',release:modOffer}
       if(d.fetch){
         const release=releases.get(d.fetch as ID)
-        if(release?.newer)prompt={kind:'download',release}
+        if((release?.newer||release?.gpuSwitch)&&!scanning&&
+          (release.id!=='larp'||(selectedGpu&&release.larpGpu===selectedGpu)))prompt={kind:'download',release}
       }
       if(d.save)prompt={kind:'save',action:d.save as ID|'off'|'on'}
       if('confirm' in d&&prompt){await confirmAction(prompt);return}
@@ -344,7 +384,7 @@ export function checkAtStartup():void{
   if(info.startupChecks && info.startupDue)void scan()
   else {
     reviewed=true
-    for(const r of info.pending||[])if(r.newer)releases.set(r.id,r)
+    for(const r of info.pending||[])if(r.newer&&(r.id!=='larp'||(selectedGpu&&selectedGpu===r.larpGpu)))releases.set(r.id,r)
     if(info.pendingMod?.newer)modOffer=info.pendingMod
     updateNotice()
   }

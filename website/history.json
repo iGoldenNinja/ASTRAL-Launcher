@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.2.4",
+    "windows_sha256": "df26fbaf0ac70506f1ecbfe14c1544d57fe27cfec0429287e2f851662f3a0d32",
+    "source_sha256": "4a3c8015ab8a3c6423fed882292ef65f0dd1df761232b2a37393944b2b5dfbd0",
+    "notes": "Find VODKA and LARP saves on local drives. Review the source, slot count and date before confirming an import. The 1.2.3 game executable, shaders and trainer are unchanged.",
+    "compatibility": "Upgrade from 1.1.4, 1.1.5 or 1.2.0 through 1.2.3. Clean install from 1.1.2. Verify the original ZIP before opening. The launcher renames its bundled engine to runtime/ASTRAL.exe on first start."
+  },
+  {
     "version": "1.2.3",
     "windows_sha256": "a23f0dca8e0411c07d63c9bd488943960da60b5aadc7bf4b01002c04caf41266",
     "source_sha256": "8258af556e01b30d5fcc5ec9b53e57d12bc5418f529b28819c166a2e5226c762",

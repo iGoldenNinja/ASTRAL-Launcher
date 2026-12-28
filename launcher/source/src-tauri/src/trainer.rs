@@ -18,7 +18,9 @@ use std::{
 };
 use tempfile::TempDir;
 
-const ASTRAL: &str = "bc86a7e007495b8ce3c27825a373f6b41bcd4716df639b3a0ee500d5ef2d0ca5";
+const ASTRAL_124: &str = "bc86a7e007495b8ce3c27825a373f6b41bcd4716df639b3a0ee500d5ef2d0ca5";
+// Must match the tested private engine. An unbound hash cannot enable native code.
+const ASTRAL: &str = "1a85240cca43c951a38e62554107328bc8a81fb05ca588644a055e4acacc47b3";
 const VODKA: &str = "f48d913f99a127c7f398f8f8f375a77fc6ed1d9192754c05b188052cdefda0a5";
 const STORY: &str = "e95020b2fa4a721db3df59fdecf75621730ac559d8835252f6c3b658d5a08993";
 const FILES: &str = include_str!("../../../../trainer/files.json");
@@ -198,7 +200,8 @@ fn policy(c: &Config, no_mods: bool, inherited: bool) -> Result<(), Status> {
 
 pub(crate) fn pin(id: &str, version: &str) -> Option<&'static str> {
     match (id, version) {
-        ("fork", "1.2.4") => Some(ASTRAL),
+        ("fork", "1.2.4") => Some(ASTRAL_124),
+        ("fork", "1.2.5") => Some(ASTRAL),
         ("vodka", "0.8.1") => Some(VODKA),
         _ => None,
     }
@@ -235,7 +238,7 @@ fn checked(base: &Path, c: &Config) -> Result<BTreeMap<String, Vec<u8>>, Status>
     let builds = astral::builds(base).map_err(|_| Status::Build)?;
     let fork = builds
         .iter()
-        .find(|b| b.id == "fork" && b.version == "1.2.4")
+        .find(|b| b.id == "fork" && matches!(b.version.as_str(), "1.2.4" | "1.2.5"))
         .ok_or(Status::Package)?;
     let release = fork
         .paths
@@ -415,7 +418,8 @@ mod tests {
                 .unwrap(),
             "keep"
         );
-        assert_eq!(pin("fork", "1.2.4"), Some(ASTRAL));
+        assert_eq!(pin("fork", "1.2.4"), Some(ASTRAL_124));
+        assert_eq!(pin("fork", "1.2.5"), Some(ASTRAL));
         assert_eq!(pin("vodka", "0.8.1"), Some(VODKA));
         for (id, ver) in [
             ("vodka", "0.8.0"),

@@ -121,6 +121,10 @@ pub(crate) fn open_library(base:&Path)->Result<()>{
     crate::engine_name::reconcile(base)
 }
 
+pub(crate) fn private_preview() -> bool {
+    env!("VODKA_BUILD_ID").ends_with("-private")
+}
+
 const STARTUP_PREF: &str = "check-updates-on-start.txt";
 
 // Old builds let users disconnect by saving a blank source. Respect that
@@ -131,7 +135,7 @@ fn startup_checks(base: &Path) -> bool {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             match fs::read_to_string(base.join("astral-repository.txt")) {
                 Ok(old) => old.trim().eq_ignore_ascii_case(releases::ASTRAL),
-                Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+                Err(e) => e.kind() == std::io::ErrorKind::NotFound && !private_preview(),
             }
         }
         Err(_) => false,
@@ -141,6 +145,10 @@ fn startup_checks(base: &Path) -> bool {
 #[derive(Serialize)]
 #[serde(rename_all="camelCase")]
 pub(crate) struct Library{
+    private_preview:bool,
+    larp_adapters:Vec<crate::larp_adapters::LarpAdapter>,
+    larp_installed_gpu:Option<&'static str>,
+    larp_install_issue:Option<String>,
     startup_checks:bool, startup_due:bool, pending:Vec<Release>, pending_mod:Option<crate::homestead::Update>, shared:bool,save_path:PathBuf,initialized:bool,
 }
 
@@ -148,7 +156,13 @@ fn info(base:&Path)->Result<Library>{
     let shared=shared_saves::enabled(base)?;
     let pool=shared_saves::data_dir(base);
     let initialized=pool.join("7952987A/saves").is_dir();
-    Ok(Library{startup_checks:startup_checks(base), startup_due:false,
+    let larp_installed_gpu=astral::builds(base)?.iter().find(|b| b.id=="larp")
+        .map(|b|releases::installed_larp_gpu(&b.paths.larp_exe,&b.version)).unwrap_or(Ok(None));
+    let (larp_installed_gpu,larp_install_issue) = match larp_installed_gpu {
+        Ok(value)=>(value,None),
+        Err(err)=>(None,Some(err.to_string())),
+    };
+    Ok(Library{private_preview:private_preview(),larp_adapters:crate::larp_adapters::detected(), larp_installed_gpu, larp_install_issue, startup_checks:startup_checks(base), startup_due:false,
         pending_mod:crate::homestead::pending(), pending:OFFERS.lock().unwrap().clone(), shared,initialized,save_path:if shared{pool}else{Config::load(base)?.paths.data_dir}})
 }
 
@@ -207,20 +221,21 @@ pub(crate) async fn manage_saves(state:State<'_,Launcher>,action:String)->Reply<
 // An approval is bound to the actual release that was shown, including GitHub
 // URL, repository, digest, size, build ID and version. No caller-supplied URL.
 static OFFERS:Mutex<Vec<Release>>=Mutex::new(Vec::new());
-fn query(base:&Path,id:&str)->Result<Release>{
+fn query(base:&Path,id:&str,larp_gpu:Option<&str>)->Result<Release>{
     defaults(id)?;
+    ensure!(id!="fork" || !private_preview(),"Private ASTRAL builds are separate from public updates.");
     let b=astral::builds(base)?.into_iter().find(|b|b.id==id).context("Missing build")?;
     let installed=if b.paths.larp_exe.is_file() {&b.version}else{"0.0.0"};
-    releases::check(id,installed)
+    releases::check(id,installed,larp_gpu,&b.paths.larp_exe)
 }
 
 #[tauri::command]
-pub(crate) async fn scan_channel(state:State<'_,Launcher>,id:String)->Reply<Release>{
+pub(crate) async fn scan_channel(state:State<'_,Launcher>,id:String,larp_gpu:Option<String>)->Reply<Release>{
     let base=state.base.clone();
     async_runtime::spawn_blocking(move||reply((||{
         OFFERS.lock().unwrap().retain(|old|old.id!=id);
-        let r=query(&base,&id)?;
-        if r.newer{
+        let r=query(&base,&id,larp_gpu.as_deref())?;
+        if r.installable(){
             let mut offers=OFFERS.lock().unwrap();
             offers.retain(|old|old.id!=id);
             offers.push(r.clone());
@@ -242,10 +257,10 @@ pub(crate) async fn install_channel(app:AppHandle,state:State<'_,Launcher>,id:St
             let base=&state.base;
             let approved=OFFERS.lock().unwrap().iter().find(|r|r.id==id && r.version==version && r.sha256==sha256)
                 .cloned().context("Check for updates again before downloading.")?;
-            ensure!(approved==query(base,&id)?,"Release changed since the last check. Check again.");
+            ensure!(approved==query(base,&id,approved.larp_gpu.as_deref())?,"Release changed since the last check. Check again.");
             let r=approved;
             check_version(&r.version)?;
-            ensure!(r.newer && r.sha256.len()==64 && r.size>0,"No verified update available");
+            ensure!(r.installable() && r.sha256.len()==64 && r.size>0,"No verified update available");
             let parent=root(base)?.join("builds").join(&id);
             fs::create_dir_all(&parent)?;
             let stage=tempfile::Builder::new().prefix(".astral-").tempdir_in(&parent)?;
@@ -366,6 +381,154 @@ fn activate(base:&Path,stage:tempfile::TempDir,id:&str,version:&str)->Result<boo
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn active_larp_same_version_gpu_switch_preserves_trees_and_recovers() -> Result<()> {
+        // Inert fixtures only. Archive verification is covered in releases.rs.
+        let temp = tempfile::tempdir()?;
+        let base = kit(temp.path());
+        let parent = temp.path().join("builds/larp");
+        let install = |gpu: &str, marker: &str| -> Result<()> {
+            let stage = tempfile::tempdir_in(&parent)?;
+            let exe = executable(stage.path(), "larp");
+            let shader = exe.parent().unwrap().join("shader-replace");
+            fs::create_dir_all(&shader)?;
+            fs::write(stage.path().join("Larp/BUILD.txt"), marker)?;
+            fs::write(shader.join("fixture"), gpu)?;
+            fs::write(exe, gpu)?;
+            assert!(!activate(&base, stage, "larp", "1.4.0")?);
+            Ok(())
+        };
+        install("nvidia", "LarpCity v1.4.0 - Windows NVIDIA (FULL)\r\n")?;
+        let mut old = astral::switch(&base, "larp")?;
+        assert_eq!(old.paths.larp_exe, executable(&parent.join("1.4.0"), "larp"));
+        old.paths.game_dir = temp.path().join("game");
+        fs::create_dir(&old.paths.game_dir)?;
+        old.launch.resolution = "2880x1800".into();
+        old.save(&base)?;
+        let local = old.paths.larp_exe.with_file_name("mods");
+        fs::create_dir(&local)?;
+        fs::write(local.join("note.txt"), b"local")?;
+        let save = old.paths.data_dir.join("save-marker");
+        fs::write(&save, b"progress")?;
+
+        let registry = base.join("builds.json");
+        let config = base.join("launcher-config.json");
+        let journal = base.join("pending-release");
+        let before = (fs::read(&registry)?, fs::read(&config)?);
+        let mut expected = astral::builds(&base)?;
+        install("amd", "LarpCity v1.4.0-amd - Windows AMD (FULL)\r\n")?;
+        assert!(!journal.try_exists()?);
+        open_library(&base)?;
+        let next = Config::load(&base)?;
+        assert_eq!(astral::identify(&base, &next)?, "larp");
+        let exe = &next.paths.larp_exe;
+        assert_ne!(exe, &old.paths.larp_exe);
+        assert!(exe.starts_with(&parent));
+        assert!(!exe.with_file_name("mods").try_exists()?);
+        let mut wanted = old.clone();
+        wanted.paths.larp_exe = exe.clone();
+        wanted.paths.shader_replace = exe.with_file_name("shader-replace");
+        assert_eq!(next, wanted);
+        expected.iter_mut().find(|b| b.id == "larp").unwrap().paths = next.paths.clone();
+        assert_eq!(serde_json::to_value(astral::builds(&base)?)?, serde_json::to_value(expected)?);
+
+        // Replay both interruption points using the actual backup from this switch.
+        let after = (fs::read(&registry)?, fs::read(&config)?);
+        let mut backups = Vec::new();
+        for entry in fs::read_dir(base.join("update-history"))? {
+            let path = entry?.path();
+            if fs::read(path.join("builds.json"))? == before.0 {
+                assert_eq!(fs::read(path.join("launcher-config.json"))?, before.1);
+                backups.push(path);
+            }
+        }
+        assert_eq!(backups.len(), 1);
+        let name = backups[0].file_name().unwrap().to_str().unwrap();
+        for saved_config in [&before.1, &after.1] {
+            fs::write(&journal, name)?;
+            fs::write(&registry, &after.0)?;
+            fs::write(&config, saved_config)?;
+            open_library(&base)?;
+            assert!(!journal.try_exists()?);
+            assert_eq!((fs::read(&registry)?, fs::read(&config)?), before);
+            assert_eq!(Config::load(&base)?, old);
+            assert_eq!(astral::identify(&base, &old)?, "larp");
+            for (paths, gpu) in [(&old.paths, "nvidia"), (&next.paths, "amd")] {
+                assert_eq!(fs::read_to_string(&paths.larp_exe)?, gpu);
+                assert_eq!(fs::read_to_string(paths.shader_replace.join("fixture"))?, gpu);
+            }
+            assert_eq!(fs::read(local.join("note.txt"))?, b"local");
+            assert_eq!(fs::read(&save)?, b"progress");
+            assert_eq!(fs::read(base.join("ASTRAL.exe"))?, b"previous launcher");
+        }
+        Ok(())
+    }
+
+    // Exercise only a fully verified package in a new tempdir. Never initialize
+    // a caller-supplied folder. The external Story executable is hashed read-only.
+    #[test]
+    #[ignore = "offline QA with a pinned Windows ZIP and Story executable"]
+    fn candidate_package_first_and_second_start() -> Result<()> {
+        use crate::trainer;
+        assert!(!private_preview());
+        let zip_path = PathBuf::from(std::env::var_os("ASTRAL_QA_CANDIDATE_ZIP").context("ZIP")?);
+        let expected = std::env::var("ASTRAL_QA_CANDIDATE_SHA")?;
+        let story = PathBuf::from(std::env::var_os("ASTRAL_QA_STORY_DIR").context("Story")?);
+        let bytes = fs::read(zip_path)?;
+        assert_eq!(format!("{:x}",Sha256::digest(&bytes)),expected);
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes))?;
+        let temp = tempfile::tempdir()?;
+        ensure!(archive.len() == 217, "Windows package entry count");
+        let mut left = 512u64 << 20;
+        for i in 0..archive.len() {
+            let mut member = archive.by_index(i)?;
+            left = left.checked_sub(member.size()).context("Package exceeds size limit")?;
+            ensure!(member.is_file() && member.name().bytes().all(|c|
+                c.is_ascii_alphanumeric() || b"-_. /()".contains(&c)), "Unexpected package member");
+            let local = member.enclosed_name().context("Archive path")?;
+            ensure!(local.components().all(|c| matches!(c,std::path::Component::Normal(_))),"Nonlocal path");
+            let out = temp.path().join(local);
+            fs::create_dir_all(out.parent().unwrap())?;
+            let mut file = fs::File::create_new(&out)?;
+            let n = std::io::copy(&mut member, &mut file)?;
+            ensure!(n == member.size(), "Short member");
+        }
+        let base = temp.path().join("app");
+        assert!(new_install(&base)?);
+        for _ in 0..2 {
+            open_library(&base)?;
+            assert!(!new_install(&base)?);
+            let library = info(&base)?;
+            assert!(!library.private_preview && library.startup_checks && !library.startup_due);
+            assert!(library.pending.is_empty() && library.pending_mod.is_none() && !library.initialized);
+            let mut c = Config::load(&base)?;
+            assert_eq!(astral::identify(&base, &c)?, "fork");
+            assert_eq!(c.paths.larp_exe,temp.path().join("runtime/ASTRAL.exe"));
+            assert!(c.paths.data_dir.starts_with(&base));
+            assert!(c.paths.cache_dir.starts_with(temp.path()));
+            assert!(c.paths.game_dir.as_os_str().is_empty());
+            assert!(!c.launch.astral_trainer && !c.launch.astral_homestead);
+            let builds = astral::builds(&base)?;
+            let own = builds.iter().find(|b|b.id=="fork").unwrap();
+            assert_eq!(own.version,"1.2.5");
+            trainer::digest(&c.paths.larp_exe,trainer::pin("fork",&own.version).unwrap(),256<<20)?;
+            c.launch.disable_native_mods=false;
+            c.paths.game_dir=story.clone();
+            assert_eq!(trainer::status(&base,&c),trainer::Status::Ready);
+            assert!(trainer::eligible(&base,&c,true).is_ok());
+            c.launch.disable_native_mods=true;
+            assert_eq!(trainer::status(&base,&c),trainer::Status::NativeOff);
+        }
+        let engine = temp.path().join("runtime/ASTRAL.exe");
+        fs::write(engine,b"corrupt disposable copy")?;
+        let mut c = Config::load(&base)?;
+        c.launch.disable_native_mods=false;
+        c.paths.game_dir=story;
+        assert_eq!(trainer::status(&base,&c),trainer::Status::Build);
+        assert_eq!(trainer::eligible(&base,&c,true),Err(trainer::Status::Build));
+        Ok(())
+    }
+
     #[test]
     fn clean_kit_distinguishes_launcher_runtime_and_rejects_ambiguous_games() {
         let temp = tempfile::tempdir().unwrap();
@@ -544,10 +707,14 @@ mod tests {
     }
 
     #[test]
-    fn startup_checks_default_to_official_and_respect_legacy_opt_out(){
+    fn startup_checks_default_off_for_private_builds_and_respect_explicit_choices(){
         let t=tempfile::tempdir().unwrap();
         let base=kit(t.path());
-        assert!(info(&base).unwrap().startup_checks);
+        let settings=info(&base).unwrap();
+        assert_eq!(settings.startup_checks, !private_preview());
+        if settings.private_preview {
+            assert!(query(&base,"fork",None).unwrap_err().to_string().contains("Private ASTRAL"));
+        }
         for old in ["", "/not/a/slug", "another/source"] {
             fs::write(base.join("astral-repository.txt"), old).unwrap();
             assert!(!info(&base).unwrap().startup_checks);
@@ -612,7 +779,7 @@ fn upstream_kit_roundtrip() -> Result<()> {
     let story = shared_saves::data_dir(&base).join("test-marker");
     fs::write(&story,b"story")?;
     for id in ["vodka", "larp"] {
-        let release=query(&base,id)?;
+        let release=query(&base,id,(id=="larp").then_some("nvidia"))?;
         let parent=temp.path().join("builds").join(id);
         fs::create_dir_all(&parent)?;
         let stage=tempfile::tempdir_in(&parent)?;

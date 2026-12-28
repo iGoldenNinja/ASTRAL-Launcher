@@ -39,6 +39,23 @@ mod async_tests;
 mod read_tests;
 use layout::{BLOB_COUNT, MANIFEST, QUOTA, container_dir, file_name, legacy_name, linked, manifest, version_number};
 
+#[cfg(all(feature = "astral-benchmark", test))]
+pub(crate) use layout::{container_dir as fixture_dir, manifest as fixture_manifest};
+
+/// Use the provider's real parser without calling current(), which also prunes old versions.
+#[cfg(feature = "astral-benchmark")]
+pub(crate) fn benchmark_blobs(version: &Path, expected: &str) -> std::io::Result<Vec<String>> {
+    let invalid = || std::io::Error::new(std::io::ErrorKind::InvalidData, "invalid benchmark save version");
+    version.file_name().and_then(|v| v.to_str()).and_then(version_number).ok_or_else(invalid)?;
+    let m = layout::complete_manifest(version)?.ok_or_else(invalid)?;
+    if m.name != expected || m.blobs.len() != 2 || m.blobs[0] == m.blobs[1]
+        || m.blobs.iter().any(|name| name.is_empty() || name.contains('\0'))
+    {
+        return Err(invalid());
+    }
+    Ok(m.blobs)
+}
+
 pub const PROVIDER: Guid = Guid::new(
     0x704c_3f58,
     0xe629,
@@ -1106,6 +1123,8 @@ fn read(c: &Container, names: Option<Vec<String>>) -> Result<Vec<(String, Vec<u8
         .map_err(|e| io_error!("load_read_base", e))?
         .ok_or(BLOB_NOT_FOUND)?;
     let result = read_version(&version, names)?;
+    #[cfg(feature = "astral-benchmark")]
+    crate::benchprofile::note_read(&version.name, &result);
     // Report actual story data reads, excluding header-only enumeration. Never
     // put user-provided strings, file paths or save contents in this diagnostic.
     if let Some(slot) = version.name.strip_prefix("SARC")

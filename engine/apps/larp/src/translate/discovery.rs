@@ -75,14 +75,17 @@ pub(super) fn visit(path: &Path, mut emit: impl FnMut(Cow<'_, [u8]>) -> bool) ->
         visit_slice(&data, false, &mut emit);
         return Ok(());
     }
-    scan(&mut file, len, emit)
+    scan(&mut file, len, emit).map(|_| ())
 }
 
-fn scan(
+/// True only after both reads cover the declared extent without an early stop.
+/// The ordinary scan still salvages complete records from truncated files.
+pub(super) fn scan(
     input: &mut (impl Read + Seek),
     mut len: usize,
     mut emit: impl FnMut(Cow<'_, [u8]>) -> bool,
-) -> io::Result<()> {
+) -> io::Result<bool> {
+    let expected = len;
     let mut raw = Vec::new();
     let mut packed = Vec::new();
     let mut archive = false;
@@ -148,11 +151,11 @@ fn scan(
                 len = range.start + buf.len();
             }
             if !visit_slice(&buf, is_packed, &mut emit) {
-                return Ok(());
+                return Ok(false);
             }
         }
     }
-    Ok(())
+    Ok(len == expected)
 }
 
 #[cfg(test)]
@@ -170,6 +173,7 @@ mod tests {
             emit(bytes);
             true
         })
+        .map(|_| ())
     }
 
     // Raw deflate containing the same empty DXBC as the small-file scan fixture.
@@ -325,6 +329,14 @@ mod tests {
     fn failed_buffer_growth_is_reported_as_out_of_memory() {
         let err = reserve(&mut Vec::new(), usize::MAX).unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::OutOfMemory);
+    }
+
+    #[test]
+    fn partial_reads_and_cancelled_callbacks_are_not_cacheable() {
+        let data = raw(1, BLOCK + 128);
+        assert!(!super::scan(&mut Cursor::new(&data), data.len() + 1, |_| true).unwrap());
+        assert!(!super::scan(&mut Cursor::new(&data), data.len(), |_| false).unwrap());
+        assert!(super::scan(&mut Cursor::new(&data), data.len(), |_| true).unwrap());
     }
 
     #[test]

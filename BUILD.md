@@ -1,4 +1,4 @@
-# Build ASTRAL 1.2.4 for Windows x64
+# Build ASTRAL 1.2.5 for Windows x64
 
 The release uses the ASTRAL launcher in **launcher/source** and the runtime in **engine**. The launcher nested under engine is upstream reference material. Build from the tagged checkout or verified source ZIP. Use a new working folder on local NTFS, separate from your game and previous installation.
 
@@ -27,7 +27,7 @@ $env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS = $env:CARGO_PROFILE_RELEASE_LTO = $nul
 $env:CARGO_ENCODED_RUSTFLAGS = $null
 $flags = "--remap-path-prefix=$root=/astral --remap-path-prefix=$env:USERPROFILE=/build --remap-path-prefix=$env:CARGO_HOME=/cargo -C link-arg=/PDBALTPATH:%_PDB% -C link-arg=/Brepro"
 
-$env:VODKA_BUILD_ID = 'ASTRAL-1.2.3'
+$env:VODKA_BUILD_ID = 'ASTRAL-1.2.5'
 Set-Location -LiteralPath "$root\engine"
 $env:CARGO_TARGET_DIR = "$work\engine"
 $env:RUSTFLAGS = "-C target-cpu=x86-64-v3 $flags"
@@ -35,7 +35,7 @@ cargo build --locked --offline --release -p larp
 if ($LASTEXITCODE) { throw 'Engine build failed' }
 Get-FileHash -LiteralPath "$work\engine\release\vodka.exe" -Algorithm SHA256
 
-$env:VODKA_BUILD_ID = 'ASTRAL-1.2.4'
+$env:VODKA_BUILD_ID = 'ASTRAL-1.2.5'
 Set-Location -LiteralPath "$root\launcher\source"
 $env:RUSTFLAGS = $flags
 $env:CARGO_TARGET_DIR = "$work\app"
@@ -61,7 +61,7 @@ For engine unit tests use the engine flags and a fresh target directory. From en
 cargo test --locked --offline --release --lib -p larp-gpu -p larp-hle -p larp-overlay -p larp-formats -- --test-threads=3
 ~~~
 
-The runtime is based on [VODKA 0.8.0](https://git.gtahub.st/github/skuza-oss--vodka/releases/tag/v0.8.0). The launcher uses build ID ASTRAL-1.2.4. This launcher update reuses the unmodified ASTRAL-1.2.3 game executable. Packaging renames larp-launcher.exe to app/ASTRAL.exe. The executable files are unsigned. The source guard in engine/crates/larp-core/src/policy.rs uses the compile-time CARGO_MANIFEST_DIR. This path protects a source tree from accidental game data placement. A different root may change the runtime bytes. Other tools and environment differences can affect reproducibility too.
+The runtime is based on [VODKA 0.8.0](https://git.gtahub.st/github/skuza-oss--vodka/releases/tag/v0.8.0). Both programs use build ID ASTRAL-1.2.5. Keep the default engine features when packaging. Normal Play excludes the developer benchmark. Packaging renames larp-launcher.exe to app/ASTRAL.exe. The executable files are unsigned. The source guard in engine/crates/larp-core/src/policy.rs uses the compile-time CARGO_MANIFEST_DIR. This path protects a source tree from accidental game data placement. A different root may change the runtime bytes. Other tools and environment differences can affect reproducibility too.
 
 ## Rebuild the optional story trainer
 
@@ -79,7 +79,7 @@ Check the two hashes and the generated art against [trainer/files.json](trainer/
 
 ## Exact packaging inputs
 
-For exact packaging, use runtime/vodka.exe from the [1.2.3 Windows ZIP](https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/download/v1.2.3/astral-portable-v2-win64.zip) after checking the archive SHA-256 `a23f0dca8e0411c07d63c9bd488943960da60b5aadc7bf4b01002c04caf41266` and executable SHA-256 `bc86a7e007495b8ce3c27825a373f6b41bcd4716df639b3a0ee500d5ef2d0ca5`. The source under `engine` is unchanged. If your local engine build differs, keep it separate for comparison and pass the verified original to the packager.
+The 1.2.5 installer expects the field-tested runtime SHA-256 1a85240cca43c951a38e62554107328bc8a81fb05ca588644a055e4acacc47b3. Compare the runtime digest before packaging. Keep a differing rebuild separate for investigation. The launcher and packager each pin the exact normal engine. The original upstream revision and integrated source tree are recorded separately in BUILD-INFO.json.
 
 The script checks these ZIP hashes before reading individual files. Do not run any executable from the reference packages.
 
@@ -92,10 +92,10 @@ Keep the full [shader inventory](SHADERS.txt) together including the NVIDIA over
 
 The launcher uses BLAKE3 to check VSH5 key-bound bodies and VICBLOB1 payloads before creating NTFS hard links. The runtime rechecks the files and handles device compatibility. Only enable new version pairs in shared_shaders.rs after verifying both file formats, cache keys and temporary-file replacement on both sides. Never link a cache from an engine that modifies a shared file in place.
 
-Use a clean Git checkout with automatic line-ending conversion disabled. The packaging verifier needs the local security/1.2.4-rc branch pointing at the release commit. A source ZIP alone lacks Git history. Use a fresh checkout of the release tag to reconstruct the offline Git bundle. Save the two reference ZIPs under their original names in the build-work folder above.
+Use a clean Git checkout with automatic line-ending conversion disabled. The packaging verifier needs the local security/1.2.5-rc branch pointing at the release commit. A source ZIP alone lacks Git history. Use a fresh checkout of the release tag to reconstruct the offline Git bundle. Save the two reference ZIPs under their original names in the build-work folder above.
 
 ~~~powershell
-git switch -c security/1.2.4-rc v1.2.4
+git switch -c security/1.2.5-rc v1.2.5
 python -B tools/package_candidate.py "$work\astral-portable-v2-win64.zip" "$work\vodka-win64.zip" "$work\engine\release\vodka.exe" "$work\app\release\larp-launcher.exe" "$work\kit" --public-ready --trainer-asi "$work\trainer-build\Astral.asi" --vicehook-dll "$work\vicehook\bin\ViceHook.dll"
 if ($LASTEXITCODE) { throw 'Packaging failed' }
 python -B tools/verify_candidate.py "$work\kit" --git .

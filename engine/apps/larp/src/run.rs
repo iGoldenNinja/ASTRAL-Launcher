@@ -100,6 +100,8 @@ pub fn run(
     let manifest =
         std::fs::read_to_string(title_dir.join("MicrosoftGame.config")).unwrap_or_default();
     let title = larp_hle::runtime::Title::from_manifest(&manifest);
+    #[cfg(feature = "astral-benchmark")]
+    larp_hle::benchprofile::check_mapped(&hash, title.id, &cfg.data_dir, &cfg.cache_dir)?;
     let storage = cfg.data_subdir(&format!("{:08X}/storage", title.id))?;
     println!(
         "title          {:08X}, storage {} ({} MB)",
@@ -353,6 +355,10 @@ pub fn run(
     larp_hle::runtime::set_title_dll_loader(Box::new(move |file| {
         late.load(file, show).map_err(|e| format!("{e:#}"))
     }));
+    #[cfg(feature = "astral-benchmark")]
+    if let Some(save) = larp_hle::benchprofile::save() {
+        larp_hle::benchroute::install(&hash, save).map_err(anyhow::Error::msg)?;
+    }
     // SAFETY: imports are bound; from here on we run title code.
     let main = unsafe { Arc::new(image).spawn_main(dlls, larp_hle::modules::placement::title_thread)? };
     let code = main

@@ -113,11 +113,11 @@ test('Cancel clears the selected release and a later confirmation must be explic
   assert.deepEqual(installs,[{id:'vodka',version:'2.0.0',sha256:release.sha256}])
 })
 
-async function updateHarness({checks=true,due=true,installed=true,offline=false,pending=[],pendingMod=null,mod=null,modOffline=false}={}){
+async function updateHarness({checks=true,due=true,installed=true,offline=false,pending=[],pendingMod=null,mod=null,modOffline=false,adapters=[{gpu:"nvidia",name:"RTX 5080"}],switchGpu=false,privatePreview=false}={}){
   const handlers={},calls=[],notifications={hidden:true},badge={hidden:true}
   const builds=['fork','vodka','larp'].map(id=>({id,version:'1.1.4',installed:id==='fork'&&installed,active:id==='fork'}))
   const release={id:'fork',filename:'astral-portable-v2-win64.zip',sha256:'b'.repeat(64),version:'1.1.5',size:25000000,newer:installed,url:'https://github.com/iGoldenNinja/ASTRAL-Launcher/releases/tag/v1.1.5'}
-  const info={startupChecks:checks,startupDue:due,pending,pendingMod,shared:true,initialized:true,savePath:''}
+  const info={privatePreview,larpAdapters:adapters,larpInstalledGpu:"nvidia",startupChecks:checks,startupDue:due,pending,pendingMod,shared:true,initialized:true,savePath:''}
   class Element{
     constructor(dataset){this.dataset=dataset}
     closest(){return this}
@@ -125,7 +125,7 @@ async function updateHarness({checks=true,due=true,installed=true,offline=false,
   const dialog={open:false,showModal(){this.open=true},setAttribute(){},querySelector:()=>null,
     addEventListener(key,fn){handlers[key]=fn}}
   const context={
-    Element,document:{body:{append(){}},createElement:()=>dialog,
+    HTMLSelectElement:Element,Element,document:{body:{append(){}},createElement:()=>dialog,
       querySelector:s=>s==='#h-available'?notifications:s==='#h-library i'?badge:null},
     strokeIcon:()=>'',esc:String,listen:async()=>{},exports:{},
     invoke:async(cmd,input)=>{
@@ -138,6 +138,7 @@ async function updateHarness({checks=true,due=true,installed=true,offline=false,
       }
       if(cmd==='update_homestead')return
       if(cmd==='scan_channel'){
+        if(input.id==='larp'&&switchGpu)return {...release,id:'larp',version:'1.4.0',filename:'larp-v1.4.0-amd-windows-amd-FULL.zip',newer:false,gpuSwitch:true,larpGpu:input.larpGpu}
         if(offline)throw Error('offline')
         return input.id==='fork'?release:{...release,id:input.id,newer:false}
       }
@@ -155,7 +156,7 @@ async function updateHarness({checks=true,due=true,installed=true,offline=false,
   lib.checkAtStartup()
   lib.checkAtStartup()
   await new Promise(resolve=>setImmediate(resolve))
-  return {lib,calls,dialog,badge,notifications,release,click:dataset=>handlers.click({target:new Element(dataset)})}
+  return {lib,calls,dialog,badge,notifications,release,select:value=>handlers.change({target:Object.assign(new Element({}),{id:'lib-gpu',value})}),click:dataset=>handlers.click({target:new Element(dataset)})}
 }
 
 test('Release history opens the fixed website only on demand and never installs',async()=>{
@@ -274,4 +275,49 @@ test('First install replaces the empty Mods hint without enabling background che
   assert.match(dialog.innerHTML,/Installed 0\.3\.0/)
   assert.match(dialog.innerHTML,/Use Check now/)
   assert.equal(calls.length,count)
+})
+
+test('LARP requests the detected vendor only and requires a choice on hybrid and unknown systems',async()=>{
+  for(const gpu of ['nvidia','amd','arc']){
+    const h=await updateHarness({adapters:[{gpu,name:gpu}]})
+    assert.equal(h.calls.find(c=>c.cmd==='scan_channel'&&c.id==='larp').larpGpu,gpu)
+    assert.ok(!h.calls.some(c=>c.cmd==='install_channel'))
+  }
+  for(const adapters of [[],[{gpu:'nvidia',name:'RTX'},{gpu:'amd',name:'Radeon'}]]){
+    const h=await updateHarness({adapters})
+    h.lib.openLibrary()
+    assert.match(h.dialog.innerHTML,/Choose graphics card/)
+    assert.ok(!h.calls.some(c=>c.id==='larp'))
+    h.select('bogus')
+    await h.click({scan:''})
+    assert.ok(!h.calls.some(c=>c.id==='larp'))
+    h.select('amd')
+    await h.click({scan:''})
+    assert.equal(h.calls.find(c=>c.id==='larp').larpGpu,'amd')
+  }
+})
+test('LARP same-version change is explicitly reviewed, a new GPU invalidates the offer',async()=>{
+  const h=await updateHarness({adapters:[{gpu:'amd',name:'Radeon'}],switchGpu:true})
+  h.lib.openLibrary()
+  assert.match(h.dialog.innerHTML,/Switch to AMD Radeon/)
+  await h.click({fetch:'larp'})
+  assert.match(h.dialog.innerHTML,/without changing the version/)
+  await h.click({back:''})
+  h.select('arc')
+  await h.click({fetch:'larp'})
+  assert.doesNotMatch(h.dialog.innerHTML,/data-confirm/)
+  assert.ok(!h.calls.some(c=>c.cmd==='install_channel'))
+  h.select('amd')
+  await h.click({scan:''})
+  await h.click({fetch:'larp'})
+  await h.click({confirm:''})
+  assert.equal(h.calls.filter(c=>c.cmd==='install_channel'&&c.id==='larp').length,1)
+})
+
+test('a private launcher does not poll for or offer the public ASTRAL package',async()=>{
+  const h=await updateHarness({privatePreview:true})
+  h.lib.openLibrary()
+  assert.ok(!h.calls.some(c=>c.id==='fork'))
+  assert.match(h.dialog.innerHTML,/Private test build/)
+  assert.ok(!h.dialog.innerHTML.includes('data-fetch="fork"'))
 })

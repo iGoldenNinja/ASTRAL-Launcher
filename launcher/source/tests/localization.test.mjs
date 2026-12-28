@@ -464,6 +464,12 @@ test('startup recovery renders localized notices and opens only the relevant des
   await state.runAction(show('gameBuild'))
   await state.runAction(state.notice.actions[1].action)
   assert.deepEqual(calls, ['picker', ['gameDir', 'F:/supported'], 'open_logs'])
+  for(const [code,reason] of [['5','unavailable'],['6','stopped responding'],['7','reset']]){
+    const failure=state.refineFailureNotice({message:'GPU failure (0x887A000'+code+').',startupError:null})
+    assert.ok(failure.text.includes(reason))
+    assert.doesNotMatch(failure.text,/VRAM|pagefile/i)
+    assert.ok(failure.actions.length===1&&failure.actions[0].action==='open-logs')
+  }
   for (const message of ['Unrelated game assertion (0x80000003)', 'Play ended with exit code 1', 'internal VODKA error: 0x887E0003', 'D3D12 XDXR Error:']) {
     const result = state.refineFailureNotice({ message, startupError: null })
     assert.equal(result.text, message)

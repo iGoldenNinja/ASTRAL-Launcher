@@ -14,6 +14,8 @@ mod bindings;
 mod config;
 mod cpu;
 mod hardware;
+mod larp_adapters;
+mod cache_review;
 mod mods;
 mod pcsetup;
 mod engine_name;
@@ -193,13 +195,14 @@ fn start_process(
     config: Config,
     kind: process::Kind,
     changes: Values,
+    rescan_archives: Option<bool>,
 ) -> Reply<()> {
     let _operation = state
         .operations
         .try_lock()
         .map_err(|_| "Runtime installation is in progress".to_owned())?;
     let _settings = state.settings_io.lock().unwrap();
-    reply(state.runner.start(app, &state.base, config, kind, changes))
+    reply(state.runner.start(app, &state.base, config, kind, changes, rescan_archives.unwrap_or(false)))
 }
 
 #[tauri::command]
@@ -293,6 +296,7 @@ async fn install_update(
     larp_exe: PathBuf,
     version: Option<String>,
 ) -> Reply<updater::UpdateInfo> {
+    if channels::private_preview() { return Err("Public updates are disabled in this private build.".into()) }
     let state = state.inner().clone();
     async_runtime::spawn_blocking(move || {
         reply((|| {
@@ -622,6 +626,8 @@ fn main() {
             presence::discord_presence,
             presence::set_discord_presence,
             bootstrap,
+            cache_review::cache_inventory,
+            cache_review::cache_quarantine,
             channels::library_info,
             shared_saves::session_backups,
             channels::scan_channel,

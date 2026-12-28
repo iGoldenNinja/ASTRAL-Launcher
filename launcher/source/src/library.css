@@ -88,3 +88,9 @@
 #lib-mods { margin:12px 0 8px; border-top:1px solid var(--line); padding-top:13px }
 #lib-mods>small, #lib-mods>p { display:block; color:var(--fg-muted); font-size:12px; margin:4px 0; line-height:1.45 }
 #lib-mods>p.err { color:var(--danger) }
+
+.lib-gpus {display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:10px 0 12px;border-top:1px solid var(--line)}
+.lib-gpus label {font-weight:650;font-size:13px}
+.lib-gpus select {font:inherit;font-size:13px;min-height:30px;max-width:100%;border:1px solid var(--line);border-radius:8px;color:inherit;background:var(--surface);padding:4px 8px}
+.lib-gpus select:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+.lib-gpus small {flex:1 0 160px;overflow-wrap:anywhere}

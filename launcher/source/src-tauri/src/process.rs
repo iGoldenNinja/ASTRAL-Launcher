@@ -1081,10 +1081,27 @@ fn astral_command(base:&Path,config:&mut Config,root:&Path,kind:Kind,changes:&Va
     -> Result<(Command, Option<ingame::Baseline>)> {
         let id=crate::astral::identify(base,config)?;
         ensure!(id!="larp" || kind==Kind::Play,"LARP prepares its shaders during startup.");
+        let larp_version=if id=="larp" {
+            let version=crate::astral::builds(base)?.into_iter()
+                .find(|b| b.id=="larp" && b.paths.larp_exe==config.paths.larp_exe)
+                .context("LARP installation changed. Reopen the launcher.")?.version;
+            crate::releases::installed_larp_gpu(&config.paths.larp_exe,&version)?
+                .context("LARP is missing. Install the selected graphics package first.")?;
+            version
+        } else {
+            ensure!(config.launch.resolution!="2880x1800", "2880×1800 requires LARP 1.4 or later. Choose a supported resolution or Default.");
+            String::new()
+        };
         config::validate_path("gameDir",&config.paths.game_dir)?;
         if kind==Kind::Play {
             ensure!(config.paths.bindings.is_file(),"Restore the ASTRAL bindings file in Settings.");
             ensure!(config.paths.data_dir.is_dir(),"The selected save folder is missing.");
+        }
+        // Validate the same settings we will forward before preparing any
+        // story copy or snapshot. Never reread the shared INI mid-launch.
+        let play_values = (kind == Kind::Play).then(||crate::astral::play_settings(base,changes)).transpose()?;
+        if id=="larp" && let Some(values) = &play_values {
+            crate::astral_larp::validate_selection(config,values,&larp_version)?;
         }
         // The runner owns this transient config. Keep registered paths unchanged
         // on disk, including when a shader retry rebuilds the child command.
@@ -1096,12 +1113,11 @@ fn astral_command(base:&Path,config:&mut Config,root:&Path,kind:Kind,changes:&Va
         } else {
             crate::shared_saves::prepare_without_snapshot(base, &id)?
         };
-        if kind==Kind::Play {
-            let values=crate::astral::play_settings(base,changes)?;
+        if let Some(values) = &play_values {
             if id=="larp" {
-                crate::astral_larp::apply_settings(config,&values)?;
+                crate::astral_larp::apply_settings(config,values)?;
             } else {
-                settings::save(&config.paths.data_dir,&values)?;
+                settings::save(&config.paths.data_dir,values)?;
             }
         }
         let mut first = prepare_command(config, root, kind)?;
@@ -1113,7 +1129,7 @@ fn astral_command(base:&Path,config:&mut Config,root:&Path,kind:Kind,changes:&Va
                 && let Some(ini) = original_controls.filter(|p| p.is_file()) {
                 config.paths.bindings = ini;
             }
-            crate::astral_larp::prepare(config,&mut first,&settings::load(&crate::astral::shared(base))?)?;
+            crate::astral_larp::prepare(config,&mut first,play_values.as_ref().context("Missing LARP launch settings")?,&larp_version)?;
         }
         crate::astral::runner_mode(&mut first,&id,base);
         apply_astral_cpu(&mut first, &id, kind, config.launch.astral_cpu);
@@ -1249,6 +1265,21 @@ fn astral_installed_launch_plans(){
     }
 }
 
+// A one-run request. Keep it out of Config, game settings and Play.
+fn validate_rescan(id: &str, kind: Kind) -> Result<()> {
+    ensure!(id == "fork" && kind == Kind::Shaders, "Full archive scans require Prepare Shaders in ASTRAL.");
+    Ok(())
+}
+
+#[test]
+fn full_scan_is_only_for_astral_preparation() {
+    for id in ["fork", "vodka", "larp"] {
+        for kind in [Kind::Play, Kind::Shaders, Kind::Profile] {
+            assert_eq!(validate_rescan(id,kind).is_ok(),id == "fork" && kind == Kind::Shaders);
+        }
+    }
+}
+
 impl Runner {
     pub(crate) fn shader_cores(
         &self,
@@ -1294,6 +1325,7 @@ impl Runner {
         config: Config,
         kind: Kind,
         changes: Values,
+        rescan_archives: bool,
     ) -> Result<()> {
         let mut active = self.active.lock().unwrap();
         ensure!(active.kind.is_none(), "An operation is already running");
@@ -1312,10 +1344,14 @@ impl Runner {
         if let Some(name)=crate::astral_session::external_game(){
             anyhow::bail!("{} is already running. Close it before starting another build.",name);
         }
+        if rescan_archives {
+            validate_rescan(&crate::astral::identify(base,&config)?, kind)?;
+        }
         let sharing = (kind != Kind::Profile)
             .then(|| crate::shared_shaders::plan(base, &config))
             .flatten();
         let (mut first, baseline)=astral_command(base,&mut config,&root,kind,&changes)?;
+        if rescan_archives { first.env("ASTRAL_RESCAN_ARCHIVES","1"); }
         let launcher_base = base.to_owned();
         let logs = base.join("logs");
         fs::create_dir_all(&logs)?;
@@ -1740,7 +1776,7 @@ fn diagnose_panic(kind: Kind, code: Option<i32>, panic: &str) -> String {
         at.push('…');
     }
     format!(
-        "{} stopped on an internal VODKA error{code}: {at}. Update VODKA to the latest version; if it still happens, report it on GitHub with your logs (Console → Open Logs Folder).",
+        "{} stopped on an internal engine error{code} at {at}. Check the last error in launcher.log (Console → Open Logs Folder).",
         kind.label()
     )
 }
@@ -1779,7 +1815,12 @@ fn diagnose_run(kind: Kind, code: Option<i32>, panic: Option<&str>, crash_tail: 
     let hex = raw as u32;
     let lower = crash_tail.to_ascii_lowercase();
     if matches!(hex, 0x887A_0005..=0x887A_0007) {
-        return format!("GPU failure (0x{hex:08X}). Check the driver and see launcher.log for details.");
+        let detail = match hex {
+            0x887A_0005 => "The graphics device became unavailable.",
+            0x887A_0006 => "The GPU stopped responding to graphics commands.",
+            _ => "Windows reported a graphics device reset.",
+        };
+        return format!("GPU failure (0x{hex:08X}). {detail} See the device report in launcher.log.");
     }
     if commit_failure(&lower) {
         return "Windows ran out of virtual memory / pagefile (os error 1455): Your Windows commit limit was exhausted. Set Windows pagefile to System Managed in PC Setup (with 20+ GB free on your Windows drive), close heavy background apps, and restart Windows.".into();
@@ -1835,6 +1876,10 @@ fn diagnose_run(kind: Kind, code: Option<i32>, panic: Option<&str>, crash_tail: 
             } else {
                 "Crash (0xC0000005 access violation): Try disabling Built-in MFG-Unlocker in Settings -> Upscaling, ensure Windows pagefile is System Managed, and check crashes.log in Open Logs Folder.".into()
             }
+        }
+        0xC000_0409 if site.is_some() && module.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)) => {
+            let offset=site.unwrap().1;
+            format!("{} stopped at {module}+0x{offset:x} (0xC0000409). This is the reported fault location. Check the preceding messages in launcher.log for the cause.",kind.label())
         }
         0xC000_0409 => {
             format!("{} stopped unexpectedly (0xC0000409). This code alone does not identify the cause. Check launcher.log for the last error (Console → Open Logs Folder).", kind.label())
@@ -2348,21 +2393,27 @@ mod tests {
         let code = Some(0xC000_0409_u32 as i32);
         for exit in [code, Some(101)] {
             let text = diagnose_run(Kind::Play, exit, panic, "");
-            assert!(text.contains("internal VODKA error") && text.contains("mips.rs:42"));
+            assert!(text.contains("internal engine error") && text.contains("mips.rs:42"));
             let pagefile = diagnose_run(Kind::Play, exit, panic, "The paging file is too small (os error 1455)");
             assert!(pagefile.contains("os error 1455"));
             let memory = diagnose_run(Kind::Play, exit, panic, "LLVM ERROR: out of memory");
             assert!(memory.contains("LLVM") && !memory.contains("1455"));
             let gpu = diagnose_run(Kind::Play, exit, panic, "larp: host GPU failure: device removed");
-            assert!(gpu.contains("GPU failure") && !gpu.contains("internal VODKA error"));
+            assert!(gpu.contains("GPU failure") && !gpu.contains("internal engine error"));
         }
         let fault = "unhandled exception 0xc0000409 at other.dll+0x1234";
+        assert!(diagnose_run(Kind::Play,code,panic,fault).contains("other.dll+0x1234"));
+        for unrelated in ["unhandled exception 0xc0000005 at other.dll+0x1234",
+                          "first-chance exception 0xc0000409 at other.dll+0x1234",
+                          "unhandled exception 0xc0000409 at C:\\private\\other.dll+0x1234"] {
+            assert!(!diagnose_run(Kind::Play,code,None,unrelated).contains("other.dll"));
+        }
         for text in [
             diagnose_run(Kind::Play, code, None, ""),
             diagnose_run(Kind::Play, code, panic, fault),
             diagnose_run(Kind::Play, Some(0xC000_0005_u32 as i32), panic, ""),
         ] {
-            assert!(!text.contains("internal VODKA error") && !text.contains("VRAM"), "{text}");
+            assert!(!text.contains("internal engine error") && !text.contains("VRAM"), "{text}");
         }
     }
 
@@ -2407,7 +2458,7 @@ mod tests {
             Some(101),
             "panicked at crates\\larp-shader\\src\\emit\\bitcode\\opt.rs:4211:27:",
         );
-        assert!(text.contains("internal VODKA error (0x00000065)"));
+        assert!(text.contains("internal engine error (0x00000065)"));
         assert!(text.contains("opt.rs:4211"));
         assert!(!text.contains("VRAM"));
     }

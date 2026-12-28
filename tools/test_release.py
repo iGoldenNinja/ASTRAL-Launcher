@@ -122,8 +122,8 @@ class ReleaseTests(unittest.TestCase):
                 r.authorize(self.info, self.assets, self.notes, self.review)
 
     def test_manual_approval_covers_only_the_exact_release_and_site(self):
-        info = dict(self.info, version="1.2.4")
-        assets, site = r.build_site("1.2.4", info, b"Windows", b"Source", self.docs)
+        info = dict(self.info, version="1.2.5")
+        assets, site = r.build_site("1.2.5", info, b"Windows", b"Source", self.docs)
         owner = dict(r.owner_binding(info, assets, site, self.notes),
                      owner_decision="APPROVE_PUBLIC_RELEASE", scope="github-website-stable",
                      approval_reference="synthetic-test-only")
@@ -146,19 +146,25 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 r.owner_binding(self.info, self.assets, self.site, self.notes)
 
+    def test_older_or_future_owner_decisions_cannot_authorize_this_release(self):
+        for wrong_version in ("1.2.4", "1.2.6"):
+            info = dict(self.info, version=wrong_version)
+            with self.assertRaises(ValueError):
+                r.owner_binding(info, self.assets, self.site, self.notes)
+
     def test_history_is_read_only_and_keeps_the_migration_boundary(self):
-        info = dict(self.info, version="1.2.4")
-        assets, site = r.build_site("1.2.4", info, b"Windows", b"Source", self.docs)
+        info = dict(self.info, version="1.2.5")
+        assets, site = r.build_site("1.2.5", info, b"Windows", b"Source", self.docs)
         records = json.loads(site["history.json"])
-        self.assertEqual([item["version"] for item in records], ["1.2.4", "1.2.3", "1.2.2", "1.2.1", "1.2.0", "1.1.5", "1.1.4", "1.1.2"])
+        self.assertEqual([item["version"] for item in records], ["1.2.5", "1.2.4", "1.2.3", "1.2.2", "1.2.1", "1.2.0", "1.1.5", "1.1.4", "1.1.2"])
         self.assertEqual(records[0]["windows_sha256"], r.digest(assets[r.WIN]))
-        self.assertEqual(records[0]["source_sha256"], r.digest(assets["ASTRAL-1.2.4-source.zip"]))
+        self.assertEqual(records[0]["source_sha256"], r.digest(assets["ASTRAL-1.2.5-source.zip"]))
         self.assertNotIn(r.LEGACY.encode(), site["history.html"].lower())
         self.assertIn(b"/releases/tag/v1.1.2", site["history.html"])
         self.assertIn(b"/releases/download/v1.1.5/astral-portable-v2-win64.zip", site["history.html"])
         self.assertEqual(set(json.loads(site[r.FEED])), {"schema", "version", "size", "sha256"})
-        _, preview = r.build_site("1.2.4", dict(info, status=r.PRIVATE), b"Windows", b"Source", self.docs)
-        self.assertNotIn(b"1.2.4", preview["history.json"])
+        _, preview = r.build_site("1.2.5", dict(info, status=r.PRIVATE), b"Windows", b"Source", self.docs)
+        self.assertNotIn(b"1.2.5", preview["history.json"])
 
     def test_pages_retry_always_requires_exact_bytes(self):
         with patch.object(r.time, "sleep"), patch.object(r.subprocess, "check_output", side_effect=[b"old", b"new"]):

@@ -40,6 +40,8 @@ windows = { workspace = true, features = [
 cc = "1"
 
 [features]
+# Private downtown flight. No script, extra counters or SDK bindings in a normal build.
+astral-benchmark = []
 # Debugging switches (frame capture, the host debug layer, per-draw data).
 diagnostics = []
 # Opt-in recording and standalone execution of supported compute workloads.

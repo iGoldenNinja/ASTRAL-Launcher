@@ -113,7 +113,7 @@ const startupSaves=new StartupSaves()
 const buildDetails = {
   larp: ['LARP','1.3.1','Legacy controls', '<path d="M12 3 2 9l10 6 10-6-10-6ZM2 14l10 6 10-6"/>'],
   vodka: ['VODKA','0.7.0','Original build','<path d="M12 2.5 21 8v9l-9 5-9-5V8l9-5.5ZM3 8l9 5 9-5M12 13v9"/>'],
-  fork: ['ASTRAL','1.2.4','VODKA 0.8.0 fork','<path d="M6 8v8m12-8c0 6-12 2-12 8"/><circle cx="6" cy="5.5" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="18.5" r="2.5"/>']
+  fork: ['ASTRAL','1.2.5','VODKA 0.8.0 fork','<path d="M6 8v8m12-8c0 6-12 2-12 8"/><circle cx="6" cy="5.5" r="2.5"/><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="18.5" r="2.5"/>']
 } as const
 function edition():Edition {return builds.find(b=>b.active)?.id ?? 'fork'}
 function releaseLabel(id:Edition):string {
@@ -230,15 +230,17 @@ async function checkExternal() {
     }
   } catch { /* The native launch path also checks running games. */ }
 }
+import { showCacheReview } from './cacheReview'
+function reviewStorage():string{return '<button type="button" class="btn sm" data-action="review-cache">Review storage</button>'}
 function legacyDetails(section:string):string{
-  return `<section class="legacy-details"><h2>LARP 1.3.1</h2>
+  return `<section class="legacy-details"><h2>LARP ${esc(builds.find(b=>b.id==='larp'&&b.installed)?.version??'')}</h2>
     <p>${section==='controls'?'This version uses controls.ini. Press F10 during play and choose Controls to edit your keys. ASTRAL keeps this layout separate from the VODKA key map.':
        section==='Mods'?'LARP loads its own game extensions. Select ASTRAL or VODKA to manage compatible mods.':
        section==='Setup'?'LARP uses its installed runtime and prepares shaders during startup. Graphics settings are shared. Its HUD uses the Plum preset.':
        'LARP uses the DLSS and FSR files in its own bin folder. Runtime installers are disabled for this version.'}</p>
     <dl><dt>Executable</dt><dd>${esc(config.paths.larpExe)}</dd><dt>Game package</dt><dd>${esc(config.paths.gameDir)}</dd>
     <dt>Save folder</dt><dd>${esc(saveFolder(config.paths.dataDir))}</dd><dt>Shader cache</dt><dd>${esc(config.paths.cacheDir)}</dd></dl>
-    <button class="btn sm" data-action="open-cache">${icons.folder} Open shader cache</button></section>`
+    <button class="btn sm" data-action="open-cache">${icons.folder} Open shader cache</button> ${reviewStorage()}</section>`
 }
 
 
@@ -651,8 +653,16 @@ function refineFailureNotice({ message: raw, startupError }: ProcessStatus): { t
   const isPagefileOom = /^Windows ran out of virtual memory \/ pagefile/i.test(raw)
   const gpuCode = /^GPU (?:failure|Driver Reset \/ Device Removed) \(0x(887a000[567])\)/i.exec(raw)?.[1]
   const isVramOom = /^Out of VRAM\b/i.test(raw)
-  if (/internal VODKA error|0xc0000409/i.test(raw) && !isVramOom) {
+  if (/internal (?:VODKA|engine) error|0xc0000409/i.test(raw) && !isVramOom) {
     return { text: raw, actions: [logs] }
+  }
+  // A device reset alone does not establish memory pressure. Don't offer
+  // automatic PC changes on a diagnosis that does not support them.
+  if (gpuCode) {
+    const reason = gpuCode.endsWith('5') ? 'The graphics device became unavailable.'
+      : gpuCode.endsWith('6') ? 'The GPU stopped responding to graphics commands.'
+      : 'Windows reported a graphics device reset.'
+    return { text: `${reason} (0x${gpuCode.toUpperCase()}) Check the last device error in launcher.log.`, actions: [logs] }
   }
   const missingFixes = setupChecks.filter(isBulkSetupFix)
   const warnings = setupChecks.filter(c => (c.status === 'bad' || c.status === 'warn') && !c.fix)
@@ -687,8 +697,8 @@ function refineFailureNotice({ message: raw, startupError }: ProcessStatus): { t
     }
   }
 
-  if (gpuCode || isVramOom) {
-    const prefix = gpuCode ? t('GPU failure (0x{0})', gpuCode.toUpperCase()) : t('Out of video memory')
+  if (isVramOom) {
+    const prefix = t('Out of video memory')
 
     if (missingFixes.length > 0) {
       const names = missingFixes.map(c => t(c.title)).join(', ')
@@ -1158,6 +1168,11 @@ function renderSegmentedHtml(
     options = options.filter(option => option.value !== 'dlss')
     if (current === 'dlss') current = 'default'
   }
+  if (edition()==='larp') {
+    const unavailable = key==='frame_rate' ? '20' : (key==='upscaler'||key==='frame_generator') ? 'xess' : undefined
+    if (unavailable) options = options.map(option=>option.value===unavailable
+      ? {...option,disabled:true,title:'Not available'} : option)
+  }
   return renderChoices(kind, key, label ?? key, current, options, disabled)
 }
 
@@ -1205,13 +1220,31 @@ function defaultResolutionLabel(): string {
     : t('Default ({0} · {1})', '3840×2160', 'Series X')
 }
 
+// Preserve a saved choice visibly on a build switch. Never substitute an
+// unsupported mode or silently reset the shared resolution.
+function buildResolutions(choices:string[]):[string,string][]{
+  let options=choices
+  if(edition()==='larp'){
+    const version=builds.find(b=>b.id==='larp'&&b.installed)?.version??''
+    const [major,minor]=version.split('.').map(Number)
+    const wide=major>1||(major===1&&minor>=4)
+    options=['3840x2160','5120x1440','3440x1440','3840x1200',
+      ...(wide?['2880x1800','2560x1600','1920x1200','1280x800']:[]),
+      '2560x1440','1920x1080','1664x936','1280x720']
+  }
+  const result=options.map(c=>[c,formatChoiceLabel(c)] as [string,string])
+  const current=config.launch.resolution
+  if(current!=='default'&&!options.includes(current))result.unshift([current,formatChoiceLabel(current)+' · Unsupported here'])
+  return result
+}
+
 function renderResolutionSelectHtml(id: string): string {
   const resDef = definitions.get('resolution')
   const choices = resDef?.choices ?? ['1280x720', '1600x900', '1920x1080', '2560x1440', '3840x2160']
   const current = config.launch.resolution
   const opts: [string, string][] = [
     ['default', defaultResolutionLabel()],
-    ...choices.map(c => [c, formatChoiceLabel(c)] as [string, string]),
+    ...buildResolutions(choices),
   ]
   return `
     <div class="select-wrap">
@@ -1895,7 +1928,7 @@ function renderTitleSettingRow(def: Definition): string {
         : t('Auto')
     const opts: [string, string][] = [
       ['default', defaultLabel],
-      ...def.choices.map(choice => [choice, formatChoiceLabel(choice)] as [string, string]),
+      ...(isRes?buildResolutions(def.choices):def.choices.map(choice => [choice, formatChoiceLabel(choice)] as [string, string])),
     ]
     const attr = isRes ? 'data-option="resolution"' : `data-setting="${esc(def.key)}"`
     controlHtml = `
@@ -2091,7 +2124,7 @@ function renderPathSettingRow(key: keyof Paths): string {
           aria-describedby="path-state-${field.key}" aria-invalid="${status.invalid}"
           value="${esc(val)}" placeholder="${tx(field.help)}" title="${esc(val)}">
         ${clearBtn}
-        ${field.key === 'cacheDir' ? `<button type="button" class="btn sm" id="open-cache" data-action="open-cache">${tx('Open shader cache')}</button>` : ''}
+        ${field.key === 'cacheDir' ? `<button type="button" class="btn sm" id="open-cache" data-action="open-cache">${tx('Open shader cache')}</button> ${reviewStorage()}` : ''}
         <button type="button" class="btn sm" id="browse-${field.key}" data-pick="${field.key}">${icons.folder}<span>${tx('Browse')}</span></button>
       </div>
     </div>`
@@ -3703,7 +3736,7 @@ async function pickPath(key: keyof Paths | 'mfgUnlocker'): Promise<void> {
   if (revision === updateRevision && typeof chosen === 'string') await changePath(key, chosen)
 }
 
-async function launchProcess(kind: ProcessKind): Promise<void> {
+async function launchProcess(kind: ProcessKind, rescanArchives=false): Promise<void> {
   if (startupSaves.writing) return
   if (kind==='play' && startupSaves.blocked) {
     selectTab('Saves',true)
@@ -3730,7 +3763,7 @@ async function launchProcess(kind: ProcessKind): Promise<void> {
     await flushPendingWrites()
     if (needsCache && edit !== cacheEdit) return
     if (revision !== updateRevision || updateInstalling || !pathsReady(kind, pathStates) || (kind!=='profile' && essentialsPending().length)) return
-    await invoke<void>('start_process', { config, kind, changes: {} })
+    await invoke<void>('start_process', { config, kind, changes: {}, rescanArchives })
   } catch (error) {
     telemetry.startedAt = null
     // The files can disappear between setup and Play. Recheck the actual
@@ -4599,6 +4632,7 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
       appendConsoleLines([], true)
       setNotice()
       break
+    case 'review-cache':
     case 'open-cache': {
       if (updateInstalling) return
       const revision = updateRevision
@@ -4616,7 +4650,13 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
         if (cacheEdit || revision !== updateRevision || updateInstalling) return
       }
       if (triggerBtn?.isConnected === false) return
-      await invoke<void>('open_cache', { path: config.paths.cacheDir })
+      if (name === 'review-cache') {
+        const ready = edition()==='fork' && pathsReady('shaders',pathStates) && !essentialsPending().length &&
+          !isBusyProcess() && !runtimeBusy && !modsBusy && !updateInstalling && !switching && !externalGame &&
+          !startupSaves.writing && setupBusy!=='saves'
+        await showCacheReview(ready ? () => { if (edition()==='fork') void launchProcess('shaders',true) } : undefined)
+      }
+      else await invoke<void>('open_cache', { path: config.paths.cacheDir })
       break
     }
     case 'open-logs':
@@ -5409,7 +5449,7 @@ function mountShell(): void {
   app.innerHTML = `
     <div class="app-frame" id="app-frame">
       <header class="h-header" data-tauri-drag-region>
-        <div class="h-brand" data-tauri-drag-region aria-label="ASTRAL Launcher 1.2.4">
+        <div class="h-brand" data-tauri-drag-region aria-label="ASTRAL Launcher 1.2.5">
           <i aria-hidden="true" data-tauri-drag-region></i>
           <span data-tauri-drag-region>ASTRAL</span>
         </div>
@@ -5440,7 +5480,7 @@ function mountShell(): void {
             ${shaderLimitControl('preset')}
             <button type="button" data-process="shaders" disabled>${icons.shaders}<span>${tx('Prepare Shaders')}</span></button>
             <div id="play-facts"></div>
-            <p><b>ASTRAL Launcher 1.2.4</b><br>${tx('ASTRAL is an independent fork of VODKA 0.8.0.')}</p>
+            <p><b>ASTRAL Launcher 1.2.5</b><br>${tx('ASTRAL is an independent fork of VODKA 0.8.0.')}</p>
           </section>
         </div>
         <div class="win-controls" role="group" aria-label="${tx('Window controls')}">

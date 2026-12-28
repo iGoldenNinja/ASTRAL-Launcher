@@ -18315,6 +18315,8 @@ impl Meter {
         if let Some(before) = self.presented.replace(now) {
             let dt_us = (now - before).as_micros().min(u128::from(u32::MAX)) as u32;
             self.intervals.push(dt_us);
+            #[cfg(feature = "astral-benchmark")]
+            crate::laps::note(dt_us, now);
             crate::reflex::frame_load(crate::reflex::Load {
                 gpu_wait_us: h_us[HITCH_GPU_WAIT],
                 present_us: h_us[HITCH_PRESENT],
@@ -18402,6 +18404,12 @@ impl Meter {
         self.plots.taken(&TAKEN_EACH_SECOND);
         let indirect_count = crate::list::take_indirect();
         let indirect = indirect_count as f64 / frames;
+        // The two counts have already been drained. Do not consume them twice.
+        #[cfg(feature = "astral-benchmark")]
+        if let Some(usec) = crate::laps::elapsed_us() {
+            tracing::info!(usec, frames = interval_frames, draws = interval_draws, direct = dropped_count,
+                indirect = indirect_count, making = crate::pipeline::making(), "ASTRAL_DOWNTOWN_WORK");
+        }
         // A single lost draw can round to zero in the per-frame summary.
         // Reuse the same interval and counters without draining them twice.
         #[cfg(feature = "replay")]
